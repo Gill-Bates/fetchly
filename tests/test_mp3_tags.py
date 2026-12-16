@@ -402,6 +402,24 @@ class Mp3CacheValidityTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(cache.exists())
 
 
+class TranscodeTempFileTests(unittest.IsolatedAsyncioTestCase):
+    async def test_maximum_length_utf8_target_can_be_transcoded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "track.source.opus"
+            source.write_bytes(b"source")
+            output = Path(tmp) / f"a{'ä' * 125}.mp3"
+
+            async def fake_ffmpeg(cmd: list[str]) -> tuple[int, bytes]:
+                Path(cmd[-1]).write_bytes(b"mp3")
+                return 0, b""
+
+            with _patch_governor(), patch.object(media, "_run_mp3_ffmpeg", side_effect=fake_ffmpeg):
+                await media.transcode_to_mp3(source, output)
+
+            self.assertEqual(output.read_bytes(), b"mp3")
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), sorted([source.name, output.name]))
+
+
 @pytest.mark.slow
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe not on PATH")
 class RealFfmpegTests(unittest.TestCase):

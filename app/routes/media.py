@@ -275,7 +275,8 @@ async def transcode_to_mp3(
             if await _mp3_cache_is_valid(output_path, source_path):
                 return output_path
 
-            temp_path = output_path.with_name(f"{output_path.name}.tmp.{uuid.uuid4().hex[:8]}")
+            # Independent of the target name, which may already be near the 255-byte limit.
+            temp_path = output_path.with_name(f".mp3-{uuid.uuid4().hex}.tmp")
             cover = await asyncio.to_thread(find_cover, source_path.parent) if fetchly_tags else None
             try:
                 async with governor.transcode_semaphore:
