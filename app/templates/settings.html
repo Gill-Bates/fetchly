@@ -1,0 +1,1167 @@
+{% extends "base.html" %}
+
+{% block title %}fetchly - next-gen Video Downloader{% endblock %}
+
+{% block body_class %} app-root--settings{% endblock %}
+
+{% block navbar %}
+{% from "macros/navbar.html" import navbar %}
+{{ navbar(show_back=True, show_settings=False, show_logout=settings.enable_authentication, csrf_token=csrf_token) }}
+{% endblock %}
+
+{% block page_heading_text %}Settings{% endblock %}
+
+{% block content %}
+
+{% from "macros/stats.html" import dashboard_stats_row %}
+
+<div>
+    <ul class="nav settings-tabs mb-4" id="settingsTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="settingsGeneralTab" data-bs-toggle="tab"
+                data-bs-target="#settingsGeneralPanel" type="button" role="tab" aria-controls="settingsGeneralPanel"
+                aria-selected="true">General</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="settingsProcessingTab" data-bs-toggle="tab"
+                data-bs-target="#settingsProcessingPanel" type="button" role="tab"
+                aria-controls="settingsProcessingPanel" aria-selected="false">Processing</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="settingsIntegrationsTab" data-bs-toggle="tab"
+                data-bs-target="#settingsIntegrationsPanel" type="button" role="tab"
+                aria-controls="settingsIntegrationsPanel" aria-selected="false">Integrations</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="settingsSecurityTab" data-bs-toggle="tab"
+                data-bs-target="#settingsSecurityPanel" type="button" role="tab" aria-controls="settingsSecurityPanel"
+                aria-selected="false">Security</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="settingsSystemTab" data-bs-toggle="tab" data-bs-target="#settingsSystemPanel"
+                type="button" role="tab" aria-controls="settingsSystemPanel" aria-selected="false">System</button>
+        </li>
+    </ul>
+
+    <form id="settingsForm" class="settings-form-layout">
+        <div class="tab-content" id="settingsTabContent">
+            <section class="settings-group tab-pane fade show active" id="settingsGeneralPanel" role="tabpanel"
+                aria-labelledby="settingsGeneralTab" tabindex="0">
+                <div class="settings-grid settings-grid--cols-2">
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">database</span>
+                            Retention
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="mb-3">
+                                        <div class="settings-slider-header">
+                                            <label for="retentionDays" class="form-label mb-0">Max. Job retention
+                                                (days)</label>
+                                            <output class="ui-badge settings-slider-value" id="retentionDaysValue"
+                                                for="retentionDays"></output>
+                                        </div>
+                                        <div class="settings-range-control">
+                                            <input type="range" class="form-range settings-range" id="retentionDays"
+                                                min="0" max="6" step="1" value="0"
+                                                data-retention-days="{{ settings.retention_days | default(0) }}"
+                                                aria-describedby="retentionDaysValue retentionDaysHint">
+                                            <div class="settings-range-ticks" aria-hidden="true">
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" id="retentionDaysInput" name="retention_days"
+                                            value="{{ settings.retention_days | default(0) }}">
+                                        <div class="settings-range-labels" aria-hidden="true">
+                                            <span>∞</span>
+                                            <span>7d</span>
+                                            <span>14d</span>
+                                            <span>30d</span>
+                                            <span>90d</span>
+                                            <span>180d</span>
+                                            <span>1y</span>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon" id="retentionDaysHint">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>Expired jobs are removed completely: files, history entry and
+                                                share links.</span>
+                                        </small>
+                                        <div class="settings-switch-with-hint mt-3">
+                                            <div class="form-check form-switch">
+                                                <input class="form-check-input" type="checkbox" role="switch"
+                                                    id="enableJobHistory" name="enable_job_history" {{ 'checked' if
+                                                    settings.enable_job_history | default(true) else '' }}>
+                                                <label class="form-check-label" for="enableJobHistory">
+                                                    Enable Job History
+                                                </label>
+                                            </div>
+                                            <small class="setting-hint setting-hint--with-icon">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>Applies to new jobs only.</span>
+                                            </small>
+                                        </div>
+                                        <div class="settings-danger-actions mt-3">
+                                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                                id="resetStatsBtn">
+                                                <span class="material-symbols-outlined icon-inline"
+                                                    aria-hidden="true">restart_alt</span>
+                                                Reset Statistics
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                                id="removeAllJobsBtn">
+                                                <span class="material-symbols-outlined icon-inline"
+                                                    aria-hidden="true">delete_forever</span>
+                                                Remove all Jobs
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">share</span>
+                            Sharing
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="mb-3">
+                                        <label for="publicHostname" class="form-label">Public hostname</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control ui-input" id="publicHostname"
+                                                name="public_hostname" maxlength="253" autocomplete="off"
+                                                autocapitalize="off" autocorrect="off" spellcheck="false"
+                                                placeholder="fetchly.example.com"
+                                                value="{{ settings.public_hostname | default('') }}">
+                                            <button type="button" class="btn btn-outline-secondary btn-icon"
+                                                id="publicHostnameDetectBtn"
+                                                aria-label="Auto-detect from current address"
+                                                title="Auto-detect from current address">
+                                                <span class="material-symbols-outlined icon-inline"
+                                                    aria-hidden="true">auto_fix_high</span>
+                                            </button>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>Hostname or IP only. Used for HTTPS share links.</span>
+                                        </small>
+                                    </div>
+                                    <div class="mb-3">
+                                        <div class="settings-slider-header">
+                                            <label for="shareLinkMaxUses" class="form-label mb-0">Max. uses per share
+                                                link</label>
+                                            <output class="ui-badge settings-slider-value" id="shareLinkMaxUsesValue"
+                                                for="shareLinkMaxUses"></output>
+                                        </div>
+                                        <div class="settings-range-control">
+                                            <input type="range" class="form-range settings-range" id="shareLinkMaxUses"
+                                                min="0" max="6" step="1" value="0"
+                                                data-share-link-max-uses="{{ settings.share_link_max_uses | default(0) }}"
+                                                aria-describedby="shareLinkMaxUsesValue shareLinkMaxUsesHint">
+                                            <div class="settings-range-ticks" aria-hidden="true">
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" id="shareLinkMaxUsesInput" name="share_link_max_uses"
+                                            value="{{ settings.share_link_max_uses | default(0) }}">
+                                        <div class="settings-range-labels" aria-hidden="true">
+                                            <span>∞</span>
+                                            <span>1</span>
+                                            <span>10</span>
+                                            <span>100</span>
+                                            <span>1k</span>
+                                            <span>5k</span>
+                                            <span>10k</span>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon" id="shareLinkMaxUsesHint">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>Limits apply only to new links.</span>
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">download</span>
+                            Downloads
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="settings-switch-with-hint">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" role="switch"
+                                                id="downloadAutoStart" name="download_auto_start" {{ 'checked' if
+                                                settings.download_auto_start | default(true) else '' }}>
+                                            <label class="form-check-label" for="downloadAutoStart">
+                                                Start Download after Processing
+                                            </label>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>Applies to new jobs only. When off, you start the download
+                                                manually from the job history.</span>
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">tune</span>
+                            Runtime limits
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="settings-field-stack">
+                                        <div>
+                                            <label for="downloadWorkerCount" class="form-label">Download workers</label>
+                                            <select class="form-select ui-input" id="downloadWorkerCount"
+                                                name="download_worker_count">
+                                                <option value="0" {{ 'selected' if settings.download_worker_count |
+                                                    default(0)==0 else '' }}>Automatic</option>
+                                                {% for count in range(1, 9) %}
+                                                <option value="{{ count }}" {{ 'selected' if
+                                                    settings.download_worker_count | default(0)==count else '' }}>{{
+                                                    count }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <small class="setting-hint setting-hint--with-icon">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>Automatic uses the available CPU quota. Changes apply after the
+                                                    next app restart.</span>
+                                            </small>
+                                        </div>
+                                        <div>
+                                            <label for="concurrentFragments" class="form-label">Parallel fragments per
+                                                download</label>
+                                            <select class="form-select ui-input" id="concurrentFragments"
+                                                name="download_concurrent_fragments">
+                                                {# The number is what "Automatic" resolves to on this host now
+                                                (governor.recommended_concurrent_fragments()). #}
+                                                <option value="0" {{ 'selected' if
+                                                    settings.download_concurrent_fragments | default(0)==0 else '' }}>
+                                                    Automatic ({{ auto_concurrent_fragments }})</option>
+                                                {% for count in range(1, 17) %}
+                                                <option value="{{ count }}" {{ 'selected' if
+                                                    settings.download_concurrent_fragments | default(0)==count else ''
+                                                    }}>{{ count }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <small class="setting-hint setting-hint--with-icon">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>Higher values use more CPU.</span>
+                                            </small>
+                                        </div>
+                                        <div class="row g-3">
+                                            <div class="col-sm-6">
+                                                <label for="downloadTimeoutMinutes" class="form-label">Download timeout
+                                                    (min)</label>
+                                                <input type="number" class="form-control ui-input"
+                                                    id="downloadTimeoutMinutes" name="download_timeout_minutes" min="1"
+                                                    max="240"
+                                                    value="{{ settings.download_timeout_minutes | default(60) }}">
+                                            </div>
+                                            <div class="col-sm-6">
+                                                <label for="transcodeTimeoutMinutes" class="form-label">Transcode
+                                                    timeout
+                                                    (min)</label>
+                                                <input type="number" class="form-control ui-input"
+                                                    id="transcodeTimeoutMinutes" name="transcode_timeout_minutes"
+                                                    min="1" max="480"
+                                                    value="{{ settings.transcode_timeout_minutes | default(120) }}">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label for="downloadMaxFilesizeGiB" class="form-label">Maximum source
+                                                download size (GiB)</label>
+                                            <input type="number" class="form-control ui-input"
+                                                id="downloadMaxFilesizeGiB" name="download_max_filesize_gib" min="1"
+                                                max="100" value="{{ settings.download_max_filesize_gib | default(4) }}">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group tab-pane fade" id="settingsProcessingPanel" role="tabpanel"
+                aria-labelledby="settingsProcessingTab" tabindex="0">
+                <div class="settings-grid settings-grid--cols-2">
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">movie_edit</span>
+                            Output format
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="mb-3" data-range-positions="3">
+                                        <div class="settings-slider-header">
+                                            <label for="outputMode" class="form-label mb-0">Video output
+                                                format</label>
+                                            {% set output_mode_labels = {
+                                            'source': 'Source',
+                                            'universal': 'H.264 (Recommended)',
+                                            'av1': 'AV1',
+                                            } %}
+                                            <output class="ui-badge settings-slider-value" id="outputModeValue"
+                                                for="outputMode">{{ output_mode_labels.get(settings.download_output_mode
+                                                | default('universal'), 'H.264 (Recommended)') }}</output>
+                                        </div>
+                                        {% set output_mode_index = {
+                                        'source': 0,
+                                        'universal': 1,
+                                        'av1': 2,
+                                        }.get(settings.download_output_mode | default('universal'), 1) %}
+                                        <div class="settings-range-control">
+                                            <input type="range" class="form-range settings-range" id="outputMode"
+                                                min="0" max="2" step="1" value="{{ output_mode_index }}"
+                                                data-output-mode="{{ settings.download_output_mode | default('universal') }}"
+                                                aria-describedby="outputModeValue outputModeHint">
+                                            <div class="settings-range-ticks" aria-hidden="true">
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                                <span class="settings-range-tick"></span>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" id="outputModeInput" name="download_output_mode"
+                                            value="{{ settings.download_output_mode | default('universal') }}">
+                                        <div class="settings-range-labels" aria-hidden="true">
+                                            <span>Source</span>
+                                            <span>H.264 (Recommended)</span>
+                                            <span>AV1</span>
+                                        </div>
+                                        <div class="mt-3 pt-3 border-top">
+                                            <table class="settings-mode-table" data-role="output-mode-table">
+                                                <caption class="visually-hidden">What each video output format
+                                                    produces</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Mode</th>
+                                                        <th scope="col">Quality / size</th>
+                                                        <th scope="col" class="settings-mode-table-divide">
+                                                            Compatibility</th>
+                                                        <th scope="col" class="settings-mode-table-minor">
+                                                            Re-encoding</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr data-mode="source">
+                                                        <th scope="row">Source</th>
+                                                        <td>Original resolution &amp; codec</td>
+                                                        <td class="settings-mode-table-divide">
+                                                            <span
+                                                                class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
+                                                                aria-hidden="true">warning</span>
+                                                            Varies by source
+                                                        </td>
+                                                        <td class="settings-mode-table-minor">Watermark only</td>
+                                                    </tr>
+                                                    <tr data-mode="universal">
+                                                        <th scope="row">H.264</th>
+                                                        <td>Up to 1080p · larger files</td>
+                                                        <td class="settings-mode-table-divide">
+                                                            <span
+                                                                class="material-symbols-outlined settings-mode-icon settings-mode-icon--ok"
+                                                                aria-hidden="true">check_circle</span>
+                                                            Best compatibility
+                                                        </td>
+                                                        <td class="settings-mode-table-minor">Only if source isn't
+                                                            H.264</td>
+                                                    </tr>
+                                                    <tr data-mode="av1">
+                                                        <th scope="row">AV1</th>
+                                                        <td>Up to 4K · ~50% smaller than H.264</td>
+                                                        <td class="settings-mode-table-divide">
+                                                            <span
+                                                                class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
+                                                                aria-hidden="true">warning</span>
+                                                            Limited Apple support
+                                                        </td>
+                                                        <td class="settings-mode-table-minor">Only if source isn't
+                                                            AV1</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            <small class="setting-hint setting-hint--with-icon" id="outputModeHint">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>Applies to new downloads only.</span>
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline"
+                                aria-hidden="true">branding_watermark</span>
+                            Watermark
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch"
+                                            id="videoWatermark" name="video_watermark" {{ 'checked' if
+                                            settings.video_watermark | default(true) else '' }}>
+                                        <label class="form-check-label" for="videoWatermark">
+                                            Show Watermark
+                                        </label>
+                                    </div>
+                                    <small class="setting-hint setting-hint--with-icon d-none"
+                                        data-role="watermark-cost">
+                                        <span
+                                            class="material-symbols-outlined setting-hint-icon setting-hint-icon--warning"
+                                            aria-hidden="true">warning</span>
+                                        <span>This may increase CPU usage.</span>
+                                    </small>
+
+                                    <div class="mt-3 pt-3 border-top">
+                                        <label class="form-label" for="watermarkLogoInput">Custom logo</label>
+                                        <div class="logo-dropzone" data-role="logo-dropzone" tabindex="0" role="button"
+                                            aria-describedby="watermarkLogoHint">
+                                            <input type="file" id="watermarkLogoInput" class="visually-hidden"
+                                                accept="image/svg+xml,.svg,image/png,.png" data-role="logo-input">
+                                            <span class="material-symbols-outlined logo-dropzone__icon"
+                                                aria-hidden="true">upload_file</span>
+                                            <span class="logo-dropzone__label" data-role="logo-label">Drop an SVG or PNG
+                                                here or click to choose</span>
+                                        </div>
+                                        <div class="logo-current" data-role="logo-current">
+                                            <div class="logo-current__preview">
+                                                <img alt="Current watermark logo"
+                                                    src="/static/img/fetchly_watermark.png"
+                                                    data-role="logo-preview-image">
+                                            </div>
+                                            <div class="logo-current__text">
+                                                <span class="logo-current__title" data-role="logo-title">Built-in
+                                                    logo</span>
+                                                <span class="logo-current__meta" data-role="logo-meta">Used on every
+                                                    watermarked video</span>
+                                            </div>
+                                            <button type="button"
+                                                class="btn btn-sm btn-outline-secondary btn-icon logo-current__remove d-none"
+                                                data-role="logo-remove" title="Restore the built-in logo"
+                                                aria-label="Restore the built-in logo">
+                                                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                                            </button>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon" id="watermarkLogoHint">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>SVG or PNG with transparency, max 2 MB. SVG files are converted to
+                                                PNG before upload. Replaces the fetchly logo.</span>
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group tab-pane fade" id="settingsIntegrationsPanel" role="tabpanel"
+                aria-labelledby="settingsIntegrationsTab" tabindex="0">
+                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">extension</span>
+                    Lalal.ai
+                </h2>
+                <div class="settings-grid settings-security-grid">
+                    <div class="settings-grid-item">
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section lalal-tile-section">
+                                    <div class="lalal-tile-header mb-3">
+                                        <img src="/static/img/lalal_ai.svg" alt="Lalal.ai" class="lalal-tile-logo">
+                                        {# "Not configured" is an empty state, not a status, so it gets .ui-badge
+                                        rather than Bootstrap's .badge - see the .ui-badge rule in style.css. #}
+                                        <span id="lalalStatusBadge"
+                                            class="{{ 'badge bg-success' if lalal_configured else 'ui-badge' }}">{{
+                                            lalal_status or 'Not configured' }}</span>
+                                    </div>
+
+                                    <div class="lalal-tile-body">
+                                        <div class="lalal-tile-col">
+                                            <div class="lalal-tile-actions">
+                                                <div class="lalal-tile-action-row">
+                                                    <button type="button" class="btn btn-outline-primary btn-sm"
+                                                        id="lalalAuthBtn" data-bs-toggle="modal"
+                                                        data-bs-target="#lalalAuthModal">
+                                                        <span class="material-symbols-outlined icon-inline"
+                                                            aria-hidden="true">key</span>
+                                                        <span id="lalalAuthBtnLabel">{{ 'Reconnect' if lalal_configured
+                                                            else 'Click to Connect' }}</span>
+                                                    </button>
+                                                    <button type="button"
+                                                        class="btn btn-outline-danger btn-sm {{ '' if lalal_configured else 'd-none' }}"
+                                                        id="lalalDisconnectBtn" {{ 'disabled' if not lalal_configured
+                                                        else '' }}>
+                                                        <span class="material-symbols-outlined icon-inline"
+                                                            aria-hidden="true">link_off</span>
+                                                        Disconnect
+                                                    </button>
+                                                </div>
+                                                {# Filled by applyInitialLalalState() / loadLalalStatus() in
+                                                app/static/js/settings.js: the account line plus the remaining
+                                                processing minutes, and the reason when a status check fails. #}
+                                                <p class="text-muted small mb-0" id="lalalStatusLine" role="status"
+                                                    aria-live="polite"></p>
+                                            </div>
+
+                                            <div class="lalal-tile-divider settings-switch-with-hint">
+                                                <div class="form-check form-switch">
+                                                    <input class="form-check-input" type="checkbox" role="switch"
+                                                        id="lalalDurationGuard" name="lalalaai_duration_guard"
+                                                        {{ 'checked' if settings.lalalaai_duration_guard | default(true)
+                                                        else '' }}>
+                                                    <label class="form-check-label" for="lalalDurationGuard">
+                                                        Limit long tracks
+                                                    </label>
+                                                </div>
+                                                <small class="setting-hint setting-hint--with-icon">
+                                                    <span class="material-symbols-outlined setting-hint-icon"
+                                                        aria-hidden="true">info</span>
+                                                    <span>Blocks tracks over {{ LALAL_MAX_DURATION_MINUTES }}
+                                                        minutes.</span>
+                                                </small>
+                                            </div>
+                                        </div>
+
+                                        {# Hidden until a Lalal.ai session exists (setAnalysisLimitsVisible()
+                                        in settings.js). Inputs stay in the form so saving keeps their values. #}
+                                        <div class="lalal-tile-col lalal-tile-col--analysis {{ '' if lalal_configured else 'd-none' }}"
+                                            id="lalalAnalysisLimits">
+                                            <h3 class="settings-section-title">Analysis &amp; stem limits</h3>
+                                            <div class="settings-field-stack">
+                                                <div>
+                                                    <label for="audioAnalysisMaxMinutes" class="form-label">BPM analysis
+                                                        track limit (min)</label>
+                                                    <input type="number" class="form-control ui-input"
+                                                        id="audioAnalysisMaxMinutes" name="audio_analysis_max_minutes"
+                                                        min="0" max="240"
+                                                        value="{{ settings.audio_analysis_max_minutes | default(15) }}">
+                                                    <small class="setting-hint setting-hint--with-icon">
+                                                        <span class="material-symbols-outlined setting-hint-icon"
+                                                            aria-hidden="true">info</span>
+                                                        <span>Set 0 to analyze tracks of any length.</span>
+                                                    </small>
+                                                </div>
+                                                <div>
+                                                    <label for="audioAnalysisTimeoutMinutes" class="form-label">BPM
+                                                        analysis timeout (min)</label>
+                                                    <input type="number" class="form-control ui-input"
+                                                        id="audioAnalysisTimeoutMinutes"
+                                                        name="audio_analysis_timeout_minutes" min="1" max="60"
+                                                        value="{{ settings.audio_analysis_timeout_minutes | default(5) }}">
+                                                </div>
+                                                <div>
+                                                    <label for="lalalMaxDownloadGiB" class="form-label">Lalal result
+                                                        limit (GiB)</label>
+                                                    <input type="number" class="form-control ui-input"
+                                                        id="lalalMaxDownloadGiB" name="lalal_max_download_gib" min="1"
+                                                        max="100"
+                                                        value="{{ settings.lalal_max_download_gib | default(4) }}">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h2 class="settings-panel-title fw-semibold mb-3 mt-4 d-flex align-items-center gap-1">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">cookie</span>
+                    Cookies
+                </h2>
+                <div class="settings-grid settings-security-grid settings-grid--cols-2" id="cookieTiles">
+                    {% for platform in [
+                    {"id": "youtube", "label": "YouTube"},
+                    {"id": "tiktok", "label": "TikTok"},
+                    {"id": "instagram", "label": "Instagram"},
+                    {"id": "facebook", "label": "Facebook"},
+                    ] %}
+                    {% set cookie_status = (cookie_statuses | selectattr("platform", "equalto", platform.id) | first) %}
+                    <div class="settings-grid-item">
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section cookie-tile-section"
+                                    data-cookie-platform="{{ platform.id }}">
+                                    <div class="cookie-tile-header mb-3">
+                                        <span class="platform-pill platform-pill--{{ platform.id }} cookie-tile-logo"
+                                            aria-hidden="true">
+                                            <span class="platform-pill__icon platform-pill__icon--{{ platform.id }}"
+                                                aria-hidden="true"></span>
+                                        </span>
+                                        <span class="cookie-tile-name">{{ platform.label }}</span>
+                                        {% set status_value = cookie_status.status if cookie_status else 'missing' %}
+                                        {% set is_authenticated = cookie_status.authenticated if cookie_status else
+                                        false %}
+                                        {% set needs_update = cookie_status.needs_update if cookie_status else false %}
+                                        {# Badge classes/labels cover every CookieAnalysis.status value directly
+                                        (see app/utils/cookie_status.py) rather than relying on needs_update as an
+                                        implicit guard for "valid"/"missing" being the only remaining cases. #}
+                                        {% set badge_class = "badge bg-warning text-dark" if needs_update else {
+                                        "valid": "badge bg-success",
+                                        "missing": "ui-badge",
+                                        "expired": "badge bg-warning text-dark",
+                                        "invalid": "badge bg-warning text-dark",
+                                        }.get(status_value, "ui-badge") %}
+                                        <span class="{{ badge_class }} cookie-status-badge" data-cookie-status-badge
+                                            data-status="{{ status_value }}"
+                                            data-cookie-authenticated="{{ 'true' if is_authenticated else 'false' }}">
+                                            {{ "Needs update" if needs_update else {
+                                            "valid": "Ready",
+                                            "missing": "Not set up",
+                                            "expired": "Needs update",
+                                            "invalid": "Needs update",
+                                            }.get(status_value, "Needs attention") }}
+                                        </span>
+                                    </div>
+                                    <p class="cookie-tile-summary {{ 'cookie-tile-summary--warning' if needs_update else '' }}"
+                                        data-cookie-summary>
+                                        {% if status_value == "missing" %}Add cookies only when this site requires you
+                                        to sign in.
+                                        {% elif needs_update %}Replace these cookies while signed in to enable
+                                        account-only downloads.
+                                        {% else %}Signed-in downloads are enabled.{% endif %}
+                                    </p>
+                                    <div class="cookie-tile-actions">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm"
+                                            data-cookie-paste-btn data-platform="{{ platform.id }}">
+                                            <span class="material-symbols-outlined icon-inline"
+                                                aria-hidden="true">content_paste</span>
+                                            <span data-cookie-paste-label>{{ "Replace cookies" if cookie_status and
+                                                cookie_status.present else "Add cookies" }}</span>
+                                        </button>
+                                        <button type="button"
+                                            class="btn btn-outline-danger btn-sm {{ '' if (cookie_status and cookie_status.present) else 'd-none' }}"
+                                            data-cookie-remove-btn data-platform="{{ platform.id }}">
+                                            <span class="material-symbols-outlined icon-inline"
+                                                aria-hidden="true">delete</span>
+                                            Remove
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="settings-group tab-pane fade" id="settingsSecurityPanel" role="tabpanel"
+                aria-labelledby="settingsSecurityTab" tabindex="0">
+                <div class="settings-grid settings-security-grid settings-grid--cols-2">
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">lock_open</span>
+                            Authentication
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch"
+                                            id="enableAuthentication" name="enable_authentication" {{ 'checked' if
+                                            settings.enable_authentication else '' }}>
+                                        <label class="form-check-label" for="enableAuthentication">
+                                            Enable Authentication
+                                        </label>
+                                    </div>
+                                    <small class="setting-hint setting-hint--with-icon">
+                                        <span class="material-symbols-outlined setting-hint-icon"
+                                            aria-hidden="true">info</span>
+                                        <span>When off, anyone who can reach this server has full access.</span>
+                                    </small>
+                                    <div id="authCredentialsRequired" class="settings-auth-callout d-none"
+                                        role="status">
+                                        <span class="material-symbols-outlined icon-inline"
+                                            aria-hidden="true">info</span>
+                                        <span>Set an admin account first — enter the credentials below.</span>
+                                    </div>
+                                </div>
+                                <div class="settings-section d-none" id="credentialsSection">
+                                    <h3 class="settings-section-title">Admin account</h3>
+                                    <div class="settings-field-stack">
+                                        <div>
+                                            <label class="form-label" for="adminUsername">Username</label>
+                                            <input type="text" class="form-control ui-input" id="adminUsername"
+                                                value="{{ admin_username | default('') }}" maxlength="64"
+                                                autocomplete="username" autocapitalize="off" autocorrect="off"
+                                                spellcheck="false" placeholder="admin">
+                                            <small class="setting-hint setting-hint--with-icon">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>Letters, hyphens and underscores only — no spaces, digits or
+                                                    other symbols. Up to 64 characters.</span>
+                                            </small>
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="adminPassword">Password</label>
+                                            <div class="input-group">
+                                                <input type="password" class="form-control ui-input" id="adminPassword"
+                                                    aria-describedby="adminPasswordHint passwordError" value=""
+                                                    autocomplete="new-password">
+                                                <button type="button"
+                                                    class="btn btn-outline-secondary password-toggle-btn"
+                                                    data-target="adminPassword" aria-label="Show password"
+                                                    aria-pressed="false">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">visibility</span>
+                                                </button>
+                                            </div>
+                                            <small class="setting-hint setting-hint--with-icon" id="adminPasswordHint">
+                                                <span class="material-symbols-outlined setting-hint-icon"
+                                                    aria-hidden="true">info</span>
+                                                <span>At least 8 characters</span>
+                                            </small>
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="adminPasswordConfirm">Confirm
+                                                password</label>
+                                            <div class="input-group">
+                                                <input type="password" class="form-control ui-input"
+                                                    id="adminPasswordConfirm" aria-describedby="passwordError" value=""
+                                                    autocomplete="new-password">
+                                                <button type="button"
+                                                    class="btn btn-outline-secondary password-toggle-btn"
+                                                    data-target="adminPasswordConfirm" aria-label="Show password"
+                                                    aria-pressed="false">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">visibility</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div id="passwordError" class="invalid-feedback d-none" role="alert"></div>
+                                        <div class="d-flex justify-content-end">
+                                            <button id="passwordSaveBtn" class="btn btn-primary btn-sm" type="button">
+                                                <span id="passwordSaveBtnLabel">{{ 'Update credentials' if
+                                                    has_admin_credentials else 'Create admin account' }}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item settings-grid-item--titled">
+                        <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                            <span class="material-symbols-outlined icon-inline" aria-hidden="true">timer</span>
+                            Session
+                        </h2>
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <div class="settings-slider-header">
+                                        <label for="sessionMaxDays" class="form-label mb-0">Session lifetime
+                                            (days)</label>
+                                        <output class="ui-badge settings-slider-value" id="sessionMaxDaysValue"
+                                            for="sessionMaxDays"></output>
+                                    </div>
+                                    <div class="settings-range-control">
+                                        <input type="range" class="form-range settings-range" id="sessionMaxDays"
+                                            min="0" max="6" step="1" value="6"
+                                            data-session-max-days="{{ settings.session_max_days | default(7) }}"
+                                            aria-describedby="sessionMaxDaysValue sessionMaxDaysHint">
+                                        <div class="settings-range-ticks" aria-hidden="true">
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                            <span class="settings-range-tick"></span>
+                                        </div>
+                                    </div>
+                                    <input type="hidden" id="sessionMaxDaysInput" name="session_max_days"
+                                        value="{{ settings.session_max_days | default(7) }}">
+                                    <div class="settings-range-labels" aria-hidden="true">
+                                        <span>1d</span>
+                                        <span>2d</span>
+                                        <span>3d</span>
+                                        <span>4d</span>
+                                        <span>5d</span>
+                                        <span>6d</span>
+                                        <span>7d</span>
+                                    </div>
+                                    <small class="setting-hint setting-hint--with-icon" id="sessionMaxDaysHint">
+                                        <span class="material-symbols-outlined setting-hint-icon"
+                                            aria-hidden="true">info</span>
+                                        <span>How long a login stays valid, counted from sign-in.</span>
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group tab-pane fade" id="settingsSystemPanel" role="tabpanel"
+                aria-labelledby="settingsSystemTab" tabindex="0">
+                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">monitoring</span>
+                    System information
+                </h2>
+                {# Mobile only: the dashboard tiles move here because the
+                dashboard hides them below 768px (see .settings-job-stats). #}
+                {{ dashboard_stats_row(stats, "settings-job-stats") }}
+
+                <div class="row g-3 mb-4 stats-row settings-host-stats" data-host-stats>
+                    <div class="col-6 col-md-3">
+                        <div class="ui-card ui-card--stat stat-card" role="group" aria-label="Free media storage"
+                            data-host-metric="storage">
+                            <div class="stat-value">
+                                <span class="material-symbols-outlined stat-icon" aria-hidden="true">hard_drive</span>
+                                <span class="stat-short-label" aria-hidden="true">Disk free</span>
+                                <span class="stat-num-line">
+                                    <span data-stat-value>–</span><span class="stat-unit" data-stat-unit hidden></span>
+                                </span>
+                            </div>
+                            <div class="stat-label">Free media storage</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="ui-card ui-card--stat stat-card" role="group" aria-label="CPU usage"
+                            data-host-metric="cpu">
+                            <div class="stat-value">
+                                <span class="material-symbols-outlined stat-icon" aria-hidden="true">speed</span>
+                                <span class="stat-short-label" aria-hidden="true">CPU</span>
+                                <span class="stat-num-line">
+                                    <span data-stat-value>–</span><span class="stat-unit" data-stat-unit hidden></span>
+                                </span>
+                            </div>
+                            <div class="stat-label">CPU usage</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="ui-card ui-card--stat stat-card" role="group" aria-label="Memory usage"
+                            data-host-metric="memory">
+                            <div class="stat-value">
+                                <span class="material-symbols-outlined stat-icon" aria-hidden="true">memory</span>
+                                <span class="stat-short-label" aria-hidden="true">Memory</span>
+                                <span class="stat-num-line">
+                                    <span data-stat-value>–</span><span class="stat-unit" data-stat-unit hidden></span>
+                                </span>
+                            </div>
+                            <div class="stat-label">Memory usage</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="ui-card ui-card--stat stat-card" role="group" aria-label="Uptime"
+                            data-host-metric="uptime">
+                            <div class="stat-value">
+                                <span class="material-symbols-outlined stat-icon" aria-hidden="true">schedule</span>
+                                <span class="stat-short-label" aria-hidden="true">Uptime</span>
+                                <span class="stat-num-line">
+                                    <span data-stat-value>–</span><span class="stat-unit" data-stat-unit hidden></span>
+                                </span>
+                            </div>
+                            <div class="stat-label">Uptime</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-grid">
+                    <div class="settings-grid-item">
+                        <div class="ui-card h-100">
+                            <div>
+                                <div class="settings-section">
+                                    <dl class="settings-info-row-group">
+                                        <div class="settings-info-row">
+                                            <dt>yt-dlp</dt>
+                                            <dd class="settings-version-cell" data-update-component="ytdlp">
+                                                <a class="settings-update-badge" data-update-badge href="#"
+                                                    target="_blank" rel="noopener noreferrer" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">upgrade</span>
+                                                    <span>Update available</span>
+                                                </a>
+                                                <span class="settings-update-status" data-update-status
+                                                    data-state="checking">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true" data-update-status-icon>sync</span>
+                                                    <span data-update-status-text>Checking…</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace">{{
+                                                    ytdlp_version |
+                                                    default('unavailable') }}</span>
+                                            </dd>
+                                        </div>
+                                        <div class="settings-info-row">
+                                            <dt>yt-dlp-ejs</dt>
+                                            <dd class="settings-version-cell" data-update-component="ytdlp_ejs">
+                                                <a class="settings-update-badge" data-update-badge href="#"
+                                                    target="_blank" rel="noopener noreferrer" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">upgrade</span>
+                                                    <span>Update available</span>
+                                                </a>
+                                                <span class="settings-update-status" data-update-status
+                                                    data-state="checking">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true" data-update-status-icon>sync</span>
+                                                    <span data-update-status-text>Checking…</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace">{{
+                                                    ytdlp_ejs_version
+                                                    | default('unavailable') }}</span>
+                                            </dd>
+                                        </div>
+                                        <div class="settings-info-row">
+                                            <dt>deno (JS runtime)</dt>
+                                            <dd class="settings-version-cell" data-update-component="js_runtime">
+                                                <a class="settings-update-badge" data-update-badge href="#"
+                                                    target="_blank" rel="noopener noreferrer" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">upgrade</span>
+                                                    <span>Update available</span>
+                                                </a>
+                                                <span class="settings-update-status" data-update-status
+                                                    data-state="checking">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true" data-update-status-icon>sync</span>
+                                                    <span data-update-status-text>Checking…</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace">{{
+                                                    js_runtime_version | default('unavailable') }}</span>
+                                            </dd>
+                                        </div>
+                                        <div class="settings-info-row">
+                                            <dt>ffmpeg</dt>
+                                            <dd class="settings-version-cell" data-update-component="ffmpeg">
+                                                <a class="settings-update-badge" data-update-badge href="#"
+                                                    target="_blank" rel="noopener noreferrer" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">upgrade</span>
+                                                    <span>Update available</span>
+                                                </a>
+                                                <span class="settings-update-status" data-update-status
+                                                    data-state="checking">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true" data-update-status-icon>sync</span>
+                                                    <span data-update-status-text>Checking…</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace">{{
+                                                    ffmpeg_version |
+                                                    default('unavailable') }}</span>
+                                            </dd>
+                                        </div>
+                                        <div class="settings-info-row">
+                                            <dt>wavesurfer.js</dt>
+                                            <dd class="settings-version-cell" data-update-component="wavesurfer">
+                                                <a class="settings-update-badge" data-update-badge href="#"
+                                                    target="_blank" rel="noopener noreferrer" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">upgrade</span>
+                                                    <span>Update available</span>
+                                                </a>
+                                                <span class="settings-update-status" data-update-status
+                                                    data-state="checking">
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true" data-update-status-icon>sync</span>
+                                                    <span data-update-status-text>Checking…</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace">{{
+                                                    wavesurfer_version | default('unavailable') }}</span>
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="settings-grid-item">
+                        <section class="ui-card h-100 settings-update-card" aria-labelledby="update-card-title">
+                            <header class="ui-card-header settings-update-card-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="material-symbols-outlined icon-inline"
+                                        aria-hidden="true">system_update</span>
+                                    <h3 class="h6 fw-semibold mb-0" id="update-card-title">Check for updates</h3>
+                                </div>
+                                <button class="btn btn-sm btn-outline-secondary text-nowrap" type="button"
+                                    data-app-update-refresh title="Check for updates">
+                                    <span class="material-symbols-outlined icon-inline"
+                                        aria-hidden="true">refresh</span>
+                                    Check now
+                                </button>
+                            </header>
+                            <div class="ui-card-body">
+                                <div class="settings-app-update" data-app-update
+                                    data-current-version="{{ VERSION | e }}" data-app-update-state="loading">
+                                    <div class="settings-app-update-status" role="status" aria-live="polite"
+                                        data-app-update-status>
+                                        <span class="settings-app-update-badge" data-app-update-badge
+                                            data-state="loading">
+                                            <span class="material-symbols-outlined icon-inline settings-app-update-spin"
+                                                aria-hidden="true" data-app-update-icon>progress_activity</span>
+                                            <span data-app-update-label>Checking…</span>
+                                        </span>
+                                        <p class="settings-app-update-detail mb-0" data-app-update-text>Checking for
+                                            updates…</p>
+                                    </div>
+                                    <dl class="settings-info-row-group">
+                                        <div class="settings-info-row">
+                                            <dt>Current</dt>
+                                            <dd class="settings-app-update-current-cell">
+                                                <span class="settings-app-update-badge settings-app-update-prerelease"
+                                                    data-app-update-prerelease data-state="prerelease" hidden>
+                                                    <span class="material-symbols-outlined icon-inline"
+                                                        aria-hidden="true">science</span>
+                                                    <span>Pre-release</span>
+                                                </span>
+                                                <span class="ui-badge settings-version-badge font-monospace"
+                                                    data-app-update-current>v{{ VERSION | e }}</span>
+                                            </dd>
+                                        </div>
+                                        <div class="settings-info-row">
+                                            <dt>Latest</dt>
+                                            <dd><span class="ui-badge settings-version-badge font-monospace"
+                                                    data-app-update-latest>–</span></dd>
+                                        </div>
+                                    </dl>
+                                    <a class="btn btn-sm btn-primary w-100 settings-app-update-link"
+                                        data-app-update-link href="#" target="_blank" rel="noopener noreferrer" hidden>
+                                        <span class="material-symbols-outlined icon-inline"
+                                            aria-hidden="true">open_in_new</span>
+                                        View release on GitHub
+                                    </a>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="settings-changelog">
+                    <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1"
+                        id="changelog-card-title">
+                        <span class="material-symbols-outlined icon-inline" aria-hidden="true">history</span>
+                        Changelog
+                    </h2>
+                    <section class="ui-card settings-changelog-card" aria-labelledby="changelog-card-title">
+                        <div class="ui-card-body changelog-content" data-changelog>
+                            {# Safe: get_changelog_html() renders CHANGELOG.md and passes it through
+                            nh3.clean() with a tag/attribute + http/https/mailto URL-scheme
+                            allowlist before it reaches here. See app/utils/changelog.py. #}
+                            {{ changelog_html | default('<p>Changelog not found.</p>') | safe }}
+                        </div>
+                    </section>
+                </div>
+            </section>
+        </div>
+    </form>
+</div>
+
+<!-- Lalal.ai Auth Modal -->
+<div class="modal fade" id="lalalAuthModal" tabindex="-1" aria-labelledby="lalalAuthModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="lalalAuthModalLabel">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">key</span>
+                    Lalal.ai Authentication
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="lalalAuthAlert" class="alert d-none" role="alert"></div>
+
+                <div id="lalalAuthForm">
+                    <div class="auth-panel-header mb-3">
+                        <h3 class="h6 mb-0">Connect with activation key</h3>
+                    </div>
+
+                    <div class="auth-method-panel auth-method-panel--alt">
+                        <div class="auth-method-title mb-2">
+                            <span class="material-symbols-outlined icon-inline text-success"
+                                aria-hidden="true">verified</span>
+                            Activation Key
+                        </div>
+                        <p class="setting-hint setting-hint--with-icon mb-2">
+                            <span class="material-symbols-outlined setting-hint-icon" aria-hidden="true">info</span>
+                            <span>Get your key from your <a href="https://www.lalal.ai/api/" target="_blank"
+                                    rel="noopener">Lalal.ai profile</a>.</span>
+                        </p>
+                        <div class="d-flex justify-content-end">
+                            <a href="https://www.lalal.ai/api/" target="_blank" rel="noopener noreferrer"
+                                class="btn btn-sm btn-outline-light">Open Lalal.ai</a>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="lalalAuthEmail" class="form-label">Email Address</label>
+                                <input type="email" class="form-control ui-input" id="lalalAuthEmail"
+                                    placeholder="your@lalal.ai-email.com" autocomplete="email" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="lalalActivationKey" class="form-label">Activation Key</label>
+                                <input type="password" class="form-control ui-input font-monospace"
+                                    id="lalalActivationKey" autocomplete="off" required>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-primary w-100" id="lalalAuthUseKeyBtn">
+                            <span class="spinner-border spinner-border-sm d-none me-2" id="lalalAuthUseKeySpinner"
+                                aria-hidden="true"></span>
+                            Connect Account
+                        </button>
+                    </div>
+                </div>
+
+                <div id="lalalAuthSuccess" class="d-none auth-success-panel">
+                    <span class="material-symbols-outlined text-success auth-success-icon"
+                        aria-hidden="true">check_circle</span>
+                    <h3 class="h5 mb-0">Authentication Successful!</h3>
+                    <p class="text-muted mb-0">Your Lalal.ai account is now connected.</p>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0" id="lalalAuthFooter">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script id="settingsBootstrapData" type="application/json">{{ {
+    "lalal_configured": lalal_configured,
+    "lalal_status": (lalal_status or "Not configured"),
+    "lalal_email": (lalal_email or ""),
+    "lalal_minutes_left": lalal_minutes_left,
+    "has_admin_credentials": (has_admin_credentials | default(false))
+} | tojson }}</script>
+<script type="module" src="{{ asset_url('/static/js/settings.js') }}"></script>
+{% endblock %}

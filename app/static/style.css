@@ -1,0 +1,6407 @@
+/* fetchly - Dark UI */
+
+/* Roboto Flex Font */
+@font-face {
+    font-family: "Roboto Flex";
+    src: url("/static/fonts/roboto-flex.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 100 1000;
+    font-stretch: 25% 151%;
+    font-display: swap;
+}
+
+/* Material Symbols Outlined – self-hosted (iOS/offline safe) */
+@font-face {
+    font-family: "Material Symbols Outlined";
+    src: url("/static/fonts/material-symbols-outlined.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 100 700;
+    /* block: no FOUT – icons must not flash as raw text */
+    font-display: block;
+}
+
+/* Logo. App UI is dark-only; fetchly_logo.svg already ships white. */
+.logo {
+    width: 180px;
+    height: auto;
+    display: block;
+}
+
+/* Navbar brand: constrain by height so the icon+wordmark fits the 64px bar. */
+.top-navbar .logo {
+    width: auto;
+    height: 34px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .top-navbar .navbar-brand:hover .logo {
+        animation: logo-easter-pulse 0.9s ease-in-out infinite;
+    }
+}
+
+/* Touch counterpart to the rule above: devices without hover never fire
+   :hover, so a tap on the logo used to do nothing at all. navbar-logo.js adds
+   this class on exactly those devices; the pulse plays once (~0.9s) and wears
+   itself out, so a missed cleanup cannot leave the logo pulsing. */
+@media (prefers-reduced-motion: no-preference) {
+    .top-navbar .navbar-brand .logo.logo-easter-tap {
+        animation: logo-easter-pulse 0.9s ease-in-out 1;
+    }
+}
+
+@keyframes logo-easter-pulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 0 transparent);
+    }
+
+    50% {
+        transform: scale(1.06);
+        filter: drop-shadow(0 0 0.45rem color-mix(in srgb, var(--primary) 60%, transparent));
+    }
+}
+
+/* Ghost scrollbars in tables */
+.table-responsive {
+    overflow: auto hidden;
+    /* Prevent a vertical ghost scrollbar while retaining horizontal scroll. */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    position: relative;
+    -webkit-overflow-scrolling: touch;
+    /* iOS momentum scrolling */
+}
+
+/* Prevent subpixel overflow from table layout calculation */
+.table-responsive>table {
+    min-width: 0;
+}
+
+/* Scrollbar styling */
+.table-responsive::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+}
+
+:root {
+    color-scheme: dark;
+    --nav-height: 64px;
+    --nav-offset: calc(var(--nav-height) + 8px);
+
+    /* Base color */
+    --base: #0f172a;
+
+    /* Z-index scale (normalized) */
+    /* Local scale only. Bootstrap owns 1030 (.fixed-top), 1050/1055 (modal). */
+    --z-sticky: 10;
+    --z-popover: 1100;
+    --z-toast: 1110;
+
+    /* Spacing scale (8px grid) */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+
+    /* Control sizing */
+    --control-height: 44px;
+    --control-height-sm: 40px;
+
+    /* Surface fallbacks for browsers without color-mix() */
+    --surface: #0f172a;
+    --surface-60: #0f172a;
+    --surface-90: #0f172a;
+    --surface-95: #0f172a;
+
+    /* Blur scales */
+    --blur-md: blur(10px);
+
+    /* Radius scale */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 14px;
+    --radius-xl: 18px;
+    --radius-pill: 999px;
+
+    /* Colors */
+    --primary: #5b5fdc;
+    --primary-hover: #4f46e5;
+    /* Primary as *foreground* on a dark surface. --primary itself carries only
+       3.5:1 against --surface and fails WCAG AA for text; it cannot simply be
+       lightened, because it is also a button fill where white sits on top and
+       lightening it would break that pair instead (5.1:1 today, 3.0:1 at this
+       value). Two tokens, one for each direction. 6.0:1 on --surface. */
+    --primary-text: #818cf8;
+    --focus-ring: #818cf8;
+    --success: #22c55e;
+    --danger: #ef4444;
+    --warning: #f59e0b;
+
+    --bg-gradient: radial-gradient(circle at 20% 20%, #20384f 0%, #0f172a 50%, #0b1222 100%);
+    --border: rgb(255 255 255 / 0.08);
+    /* Two heavier border weights. They were previously written inline as
+       fallbacks to --border-color, a token that was never defined, so the
+       fallback was always what rendered - the values below are exactly that,
+       now declared rather than implied. A drop zone has to read as a target,
+       which --border at 8% is too faint to do. */
+    --border-strong: rgb(255 255 255 / 0.12);
+    --border-dashed: rgb(255 255 255 / 0.18);
+    /* Canonical text token (--text-default is the source of truth) */
+    --text-default: #e5e7eb;
+    --text: var(--text-default);
+    /* Stronger muted text for readability */
+    --text-muted: #d0d9e8;
+    /* Supporting copy inside Settings cards; intentionally quieter than labels. */
+    --text-hint: #aebbd0;
+
+    --card-radius: 18px;
+
+    /* Strict text tokens (lint-aligned) */
+    --text-strong: #f8fafc;
+    /* Increased from #9ca3af for better contrast (WCAG AA) */
+    --text-weak: #b8c0cc;
+
+    /* Deterministic solid surfaces (no drift) */
+    --surface-solid: #0f172a;
+    /* Always opaque: base for inputs and dialog bodies that must not
+       show page content through them. */
+    --surface-strong: #0f172a;
+    --surface-elevated: #111827;
+    --surface-hover: #1e293b;
+    --surface-success-row: #11201d;
+    --surface-danger-row: #21171c;
+}
+
+/* color-mix() is required (Baseline 2023). Do NOT add a preceding static
+   declaration as a "fallback": a value containing var() parses as valid, so
+   the earlier declaration is dropped at parse time and the color-mix() one
+   only fails later at computed-value time — the property then resets to its
+   initial value instead of falling back. Guard at token level via @supports. */
+@supports (color: color-mix(in srgb, white, black)) {
+    :root {
+        --surface: color-mix(in srgb, var(--base) 92%, transparent);
+        --surface-60: color-mix(in srgb, var(--base) 90%, transparent);
+        --surface-90: color-mix(in srgb, var(--base) 95%, transparent);
+        --surface-95: color-mix(in srgb, var(--base) 97%, transparent);
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+    outline: none;
+}
+
+button:focus-visible,
+.btn:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.app-root {
+    background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(99, 102, 241, 0.15), transparent 60%),
+        radial-gradient(1000px 500px at 90% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        var(--bg-gradient);
+    color: var(--text);
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+    min-height: 100vh;
+    min-height: 100dvh;
+    /* Fixes iOS Safari URL-bar height calculation */
+    font-family: "Roboto Flex", system-ui, -apple-system, sans-serif;
+    padding-top: var(--nav-offset);
+    margin: 0;
+    background-attachment: scroll;
+    /* Fixed attachment breaks on mobile */
+    /* subtle global contrast improvement */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+.app-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+}
+
+.app-root--dashboard {
+    min-height: 100dvh;
+    height: auto;
+    overflow-y: auto;
+    overscroll-behavior: none;
+    padding-top: 0;
+}
+
+.app-root--dashboard .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    padding-top: var(--nav-offset);
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+.app-root--settings {
+    min-height: 100dvh;
+    height: auto;
+    overflow-y: auto;
+    padding-top: 0;
+}
+
+.app-root--settings .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    padding-top: var(--nav-offset);
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+@media (min-width: 768px) {
+    .app-root--dashboard {
+        height: 100dvh;
+        overflow: hidden;
+    }
+
+    .app-root--dashboard .app-shell {
+        height: 100dvh;
+        overflow: hidden;
+    }
+
+    #jobsCard .ui-card-body {
+        overflow: hidden;
+    }
+}
+
+.app-shell-container {
+    width: min(calc(100% - (2 * var(--space-4))), 1240px);
+    margin: 0 auto;
+}
+
+.app-main {
+    flex: 1 1 auto;
+    padding-top: var(--space-5);
+    padding-bottom: var(--space-6);
+    overflow-x: hidden;
+}
+
+.app-root--dashboard .app-main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: visible;
+}
+
+/* Ensure stable layout + prevent horizontal scroll issues on iOS */
+html {
+    min-height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior-x: none;
+}
+
+body {
+    min-height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior-x: none;
+    position: relative;
+}
+
+.dashboard-layout {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: visible;
+}
+
+/* Footer */
+
+/* Flex sticky footer: it stays at the viewport bottom when the page is short,
+   but remains in normal flow when the content grows past the viewport. */
+
+.wb-footer {
+    position: static;
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding: 0.4rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--surface-95) 96%, transparent);
+    border-top: 1px solid var(--border);
+    backdrop-filter: var(--blur-md);
+    -webkit-backdrop-filter: var(--blur-md);
+}
+
+.wb-footer-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    text-align: center;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    color: var(--text-muted);
+    white-space: normal;
+}
+
+.wb-footer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.wb-footer-link-icon {
+    width: 14px;
+    height: 14px;
+    display: block;
+    flex: 0 0 14px;
+}
+
+.wb-footer-link:hover,
+.wb-footer-link:focus,
+.wb-footer-link:active,
+.wb-footer-link:visited {
+    color: inherit;
+    text-decoration: underline;
+}
+
+/* Footer slide-in animation only on mobile and when motion is allowed */
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+    .wb-footer {
+        animation: footerSlideIn 0.35s ease-out;
+    }
+}
+
+@media (max-width: 576px) {
+    .wb-footer-content {
+        font-size: 0.75rem;
+    }
+}
+
+@keyframes footerSlideIn {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+/* Skip link: hidden until keyboard focus, then pinned above the fixed
+   navbar (Bootstrap's .fixed-top sits at z-index 1030) so it is never
+   obscured by it. */
+.skip-link:focus-visible {
+    position: fixed;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: var(--z-popover);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-solid);
+    color: var(--text);
+    border-radius: 0.375rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* Top Navbar */
+
+.top-navbar {
+    height: var(--nav-height);
+    padding-top: 0;
+    padding-bottom: 0;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    backdrop-filter: var(--blur-md);
+    -webkit-backdrop-filter: var(--blur-md);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
+}
+
+/* The blur is what makes the 70% background work: it smears the content
+   scrolling underneath into an unreadable wash. Where backdrop-filter is not
+   supported that content stays sharp and legible straight through the bar,
+   overlapping the navbar's own labels. The fallback drops the transparency
+   instead. Scoped to .top-navbar deliberately - .wb-footer, .fx-toast and
+   .lost-card use the same blur recipe but are static or relative, so no
+   scrolling content ever passes beneath them. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .top-navbar {
+        background: var(--surface);
+    }
+}
+
+.top-navbar__inner {
+    height: var(--nav-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+/* Navbar buttons – explicit height so Flex centres them exactly in 64px bar */
+.top-navbar .btn {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.top-navbar .btn-icon {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+}
+
+/* Keyed on the pointer, not on a phone width: the navbar icons are 40px by
+   default, and this block used to sit behind (max-width: 767.98px), so every
+   iPad - touch, but 768px and wider - kept the 40px hit area and fell 4px
+   short of the 44px touch minimum. Back, Settings and Logout are the whole
+   navigation on those views, which is why the audit hard-blocked all six
+   tablet dashboards and settings pages on it. A narrow desktop window is
+   deliberately not covered: it is not a touch device, and 40px clears the
+   mouse minimum comfortably.
+
+   The icon selector carries .btn-sm as well: .btn-sm.btn-icon (further down)
+   sets 40px at the same specificity as .top-navbar .btn-icon and comes later,
+   so without the extra class this rule lost and the navbar stayed at 40px. */
+@media (pointer: coarse) {
+
+    .top-navbar .btn,
+    .top-navbar .btn-sm.btn-icon {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .top-navbar .btn-icon,
+    .top-navbar .btn-sm.btn-icon {
+        width: 44px;
+        min-width: 44px;
+    }
+}
+
+.top-navbar .navbar-brand {
+    letter-spacing: 0.02em;
+    margin: 0;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+}
+
+.top-navbar .navbar-text {
+    color: var(--text-muted);
+}
+
+/* Hero */
+
+.hero {
+    text-align: left;
+    margin-bottom: 2rem;
+}
+
+.hero-main {
+    padding: 48px 32px;
+    border-radius: var(--card-radius);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 15%, transparent), var(--surface-90));
+    border: 1px solid var(--border);
+}
+
+.hero-main h1 {
+    font-size: 2.6rem;
+    font-weight: 800;
+    color: #fff;
+    margin-bottom: 0.5rem;
+}
+
+.hero-main p {
+    color: var(--text-muted);
+    margin: 0;
+}
+
+/* Thin progress bar variant used on job detail page */
+.progress-thin {
+    height: 6px;
+}
+
+#progressBar {
+    width: 0%;
+}
+
+/* Stats */
+
+.stats-row {
+    margin-top: -10px;
+}
+
+.stat-card {
+    text-align: center;
+    padding: 1rem;
+    height: 100%;
+    min-height: 110px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.stat-value {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #fff;
+    letter-spacing: -0.02em;
+}
+
+.stat-icon {
+    font-size: 20px;
+    line-height: 1;
+    opacity: 0.8;
+    color: var(--text-muted);
+    position: relative;
+    top: -1px;
+}
+
+/* Groups the number + unit so they can be centered together as one block
+   under the icon on mobile (see the .stats-row override) without changing
+   their desktop appearance -- same baseline row, same 6px gap as before. */
+.stat-num-line {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+}
+
+/* Phone-only caption. Desktop has the room for the full .stat-label under the
+   value, so the short form stays out of the layout entirely here rather than
+   being visually hidden - it is decorative (aria-hidden) and duplicating it
+   into the a11y tree buys nothing. */
+.stat-short-label {
+    display: none;
+}
+
+.stat-unit {
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0;
+    align-self: baseline;
+}
+
+/* Surfaces */
+
+/* Consistent motion */
+.form-control,
+.form-select {
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+/* Unified Button System */
+
+.btn {
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    border-radius: var(--radius-sm);
+    height: auto;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    line-height: 1;
+    font-weight: 500;
+    min-width: 44px;
+}
+
+.btn-sm {
+    height: var(--control-height-sm);
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    font-size: 0.85rem;
+}
+
+/* Narrow split toggle in button groups - override Bootstrap's .btn-group > .btn { flex: 1 1 auto } */
+.btn-group>.btn-icon,
+.btn-group>.dropdown-toggle-split {
+    flex: 0 0 auto !important;
+}
+
+/* Split dropdown toggle: narrow caret-only button */
+.btn-group>.btn.dropdown-toggle-split {
+    padding-left: 0.4rem !important;
+    padding-right: 0.4rem !important;
+    min-width: 36px !important;
+    width: auto !important;
+}
+
+.btn-group>.btn.btn-sm.dropdown-toggle-split {
+    padding: 0 0.4rem !important;
+    min-width: 36px !important;
+    width: auto !important;
+    height: var(--control-height-sm);
+    min-height: var(--control-height-sm);
+}
+
+/* Icon-only buttons (square) */
+.btn-icon {
+    width: var(--control-height);
+    height: var(--control-height);
+    min-width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+    /* grid avoids the iOS flex+variable-font glyph clipping bug */
+    display: inline-grid;
+    place-items: center;
+    /* FIX: allow icon overflow (prevents cut-off glyphs) */
+    overflow: visible;
+    /* FIX: never shrink inside flex containers */
+    flex: 0 0 auto;
+}
+
+.btn-sm.btn-icon {
+    width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    min-width: var(--control-height-sm);
+    min-height: var(--control-height-sm);
+}
+
+.btn-lg.btn-icon {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+}
+
+.btn-lg {
+    min-height: 48px;
+    padding: 0 var(--space-5);
+    font-size: 1rem;
+}
+
+.btn .material-symbols-outlined,
+button .material-symbols-outlined,
+.btn .icon-inline {
+    font-size: 18px;
+    line-height: 1;
+    margin: 0;
+    pointer-events: none;
+}
+
+.material-symbols-outlined {
+    /* stylelint-disable-next-line font-family-no-missing-generic-family-keyword */
+    font-family: "Material Symbols Outlined";
+    font-weight: normal;
+    font-style: normal;
+    line-height: 1;
+    display: inline-block;
+    width: auto;
+    height: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    direction: ltr;
+    font-feature-settings: "liga";
+    -webkit-font-smoothing: antialiased;
+    /* Required on iOS Safari for variable font axes to render correctly */
+    font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+.btn-sm .material-symbols-outlined,
+.btn-sm .icon-inline {
+    font-size: 16px;
+}
+
+/* Button text wrapper (for loading states) */
+#btnText {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.ui-card-header.jobs-card-header {
+    gap: var(--space-3);
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 0;
+}
+
+.jobs-card-heading {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+}
+
+.jobs-card-kicker {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.status-column {
+    min-width: 120px;
+}
+
+.jobs-card-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+    min-width: 0;
+}
+
+.jobs-quick-filter {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-strong);
+    box-shadow: inset 0 0 0 1px var(--border);
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.jobs-quick-filter__indicator {
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc((100% - 0.3rem) / 3);
+    border-radius: var(--radius-pill);
+    background: var(--primary);
+    pointer-events: none;
+    transform: translateX(0);
+    transition: transform 180ms ease;
+}
+
+.jobs-quick-filter[data-active-filter="done"] .jobs-quick-filter__indicator {
+    transform: translateX(calc(100% + 0.15rem));
+}
+
+.jobs-quick-filter[data-active-filter="error"] .jobs-quick-filter__indicator {
+    transform: translateX(calc((100% + 0.15rem) * 2));
+}
+
+.jobs-quick-filter__btn {
+    min-width: 3.25rem;
+    min-height: var(--control-height-sm);
+    padding: 0.25rem 0.7rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1;
+    transition: background-color 150ms ease, color 150ms ease;
+    position: relative;
+    z-index: 1;
+}
+
+.jobs-quick-filter__btn:hover,
+.jobs-quick-filter__btn:focus-visible {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+}
+
+.jobs-quick-filter__btn[aria-pressed="true"] {
+    background: transparent;
+    color: #fff;
+}
+
+.jobs-quick-filter__btn[aria-pressed="true"]:hover,
+.jobs-quick-filter__btn[aria-pressed="true"]:focus-visible {
+    background: transparent;
+    color: #fff;
+}
+
+/* Input with leading icon */
+
+.input-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-icon__icon {
+    position: absolute;
+    left: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 18px;
+    width: 18px;
+    text-align: center;
+    line-height: 1;
+    color: var(--text-muted);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.input-icon__field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Keep the icon inset after Bootstrap's form-control-sm padding rules. */
+.input-icon>.input-icon__field {
+    padding-left: 2.5rem;
+}
+
+.jobs-search-wrap {
+    position: relative;
+    min-width: 260px;
+    width: 100%;
+}
+
+.jobs-search-wrap>.jobs-search-input {
+    width: 100%;
+    padding-right: 3rem;
+}
+
+/* Keep the placeholder clear of the leading search glyph. The extra
+   specificity wins over Bootstrap's .form-control-sm padding shorthand. */
+.jobs-search-wrap>input.jobs-search-input.form-control-sm {
+    padding-left: 2.75rem;
+    padding-right: 3rem;
+}
+
+.jobs-search-clear {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    display: inline-grid;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    transform: translateY(-50%);
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.jobs-search-clear:hover,
+.jobs-search-clear:focus-visible {
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+    color: var(--text);
+}
+
+.jobs-search-clear .material-symbols-outlined {
+    font-size: 1.05rem;
+}
+
+.jobs-search-results {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+/* Form */
+
+.form-label {
+    color: var(--text);
+    font-weight: 500;
+}
+
+.form-control,
+.form-select {
+    height: var(--control-height);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-90);
+    border: 1px solid var(--border);
+    color: var(--text-strong);
+}
+/* Bootstrap's arrow sits in the right padding, which the shorthand above resets.
+   Background colors here avoid the shorthand so the arrow image survives. */
+.form-select {
+    padding-right: 2.25rem;
+}
+
+.ui-input {
+    background-color: var(--surface-strong);
+    color: var(--text-strong);
+    border: 1px solid var(--border);
+}
+
+.ui-input::placeholder {
+    color: var(--text-muted);
+}
+
+/* Keep the URL example visible but slightly softer than entered values. */
+#urlInput::placeholder {
+    color: var(--text-muted);
+    opacity: 0.68;
+}
+
+html body .text-muted {
+    color: var(--text-muted) !important;
+}
+
+.form-control-sm {
+    height: var(--control-height-sm);
+}
+
+.input-icon__field.form-control-sm {
+    height: var(--control-height-sm);
+}
+
+/* Lalal auth CTA button */
+#lalalAuthUseKeyBtn {
+    margin-top: 1rem;
+    padding: 0.85rem 1rem;
+    font-weight: 500;
+}
+
+.input-icon .jobs-search-input {
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.jobs-search-input::-webkit-search-decoration,
+.jobs-search-input::-webkit-search-cancel-button,
+.jobs-search-input::-webkit-search-results-button,
+.jobs-search-input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    display: none;
+}
+
+.form-control::placeholder {
+    color: var(--text-muted);
+}
+
+/* Search guidance should use the same restrained placeholder treatment. */
+.jobs-search-input::placeholder {
+    color: var(--text-muted);
+    opacity: 0.68;
+}
+
+/* Make Lalal auth suggestions clearly look like placeholders, not typed input. */
+#lalalAuthEmail::placeholder,
+#lalalActivationKey::placeholder {
+    /* Single reduction only — stacking 65% alpha on 0.45 opacity dropped
+       this to ~2.2:1 against the dialog surface. */
+    color: var(--text-muted);
+    opacity: 0.68;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+    background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+    color: var(--text);
+}
+
+/* Disabled controls: keep dark-theme look and avoid bright browser defaults */
+.form-control:disabled,
+.form-select:disabled {
+    background-color: color-mix(in srgb, var(--surface-strong) 86%, transparent);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+.form-control:disabled::placeholder {
+    color: var(--text-muted);
+}
+
+/* Hide native bright select arrow style when disabled */
+.form-select:disabled,
+.form-select.is-disabled {
+    background-image: none;
+}
+
+.form-select.is-disabled {
+    background-color: color-mix(in srgb, var(--surface-strong) 86%, transparent);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    cursor: not-allowed;
+}
+
+/* Optional readonly state for form controls when editing is not allowed. */
+.form-control[readonly] {
+    background: color-mix(in srgb, var(--surface-strong) 92%, transparent);
+    color: var(--text);
+    cursor: default;
+}
+
+.btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    font-weight: 600;
+}
+
+.btn-primary:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+.btn-primary:disabled {
+    background: color-mix(in srgb, var(--primary) 70%, var(--base));
+    border-color: color-mix(in srgb, var(--primary) 70%, var(--base));
+}
+
+.btn-danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+}
+
+.btn-danger:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
+
+.btn-outline-secondary {
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.btn-outline-secondary:hover {
+    background: color-mix(in srgb, white 8%, transparent);
+    border-color: var(--border);
+    color: #fff;
+}
+
+.btn-outline-warning {
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+.btn-outline-warning:hover {
+    background: color-mix(in srgb, var(--warning) 15%, transparent);
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+.btn-outline-danger {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.btn-outline-danger:hover,
+.btn-outline-danger:focus-visible {
+    background: color-mix(in srgb, var(--danger) 15%, transparent);
+    color: #fff;
+    border-color: var(--danger);
+}
+
+/* Checkbox consistency */
+.form-check-input:checked {
+    background-color: var(--primary);
+    border-color: var(--primary);
+}
+
+/* Settings Page */
+
+.settings-form-layout {
+    /* No bottom margin here: .app-main already contributes padding-bottom.
+       Stacking both pushed the footer past the viewport and left a strip of
+       empty scroll below the last card. */
+    margin-bottom: 0;
+}
+
+.ui-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    /* Solid background instead of backdrop-filter for performance */
+    background: var(--surface-solid);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+    padding: var(--space-4);
+}
+
+/* Only card body should expand, not header */
+.ui-card>.ui-card-body {
+    flex: 1;
+}
+
+/* Generic wrapper divs (non-header, non-body) can expand */
+.ui-card:not(.ui-card--stat)>div:not(.ui-card-header):not(.ui-card-body) {
+    flex: 1;
+}
+
+/* Stat cards: children must not expand; centering happens via justify-content on the card */
+.ui-card--stat>div {
+    flex: 0 0 auto;
+}
+
+.ui-card:hover {
+    border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+}
+
+.ui-card--stat:hover {
+    transform: translateY(-2px);
+}
+
+.ui-card--primary {
+    background: linear-gradient(135deg,
+            color-mix(in srgb, var(--primary) 15%, rgba(15, 23, 42, 0.92)),
+            rgba(15, 23, 42, 0.88));
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+
+.ui-card .form-check-label {
+    color: var(--text);
+    font-size: 0.9rem;
+}
+
+.app-root--settings .setting-hint {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--text-hint);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.app-root--settings .setting-hint--with-icon {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+}
+
+.app-root--settings .setting-hint-icon {
+    font-size: 1em;
+    line-height: 1.4;
+    flex: 0 0 auto;
+    margin-top: 0.05em;
+}
+
+.app-root--settings .setting-hint-icon--warning {
+    color: var(--warning);
+}
+
+.settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.settings-panel-title {
+    font-size: 1.35rem;
+}
+
+.settings-tabs {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.settings-tabs .nav-link {
+    flex: 0 0 auto;
+    padding: 0.3rem 0.85rem;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.settings-tabs .nav-link:hover {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+}
+
+.settings-tabs .nav-link:focus-visible {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--focus-ring) 50%, var(--border));
+}
+
+.settings-tabs .nav-link.active {
+    color: #fff;
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.settings-info-row-group {
+    margin: 0;
+}
+
+.settings-info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: 0.9rem;
+    padding: var(--space-2) 0;
+}
+
+.settings-info-row+.settings-info-row {
+    border-top: 1px solid var(--border);
+}
+
+.settings-info-row dt {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.settings-info-row dd {
+    margin: 0;
+    text-align: right;
+    color: var(--text);
+}
+
+/* Two fixed columns (status badge, version chip) so every row lines up and a
+   state change never shifts the layout. Only one badge/status is visible. */
+.settings-version-cell {
+    --version-badge-col: 9.25rem;
+    --version-chip-col: 8.5rem;
+    display: grid;
+    grid-template-columns: var(--version-badge-col) var(--version-chip-col);
+    justify-content: end;
+    align-items: center;
+    gap: var(--space-2);
+}
+.settings-version-cell > .settings-update-badge,
+.settings-version-cell > .settings-update-status {
+    min-width: 0;
+    width: 100%;
+}
+.settings-version-cell > .settings-version-badge {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 1.5rem;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+}
+
+@media (max-width: 575.98px) {
+    .settings-info-row:has(.settings-version-cell) {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .settings-version-cell {
+        flex: 1 1 100%;
+        justify-content: start;
+    }
+}
+
+/* One badge geometry for every update-check state. Only the three colour
+   tokens (--update-badge-color / -bg / -border) differ per state. The
+   "available" badge is the link; the others are a plain status label. */
+.settings-update-badge,
+.settings-update-status,
+.settings-app-update-badge {
+    --update-badge-color: var(--text-muted);
+    --update-badge-bg: color-mix(in srgb, var(--text-muted) 10%, var(--surface));
+    --update-badge-border: color-mix(in srgb, var(--text-muted) 35%, transparent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    /* Fixed footprint: the badge keeps its size while the state changes. */
+    min-width: 9.25rem;
+    min-height: 1.5rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--update-badge-border);
+    border-radius: var(--radius-sm);
+    background: var(--update-badge-bg);
+    color: var(--update-badge-color);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.settings-update-badge,
+.settings-app-update-badge[data-state="available"] {
+    --update-badge-color: var(--warning);
+    --update-badge-bg: color-mix(in srgb, var(--warning) 18%, var(--surface));
+    --update-badge-border: color-mix(in srgb, var(--warning) 45%, transparent);
+}
+.settings-update-status[data-state="current"],
+.settings-app-update-badge[data-state="current"] {
+    --update-badge-color: var(--success);
+    --update-badge-bg: color-mix(in srgb, var(--success) 14%, var(--surface));
+    --update-badge-border: color-mix(in srgb, var(--success) 45%, transparent);
+}
+.settings-app-update-badge[data-state="prerelease"] {
+    --update-badge-color: var(--primary-text);
+    --update-badge-bg: color-mix(in srgb, var(--primary-text) 12%, var(--surface));
+    --update-badge-border: color-mix(in srgb, var(--primary-text) 40%, transparent);
+}
+.settings-update-badge:hover,
+.settings-update-badge:focus-visible {
+    background: color-mix(in srgb, var(--warning) 28%, var(--surface));
+    color: var(--warning);
+}
+.settings-update-badge .icon-inline,
+.settings-update-status .icon-inline,
+.settings-app-update-badge .icon-inline {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+.settings-update-status[data-state="checking"] .icon-inline,
+.settings-app-update-spin {
+    animation: settings-app-update-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-update-status[data-state="checking"] .icon-inline,
+    .settings-app-update-spin {
+        animation: none;
+    }
+}
+.settings-update-badge[hidden],
+.settings-update-status[hidden] {
+    display: none;
+}
+.settings-version-badge {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* Fetchly self-update card (Settings → System) */
+.settings-update-card {
+    padding: 0;
+}
+
+.settings-update-card-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.settings-update-card-header>.d-flex {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.settings-update-card-header button {
+    flex-shrink: 0;
+}
+
+.settings-update-card-header .icon-inline {
+    font-size: 19px;
+}
+
+.settings-app-update {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.settings-app-update-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.settings-app-update-detail {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+/* Current row: the Pre-release marker sits inline to the left of the version
+   badge (badge left, value right), matching the component version table. */
+.settings-app-update-current-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+
+.settings-app-update-prerelease {
+    min-width: 0;
+}
+
+.settings-app-update-prerelease[hidden] {
+    display: none;
+}
+
+.settings-app-update-link[hidden] {
+    display: none;
+}
+
+
+@keyframes settings-app-update-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Removed: previously forced margin-top: 0.25rem on every .row inside a
+   settings panel (in practice only .settings-host-stats). That clobbered
+   Bootstrap's negative gutter compensation, so the row's own
+   `> * { padding-top: var(--bs-gutter-y) }` (16px from g-3) stacked on top of
+   the title's mb-3 and pushed the System tab's stat cards 32px below the
+   heading while every other tab sat at 16px. See .settings-host-stats. */
+
+.settings-group .ui-card {
+    height: 100%;
+}
+
+/* Settings Grid: stable 2-column layout */
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+    gap: var(--space-4);
+    align-items: stretch;
+}
+
+.settings-grid-item {
+    display: flex;
+}
+
+.settings-security-grid .settings-grid-item {
+    flex-direction: column;
+}
+
+/* Titled grid item: the heading travels inside the item instead of sitting
+   above its own single-item grid, so two settings groups share one grid row
+   on desktop. The 768px override below collapses them back to one column. */
+/* Hard cap at two tiles per row. The base grid is auto-fit, so a third tile
+   would otherwise squeeze three across on wide screens instead of wrapping.
+   minmax(0, 1fr) (not 1fr) lets the columns shrink below their content width,
+   so the pair never overflows just above the mobile breakpoint. */
+.settings-grid--cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-grid-item--titled {
+    flex-direction: column;
+    min-width: 0;
+}
+
+.settings-grid-item--titled>.ui-card {
+    flex: 1 1 auto;
+}
+
+.settings-grid-stack {
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.settings-grid-item>.ui-card {
+    width: 100%;
+}
+
+.settings-grid-stack>.ui-card {
+    height: auto;
+}
+
+.settings-grid .ui-card {
+    height: 100%;
+    overflow: visible;
+}
+
+.settings-grid .settings-section {
+    margin-top: var(--space-3);
+}
+
+.settings-grid .settings-section:first-child {
+    margin-top: 0;
+}
+
+/* The card's own padding closes the tile; a trailing Bootstrap mb-* on the
+   last field block would double the bottom gap. !important beats mb-*. */
+.settings-grid .settings-section:last-child>:last-child {
+    margin-bottom: 0 !important;
+}
+
+.settings-field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.settings-field-stack>* {
+    min-width: 0;
+}
+
+.settings-field-stack .d-flex {
+    min-width: 0;
+}
+
+/* Section separation for better structure */
+.settings-section {
+    padding-top: var(--space-4);
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.settings-section:first-child {
+    border-top: none;
+    margin-top: 0;
+    padding-top: 0;
+}
+
+/* Section titles more scannable */
+.settings-section-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    margin-bottom: var(--space-3);
+    font-weight: 600;
+}
+
+/* Removed: previously forced margin-bottom: var(--space-5) (24px) on
+   direct-child <h2> titles (Integrations, System), while titles nested one
+   level deeper inside .settings-grid-item (General, Security) kept
+   Bootstrap's mb-3 (16px). Letting mb-3 apply everywhere keeps the
+   title-to-card gap consistent across all four tabs. */
+
+/* Settings form controls */
+.ui-card .form-control {
+    height: var(--control-height-sm);
+    padding: 0 var(--space-3);
+    font-size: 0.9rem;
+    border-radius: var(--radius-sm);
+}
+
+/* Buttons attached to a settings field (public-hostname detect, password
+   reveal) must match the 40px .ui-card .form-control, not the default 44px
+   control height, or they overhang the field. The mobile layout already
+   pulls both field and button up to 44px, so this stays desktop-only. */
+@media (min-width: 768px) {
+    .settings-grid .input-group>.btn {
+        min-height: var(--control-height-sm);
+    }
+
+    .settings-grid .input-group>.btn-icon {
+        width: var(--control-height-sm);
+        height: var(--control-height-sm);
+        min-width: var(--control-height-sm);
+        min-height: var(--control-height-sm);
+    }
+}
+
+.ui-card .form-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: var(--space-2);
+}
+
+/* Retention slider: native range semantics with a Fetchly-styled track. */
+.settings-slider-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+/* Colours and geometry come from .ui-badge; this adds only what a numeric
+   readout needs so the chip does not resize as the value changes. */
+.settings-slider-value {
+    flex: 0 0 auto;
+    min-width: 4.25rem;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.settings-range-control {
+    position: relative;
+}
+
+.settings-range {
+    width: 100%;
+    height: 2.75rem;
+    margin: var(--space-2) 0 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+}
+
+.settings-range:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+}
+
+/* One column per *gap* between positions: item i sits on the start line of
+   column i, and the last item is pinned to the end line of the final column
+   (see the :last-child rules), so N items land on N evenly spaced points from
+   0% to 100%. --settings-range-steps is therefore the position count minus
+   one; 6 covers the seven-position retention and share-link sliders, and a
+   control with a different number of ticks overrides it (see
+   [data-range-positions] below). */
+.settings-range-ticks {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--settings-range-steps, 6), minmax(0, 1fr));
+    align-items: start;
+    padding-inline: 0.55rem;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.settings-range-tick {
+    grid-row: 1;
+    justify-self: start;
+    /* A touch smaller than the range thumb (Bootstrap's .form-range thumb is
+       1rem square) and paler, so an inactive tick reads as a quiet empty slot
+       for the bubble rather than competing with the thumb. */
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--text-muted) 26%, var(--surface));
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-muted) 15%, var(--surface));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 82%, transparent);
+    margin-top: calc(var(--space-2) + 1.375rem);
+    transform: translate(-50%, -50%);
+}
+
+.settings-range-tick:nth-child(1) {
+    grid-column: 1;
+}
+
+.settings-range-tick:nth-child(2) {
+    grid-column: 2;
+}
+
+.settings-range-tick:nth-child(3) {
+    grid-column: 3;
+}
+
+.settings-range-tick:nth-child(4) {
+    grid-column: 4;
+}
+
+.settings-range-tick:nth-child(5) {
+    grid-column: 5;
+}
+
+.settings-range-tick:nth-child(6) {
+    grid-column: 6;
+}
+
+/* The final tick, whichever index it has: pinned to the end line of the last
+   column so it sits exactly at 100%. Declared after the :nth-child rules
+   above, which it deliberately overrides at equal specificity. */
+.settings-range-tick:last-child {
+    grid-column: var(--settings-range-steps, 6);
+    justify-self: end;
+    transform: translate(50%, -50%);
+}
+
+.settings-range[data-active-index="0"]~.settings-range-ticks .settings-range-tick:nth-child(1),
+.settings-range[data-active-index="1"]~.settings-range-ticks .settings-range-tick:nth-child(2),
+.settings-range[data-active-index="2"]~.settings-range-ticks .settings-range-tick:nth-child(3),
+.settings-range[data-active-index="3"]~.settings-range-ticks .settings-range-tick:nth-child(4),
+.settings-range[data-active-index="4"]~.settings-range-ticks .settings-range-tick:nth-child(5),
+.settings-range[data-active-index="5"]~.settings-range-ticks .settings-range-tick:nth-child(6),
+.settings-range[data-active-index="6"]~.settings-range-ticks .settings-range-tick:nth-child(7) {
+    visibility: hidden;
+}
+
+.settings-range-labels {
+    display: grid;
+    grid-template-columns: repeat(var(--settings-range-steps, 6), minmax(0, 1fr));
+    padding-inline: 0.55rem;
+    /* The range input's box is taller than the track drawn through it, so the
+       labels start just below that box and read as captions for the ticks. What
+       follows the labels - a hint, a table - needs clear separation instead, or
+       the whole block reads as one crowded paragraph hanging off the slider. */
+    margin-top: calc(var(--space-1) - 1.1rem);
+    margin-bottom: var(--space-3);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    user-select: none;
+}
+
+.settings-range-labels span {
+    /* Without this, auto-placement bites: the last label explicitly claims
+       row 1/column 6 (see :nth-child(7) below), and since it's placed before
+       the second-to-last label in the auto-placement pass, that one finds its
+       column already taken on row 1 and gets pushed down to row 2 instead. */
+    grid-row: 1;
+    justify-self: start;
+}
+
+.settings-range-labels span:nth-child(1) {
+    grid-column: 1;
+}
+
+.settings-range-labels span:nth-child(2) {
+    grid-column: 2;
+}
+
+.settings-range-labels span:nth-child(3) {
+    grid-column: 3;
+}
+
+.settings-range-labels span:nth-child(4) {
+    grid-column: 4;
+}
+
+.settings-range-labels span:nth-child(5) {
+    grid-column: 5;
+}
+
+.settings-range-labels span:nth-child(6) {
+    grid-column: 6;
+    /* Pinned to row 1 like the ticks: the last label explicitly claims the
+       final column on row 1, so without this the auto-placer bumps the 6th
+       label (180d, 5k) down to a second row. Overlap between the two is fine -
+       they resolve to different points on the track via the transforms
+       below. */
+    grid-row: 1;
+}
+
+/* Every label but the last sits on a column start line, so each is nudged half
+   its own width to the left to centre it on that line. */
+.settings-range-labels span:not(:last-child) {
+    transform: translateX(-50%);
+}
+
+/* The last label sits on the *end* line of the final column and is nudged the
+   other way. Declared after the :nth-child rules, which it overrides at equal
+   specificity. */
+.settings-range-labels span:last-child {
+    grid-column: var(--settings-range-steps, 6);
+    grid-row: 1;
+    justify-self: end;
+    transform: translateX(50%);
+}
+
+/* Three-position sliders (output format): two gaps instead of six. */
+[data-range-positions="3"] .settings-range-ticks,
+[data-range-positions="3"] .settings-range-labels {
+    --settings-range-steps: 2;
+}
+
+/* These labels are whole words rather than "7d"/"1y", so centring the outer two
+   on their ticks would push them past the card padding. The edge labels are
+   flush with the track instead and only the middle one is centred. */
+[data-range-positions="3"] .settings-range-labels span:first-child,
+[data-range-positions="3"] .settings-range-labels span:last-child {
+    transform: none;
+}
+
+/* Minimal reference for what each output mode produces, under the slider. The
+   row matching the current selection is highlighted from
+   updateOutputModePreview() in settings.js. */
+.settings-mode-table {
+    width: 100%;
+    /* No top margin: the table sits in a `.mt-3.pt-3.border-top` wrapper that
+       draws the hairline above it, and that padding is the gap. The bottom
+       margin stays, because the last row drops its bottom border and whatever
+       follows needs breathing room. It goes here, not on the following hint:
+       every settings hint shares one global margin-top (see the
+       settingsHintSpacing source contract), and a second rule targeting
+       .setting-hint would break it. */
+    margin-block: 0 var(--space-3);
+    border-collapse: collapse;
+    font-size: 0.75rem;
+    line-height: 1.3;
+}
+
+/* Fixed layout so the four columns keep the same rhythm whatever the cell text
+   is: the mode name gets the most room because it is what the eye returns to,
+   and "Re-encoding" the least because it rarely decides the choice. */
+.settings-mode-table {
+    table-layout: fixed;
+}
+
+.settings-mode-table th,
+.settings-mode-table td {
+    /* Generous vertical padding is the point: fewer words per cell, more air
+       between rows, so the matrix scans down a column instead of being read. */
+    padding: 0.7rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 16%, transparent);
+}
+
+.settings-mode-table thead th {
+    color: var(--text-hint);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    padding-block-end: 0.45rem;
+}
+
+/* Widths follow the content, not the reading order. The mode names are one
+   short word each ("Source", "H.264", "AV1"), so the first column only needs
+   enough to hold them; the two comparison columns wrap to two lines at this
+   card width; and "Re-encoding" takes the remainder because its sentences are
+   the longest in the table, even though it is the least important column. */
+.settings-mode-table th:nth-child(1) {
+    width: 15%;
+}
+
+.settings-mode-table th:nth-child(2),
+.settings-mode-table th:nth-child(3) {
+    width: 25%;
+}
+
+/* The vertical hairline that separates the two comparison columns from each
+   other. Only an inline-start rule, so it reads as one divider rather than a
+   grid of boxes. */
+.settings-mode-table .settings-mode-table-divide {
+    border-inline-start: 1px solid color-mix(in srgb, var(--text-muted) 12%, transparent);
+    padding-inline-start: 0.7rem;
+}
+
+/* Undo the global `td:last-child { white-space: nowrap }` further down, which
+   exists for the jobs table's action column but is not scoped to it. Here it
+   pinned "Re-encoding" to one line, and because this table is
+   table-layout:fixed that line spilled out of the card instead of widening the
+   column - visible only below ~800px, where the column gets narrow. */
+.settings-mode-table td:last-child {
+    white-space: normal;
+}
+
+/* Deliberately wrappable: the table is table-layout:fixed, so a cell that
+   cannot wrap spills over its neighbour instead of widening the column. */
+.settings-mode-table tbody th {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+
+.settings-mode-table td {
+    color: var(--text-muted);
+}
+
+/* Secondary by design: re-encoding is a consequence of the choice, not the
+   reason for it, so it sits a step back from the two columns that decide. */
+.settings-mode-table .settings-mode-table-minor {
+    color: var(--text-hint);
+    font-size: 0.7rem;
+}
+
+.settings-mode-table tbody tr:last-child th,
+.settings-mode-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+/* Not colour alone: the active row also carries an inline marker on its header
+   cell, so the highlight is not the only cue. Kept faint - it marks the current
+   row without competing with the content of the other two. */
+.settings-mode-table tbody tr[data-mode-active="true"] th,
+.settings-mode-table tbody tr[data-mode-active="true"] td {
+    background: color-mix(in srgb, var(--primary) 7%, transparent);
+    color: var(--text);
+}
+
+.settings-mode-table tbody tr[data-mode-active="true"] th {
+    box-shadow: inset 2px 0 0 var(--primary);
+}
+
+/* Sized to the 0.75rem body text and nudged onto the same baseline; the words
+   beside them carry the meaning, so these only speed up scanning. */
+.settings-mode-icon {
+    font-size: 0.95rem;
+    line-height: 1;
+    vertical-align: -0.18rem;
+    margin-inline-end: 0.1rem;
+}
+
+.settings-mode-icon--ok {
+    color: var(--success);
+}
+
+.settings-mode-icon--warn {
+    color: var(--warning);
+}
+
+/* The panel keeps two columns well below tablet width, so it is the card that
+   runs out of room, not the viewport. Under roughly 900px the four columns no
+   longer fit: "COMPATIBILITY" alone needs ~99px and the column is down to
+   ~81px, so the header collided with the next one. Re-encoding is the column
+   to drop - it is a consequence of the choice rather than a reason for it -
+   which leaves the three that actually decide the setting with room to wrap.
+   The full matrix is still there from ~900px up. */
+@media (max-width: 899.98px) {
+
+    .settings-mode-table th:nth-child(1) {
+        width: 20%;
+    }
+
+    .settings-mode-table th:nth-child(2),
+    .settings-mode-table th:nth-child(3) {
+        width: 40%;
+    }
+
+    .settings-mode-table .settings-mode-table-minor {
+        display: none;
+    }
+}
+
+
+
+.settings-danger-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+.settings-danger-actions .btn {
+    width: 100%;
+}
+
+/* Focus state for accessibility + structure */
+.ui-card:focus-within {
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.ui-card-header {
+    background: transparent;
+    border-bottom: 1px solid var(--border);
+    padding: 0.75rem 1rem;
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+.ui-card-body {
+    padding: var(--space-4);
+}
+
+.ui-card--flush {
+    padding: 0;
+    overflow: hidden;
+}
+
+.ui-card-body--flush {
+    padding: 0;
+}
+
+.ui-card--stat {
+    padding: 1.5rem;
+}
+
+.lalal-tile-section {
+    border-top: none;
+    margin-top: 0;
+    padding-top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.lalal-tile-section>.text-muted,
+.lalal-tile-section>.lalal-tile-header {
+    margin-bottom: 0 !important;
+}
+
+.lalal-tile-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+}
+
+.lalal-tile-header #lalalStatusBadge {
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.lalal-tile-logo {
+    width: 150px;
+    height: auto;
+    max-width: 100%;
+    display: block;
+    flex: 0 1 150px;
+}
+
+.lalal-tile-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    margin-top: 0;
+}
+
+/* Same split as .settings-danger-actions: two equal columns, each button
+   filling its half. With Disconnect hidden, Connect takes the whole row. */
+.lalal-tile-action-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+}
+
+.lalal-tile-action-row>.btn {
+    width: 100%;
+    min-width: 0;
+}
+
+.lalal-tile-action-row:has(#lalalDisconnectBtn.d-none) #lalalAuthBtn {
+    grid-column: 1 / -1;
+}
+
+/* .lalal-tile-col is a flex column with `gap: var(--space-3)`, which already
+   spaces this divider from .lalal-tile-actions above it. It used to also
+   carry Bootstrap's .mt-3 (1rem margin-top) on top of that gap, so the
+   hairline sat 28px from the status line above but only 19px from "Limit
+   long tracks" below - visibly off-center. margin-top is dropped in favor of
+   the flex gap alone, and padding-top matches that same gap so the line
+   falls equidistant from both sides. */
+.lalal-tile-divider {
+    margin-top: 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+}
+
+/* Two-up body: connection + guard on the left, analysis/stem limits on the right.
+   Stacks on narrow viewports, splits at lg. */
+.lalal-tile-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.lalal-tile-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.lalal-tile-col--analysis {
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-4);
+}
+
+@media (min-width: 992px) {
+    .lalal-tile-body {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: var(--space-4);
+    }
+
+    .lalal-tile-body>.lalal-tile-col {
+        flex: 1 1 0;
+    }
+
+    .lalal-tile-col--analysis {
+        border-top: 0;
+        padding-top: 0;
+        border-left: 1px solid var(--border);
+        padding-left: var(--space-4);
+    }
+}
+
+/* Cookie tiles (Settings → Integrations) */
+.cookie-tile-section {
+    border-top: none;
+    margin-top: 0;
+    padding-top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.cookie-tile-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+}
+
+.cookie-tile-logo {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+}
+
+.cookie-tile-name {
+    flex: 1 1 auto;
+    font-weight: 600;
+}
+
+.cookie-status-badge {
+    flex: 0 0 auto;
+}
+
+.cookie-tile-summary {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+}
+
+.cookie-tile-summary--warning {
+    color: var(--warning);
+}
+
+.cookie-tile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+/* Sits under the connect buttons, inside the column .lalal-tile-actions, so it
+   follows their alignment: right on desktop, stretched on narrow screens. */
+#lalalStatusLine {
+    max-width: 100%;
+    /* A long account address wraps instead of widening the column. */
+    overflow-wrap: anywhere;
+}
+
+/* Cookie paste dialog (app/static/js/cookie-paste.js). All four providers use
+   this component; the data attribute supplies the brand accent while the
+   controls, layout and interaction remain identical. */
+.cookie-connect-modal {
+    --cookie-accent: var(--primary);
+    --cookie-on-accent: #fff;
+}
+
+.cookie-connect-modal[data-cookie-platform="youtube"] {
+    --cookie-accent: #dc002a;
+}
+
+.cookie-connect-modal[data-cookie-platform="tiktok"] {
+    --cookie-accent: #25f4ee;
+    --cookie-on-accent: #071018;
+}
+
+.cookie-connect-modal[data-cookie-platform="instagram"] {
+    --cookie-accent: #dc2743;
+}
+
+.cookie-connect-modal[data-cookie-platform="facebook"] {
+    --cookie-accent: #0866ff;
+}
+
+.cookie-connect-modal .modal-dialog {
+    max-width: 900px;
+}
+
+.cookie-connect-content {
+    position: relative;
+    overflow: hidden;
+    background: var(--surface-solid);
+    border-color: color-mix(in srgb, var(--cookie-accent) 22%, var(--border));
+    box-shadow: 0 24px 80px rgb(0 0 0 / 0.48);
+}
+
+.cookie-connect-content::before {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 3px;
+    content: "";
+    background: linear-gradient(90deg,
+            transparent,
+            var(--cookie-accent) 22%,
+            color-mix(in srgb, var(--cookie-accent) 58%, white) 50%,
+            var(--cookie-accent) 78%,
+            transparent);
+}
+
+.cookie-connect-header {
+    align-items: center;
+    gap: var(--space-4);
+    padding: 1.25rem 1.5rem;
+    background:
+        radial-gradient(circle at 6% 12%,
+            color-mix(in srgb, var(--cookie-accent) 13%, transparent),
+            transparent 38%),
+        var(--surface-solid);
+}
+
+.cookie-connect-identity {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.cookie-connect-platform {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    flex-basis: 44px;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--cookie-accent) 11%, transparent);
+}
+
+.cookie-connect-platform .platform-pill__icon {
+    transform: scale(1.35);
+}
+
+.cookie-connect-heading {
+    min-width: 0;
+}
+
+.cookie-connect-eyebrow {
+    display: block;
+    margin-bottom: 0.15rem;
+    color: color-mix(in srgb, var(--cookie-accent) 68%, var(--text-strong));
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.cookie-connect-title {
+    color: var(--text-strong);
+    font-size: 1.3rem;
+    font-weight: 680;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+}
+
+.cookie-connect-subtitle {
+    margin: 0.2rem 0 0;
+    color: var(--text-hint);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.cookie-connect-header .cookie-connect-close {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    margin: 0 !important;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background-position: center;
+    background-size: 12px;
+    transition: background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.cookie-connect-header .cookie-connect-close:hover,
+.cookie-connect-header .cookie-connect-close:focus-visible {
+    background-color: color-mix(in srgb, var(--cookie-accent) 10%, transparent);
+    opacity: 1;
+}
+
+.cookie-connect-body {
+    padding: 1.25rem 1.5rem 1.5rem;
+    background: color-mix(in srgb, var(--surface-strong) 96%, var(--cookie-accent));
+}
+
+.cookie-connect-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    align-items: stretch;
+    gap: var(--space-4);
+}
+
+.cookie-connect-panel {
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-elevated);
+}
+
+.cookie-connect-paste-panel {
+    border-color: color-mix(in srgb, var(--cookie-accent) 20%, var(--border));
+    background: linear-gradient(145deg,
+            color-mix(in srgb, var(--cookie-accent) 5%, var(--surface-elevated)),
+            var(--surface-elevated) 52%);
+}
+
+.cookie-connect-panel-header {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.cookie-connect-panel-icon {
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--cookie-accent) 13%, transparent);
+    color: color-mix(in srgb, var(--cookie-accent) 72%, var(--text-strong));
+    font-size: 18px;
+}
+
+.cookie-connect-panel-title {
+    display: block;
+    margin: 0;
+    color: var(--text-strong);
+    font-size: 0.9rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.cookie-connect-panel-meta {
+    margin: 0.15rem 0 0;
+    color: var(--text-hint);
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+.cookie-paste-steps {
+    margin: 0;
+    padding: 0;
+    counter-reset: cookie-step;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    list-style: none;
+    color: var(--text-hint);
+    font-size: 0.78rem;
+    line-height: 1.38;
+}
+
+.cookie-paste-steps li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2);
+    counter-increment: cookie-step;
+}
+
+.cookie-paste-steps li::before {
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid color-mix(in srgb, var(--cookie-accent) 28%, var(--border));
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--cookie-accent) 9%, transparent);
+    color: color-mix(in srgb, var(--cookie-accent) 72%, var(--text-strong));
+    content: counter(cookie-step);
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.cookie-connect-formats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+}
+
+.cookie-connect-format {
+    padding: 0.2rem 0.45rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: rgb(255 255 255 / 0.025);
+    color: var(--text-hint);
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.cookie-paste-hint {
+    margin: var(--space-3) 0 0;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--warning) 18%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warning) 6%, transparent);
+    color: var(--text-hint);
+    font-size: 0.7rem;
+    line-height: 1.38;
+}
+
+.cookie-paste-input {
+    width: 100%;
+    height: auto;
+    min-height: 152px;
+    padding: 0.75rem;
+    resize: vertical;
+    background: color-mix(in srgb, var(--surface-strong) 95%, transparent);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.74rem;
+    line-height: 1.5;
+    word-break: break-all;
+}
+
+.cookie-paste-input:focus {
+    border-color: var(--cookie-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--cookie-accent) 42%, transparent);
+}
+
+.cookie-paste-error {
+    margin: var(--space-2) 0 0;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--danger) 36%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--danger) 9%, transparent);
+    color: color-mix(in srgb, var(--danger) 70%, white);
+    font-size: 0.74rem;
+    line-height: 1.4;
+}
+
+.cookie-connect-footer {
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 1rem 1.5rem;
+    background: color-mix(in srgb, var(--surface-elevated) 62%, var(--surface-solid));
+}
+
+.cookie-connect-privacy {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-hint);
+    font-size: 0.72rem;
+}
+
+.cookie-connect-privacy .material-symbols-outlined {
+    color: color-mix(in srgb, var(--success) 74%, var(--text-strong));
+    font-size: 18px;
+}
+
+.cookie-connect-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.cookie-connect-save {
+    min-width: 138px;
+    background: var(--cookie-accent);
+    border-color: var(--cookie-accent);
+    color: var(--cookie-on-accent);
+}
+
+.cookie-connect-save:hover,
+.cookie-connect-save:focus-visible {
+    background: color-mix(in srgb, var(--cookie-accent) 86%, white);
+    border-color: color-mix(in srgb, var(--cookie-accent) 86%, white);
+    color: var(--cookie-on-accent);
+}
+
+.cookie-connect-save:disabled {
+    background: color-mix(in srgb, var(--cookie-accent) 38%, var(--surface-elevated));
+    border-color: color-mix(in srgb, var(--cookie-accent) 28%, var(--border));
+    color: color-mix(in srgb, var(--cookie-on-accent) 62%, transparent);
+}
+
+.cookie-connect-save-icon {
+    font-size: 18px;
+}
+
+.cookie-connect-save-icon--busy {
+    animation: cookie-connect-spin 0.9s linear infinite;
+}
+
+@keyframes cookie-connect-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .cookie-connect-modal .modal-dialog {
+        margin: var(--space-2);
+    }
+
+    .cookie-connect-header,
+    .cookie-connect-body,
+    .cookie-connect-footer {
+        padding-right: var(--space-4);
+        padding-left: var(--space-4);
+    }
+
+    .cookie-connect-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .cookie-connect-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .cookie-connect-privacy {
+        justify-content: center;
+    }
+
+    .cookie-connect-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+        width: 100%;
+    }
+
+    .cookie-connect-actions .btn {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 399.98px) {
+    .cookie-connect-subtitle {
+        display: none;
+    }
+
+    .cookie-connect-panel {
+        padding: var(--space-3);
+    }
+}
+
+/* Flex + baseline keeps the account pill, the middot and the minutes on one
+   optical line: the pill is taller than the surrounding text, so inline flow
+   left the separator floating above the pill's centre. */
+#lalalStatusLine {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.4rem;
+}
+
+.lalal-status-email {
+    display: inline-block;
+    font-size: 0.85em;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
+    color: var(--text-default);
+    padding: 0.12rem 0.45rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    line-height: 1.2;
+}
+
+.lalal-status-sep {
+    opacity: 0.45;
+}
+
+.lalal-status-minutes {
+    opacity: 0.75;
+    font-size: 0.82em;
+}
+
+/* Video Preview Grid */
+
+.video-preview-grid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 1.2rem;
+    margin-top: 1rem;
+    min-width: 0;
+
+    /* allow collapse */
+    min-height: 0;
+}
+
+.video-preview-grid>* {
+    min-width: 0;
+}
+
+/* Visibility is controlled exclusively through Bootstrap's d-none utility. */
+#videoPreviewGrid.d-none {
+    display: none !important;
+    margin-top: 0 !important;
+}
+
+/* Submit Form Card */
+
+/* The identified submit card and its wrapper should shrink to their content. */
+#submitCard {
+    position: relative;
+    height: auto;
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(500px 240px at 0% 0%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(420px 220px at 100% 0%, rgba(99, 102, 241, 0.18), transparent 55%),
+        var(--surface-solid);
+}
+
+#submitCard>div {
+    position: relative;
+    flex: 0 0 auto;
+    height: auto;
+}
+
+#submitForm {
+    padding: clamp(1rem, 2vw, 1.45rem);
+    border-radius: calc(var(--radius-lg) + 2px);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent) inset;
+}
+
+#submitForm .form-label {
+    margin-bottom: 0.6rem;
+    color: var(--text-strong);
+    font-size: 0.88rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+}
+
+#submitForm #urlInput {
+    height: 60px;
+    font-size: 1.1rem;
+    border-radius: 16px;
+    padding-inline: 1rem;
+    box-shadow: 0 12px 26px rgba(2, 6, 23, 0.16);
+}
+
+.submit-hint {
+    margin-top: 0.65rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    max-width: 44rem;
+}
+
+#submitBtn {
+    min-height: 60px;
+    border: none;
+    border-radius: 16px;
+    /* Every stop keeps white text at 4.5:1 or more, including under hover. */
+    background: linear-gradient(135deg, #0a74b0 0%, #5753e8 55%, #7c3aed 100%);
+    box-shadow: 0 14px 34px rgba(99, 102, 241, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+#submitBtn:hover,
+#submitBtn:focus-visible {
+    transform: translateY(-1px);
+    filter: saturate(1.06);
+    box-shadow: 0 18px 42px rgba(99, 102, 241, 0.42), 0 0 30px rgba(56, 189, 248, 0.18);
+}
+
+.video-thumb {
+    --video-preview-max-height: min(24rem, 42vh);
+
+    display: grid;
+    place-items: center;
+    align-self: start;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: var(--video-preview-max-height);
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--surface-solid);
+}
+
+.video-thumb img {
+    width: auto;
+    max-width: 100%;
+    display: block;
+    height: auto;
+    max-height: var(--video-preview-max-height);
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+}
+
+@supports (height: 1svh) {
+    .video-thumb {
+        --video-preview-max-height: min(24rem, 42svh);
+    }
+}
+
+.video-meta {
+    /* Solid background instead of backdrop-filter for performance */
+    background: var(--surface-solid);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.video-meta__eyebrow {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+}
+
+.video-meta__title {
+    margin: 0;
+    font-size: 1.08rem;
+    line-height: 1.3;
+    font-weight: 700;
+    color: #fff;
+}
+
+.video-meta__summary {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+    min-height: 1.45em;
+}
+
+.video-meta__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.video-meta__label {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+}
+
+.meta-value {
+    font-weight: 500;
+    text-align: left;
+    font-size: 0.9rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+}
+
+.meta-value--badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.45rem;
+    max-width: 100%;
+    white-space: normal;
+}
+
+.meta-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+    line-height: 1;
+}
+
+.meta-badge__label {
+    font-weight: 600;
+}
+
+.meta-badge__ext {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.meta-badge--more {
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+/* Platform pill: an icon-only circular badge shown before the title. `color`
+   is load-bearing - the masked icon paints with currentColor. */
+.platform-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 24px;
+    flex: 0 0 28px;
+    box-sizing: border-box;
+    margin-right: 0.5rem;
+    padding: 0;
+    border-radius: var(--radius-pill, 999px);
+    vertical-align: middle;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* All four source files share a 24x24 viewBox, but the glyphs inside cover
+   very different fractions of it (YouTube is wide and short, Facebook narrow
+   and tall). `mask-size: contain` would scale the viewBox, not the glyph, and
+   render them at visibly different weights - so each icon gets the mask-size
+   that lands its glyph at ~11px optical height. The 18px box is the common
+   canvas and must stay >= the largest mask-size, otherwise the mask clips. */
+.platform-pill__icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    background-color: currentColor;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 16px;
+    mask-size: 16px;
+}
+
+.platform-pill__icon--youtube {
+    /* Glyph spans 19.7 x 15.0 of the viewBox. */
+    -webkit-mask-image: url("/static/img/social/youtube.svg");
+    mask-image: url("/static/img/social/youtube.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
+.platform-pill__icon--tiktok {
+    /* Glyph spans 14.8 x 17.6 of the viewBox. */
+    -webkit-mask-image: url("/static/img/social/tiktok.svg");
+    mask-image: url("/static/img/social/tiktok.svg");
+    -webkit-mask-size: 15px;
+    mask-size: 15px;
+}
+
+.platform-pill__icon--instagram {
+    /* Glyph fills 19.0 x 19.0 of the viewBox. */
+    -webkit-mask-image: url("/static/img/social/instagram.svg");
+    mask-image: url("/static/img/social/instagram.svg");
+    -webkit-mask-size: 14px;
+    mask-size: 14px;
+}
+
+.platform-pill__icon--facebook {
+    /* Glyph spans 9.5 x 17.3 of the viewBox. */
+    -webkit-mask-image: url("/static/img/social/facebook.svg");
+    mask-image: url("/static/img/social/facebook.svg");
+    -webkit-mask-size: 15px;
+    mask-size: 15px;
+}
+
+.platform-pill--youtube {
+    /* Dark enough for white YT text to meet AA contrast on the badge. */
+    background: #dc002a;
+    border-color: #dc002a;
+}
+
+.platform-pill--tiktok {
+    background: #000;
+    border-color: #25f4ee;
+    color: #25f4ee;
+}
+
+.platform-pill--instagram {
+    background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+    border-color: transparent;
+}
+
+.platform-pill--facebook {
+    /* Facebook brand blue; dark enough for white pill text to meet AA. */
+    background: #0866ff;
+    border-color: #0866ff;
+}
+
+.video-meta.is-loading .video-meta__title,
+.video-meta.is-loading .video-meta__summary,
+.video-meta.is-loading .meta-value--badges {
+    position: relative;
+    display: block;
+    width: 100%;
+    color: transparent;
+    user-select: none;
+}
+
+.video-meta.is-loading .video-meta__title::after,
+.video-meta.is-loading .video-meta__summary::after,
+.video-meta.is-loading .meta-value--badges::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg,
+            rgba(255, 255, 255, 0.08) 0%,
+            rgba(255, 255, 255, 0.24) 50%,
+            rgba(255, 255, 255, 0.08) 100%);
+    background-size: 200% 100%;
+    animation: meta-shimmer 1.2s linear infinite;
+}
+
+.video-meta.is-loading .video-meta__title {
+    min-height: 1.35rem;
+}
+
+.video-meta.is-loading .video-meta__title::after {
+    width: min(100%, 18rem);
+}
+
+.video-meta.is-loading .video-meta__summary {
+    min-height: 1.1rem;
+}
+
+.video-meta.is-loading .video-meta__summary::after {
+    width: min(100%, 15rem);
+}
+
+.video-meta.is-loading .meta-value--badges {
+    min-height: 2.25rem;
+}
+
+@keyframes meta-shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* Table */
+
+.table {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text);
+    background: transparent;
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+/* Limit table overrides to actual cells only. */
+.table thead th,
+.table tbody td {
+    background: transparent;
+    color: var(--text);
+}
+
+.table tbody {
+    background: transparent;
+}
+
+.table thead {
+    /* Sticky sits on the th (see #jobsCard .table thead th); sticky on
+       thead itself is unreliable across engines. */
+    background: var(--surface-solid);
+}
+
+.table thead th {
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    padding: 1rem;
+    background: transparent;
+}
+
+/* Monospace technical columns: Format, Quality, Codec, Bitrate, Status */
+.table thead th.th-mono {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.table tbody td.td-mono {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: inherit;
+    color: var(--text-default);
+    background: transparent;
+}
+
+.table tbody tr {
+    background: var(--surface-solid);
+    border-bottom: 1px solid var(--border);
+}
+
+.table tbody tr:not(.row-empty):hover {
+    background: var(--surface-hover);
+}
+
+.table tbody td {
+    vertical-align: middle;
+    padding: 0.85rem 1rem;
+    border: none;
+}
+
+.job-title-cell,
+td[data-label="Title"] {
+    color: #f8fafc;
+    font-weight: 500;
+}
+
+.job-title-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "Roboto Flex", system-ui, sans-serif;
+    font-stretch: 100%;
+    letter-spacing: -0.01em;
+}
+
+/* Truncation Anchor + Global Title Popover */
+
+.job-title-cell {
+    position: relative;
+    cursor: default;
+    max-width: 220px;
+    min-width: 0;
+}
+
+.job-title-cell__content {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.job-copy-url-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
+    color: var(--text-muted);
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.job-copy-url-btn:hover,
+.job-copy-url-btn:focus-visible {
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    background: color-mix(in srgb, var(--primary) 14%, var(--surface-elevated));
+}
+
+.job-copy-url-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.job-copy-url-btn .material-symbols-outlined {
+    font-size: 1rem;
+}
+
+.job-title-cell .job-title-text {
+    flex: 1 1 auto;
+    transition: color 0.15s ease;
+}
+
+#titlePopover {
+    position: fixed;
+    z-index: var(--z-popover);
+    pointer-events: none;
+    max-width: 420px;
+    padding: 6px 10px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 0.8rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    visibility: hidden;
+    left: 0;
+    top: 0;
+    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+}
+
+#titlePopover[data-placement="bottom"] {
+    transform: translateY(4px);
+}
+
+#titlePopover[data-placement="top"] {
+    transform: translateY(calc(-100% - 4px));
+}
+
+#titlePopover.visible {
+    opacity: 1;
+    visibility: visible;
+}
+
+#titlePopover.visible[data-placement="bottom"] {
+    transform: translateY(0);
+}
+
+#titlePopover.visible[data-placement="top"] {
+    transform: translateY(calc(-100% - 8px));
+}
+
+.job-title-cell--wide {
+    max-width: 320px;
+}
+
+.table tbody tr.row-done>td:first-child {
+    box-shadow: inset 3px 0 0 var(--success);
+}
+
+.table tbody tr.row-error>td:first-child {
+    box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.table tbody tr.row-cancelled>td:first-child {
+    box-shadow: inset 3px 0 0 var(--text-muted);
+}
+
+/* Bootstrap's table-hover paints every cell on hover. Keep that state
+   transparent so the row owns one continuous background without seams. */
+.jobs-table.table-hover>tbody>tr:hover>* {
+    --bs-table-bg-state: transparent;
+    background-color: transparent;
+}
+
+/* Jobs Card Bounds */
+
+#jobsCard {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    touch-action: pan-y pinch-zoom;
+    overscroll-behavior-x: none;
+}
+
+#jobsCard .ui-card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#jobsCard .jobs-list-shell {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    touch-action: pan-y pinch-zoom;
+    overscroll-behavior: auto;
+    -webkit-overflow-scrolling: auto;
+    /* Reset scrollbar properties */
+    scrollbar-width: none;
+    scrollbar-gutter: unset;
+    -ms-overflow-style: none;
+}
+
+#jobsCard .jobs-list-shell::-webkit-scrollbar {
+    display: none;
+}
+
+@media (min-width: 768px) {
+    #jobsCard .jobs-list-shell {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+.jobs-list-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+}
+
+.jobs-desktop-view {
+    min-width: 0;
+}
+
+.jobs-table {
+    table-layout: fixed;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.jobs-table .col-title {
+    width: 420px;
+    min-width: 240px;
+    max-width: 420px;
+}
+
+.jobs-table .col-media {
+    width: 220px;
+}
+
+.job-media-value {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.82rem;
+    font-weight: 640;
+    letter-spacing: 0.02em;
+}
+
+.job-media-icon {
+    font-size: 16px;
+    color: var(--text-muted);
+}
+
+/* Drop zone for a custom watermark logo (Settings -> Processing -> Watermark). */
+.logo-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 120px;
+    padding: 1rem;
+    border: 1px dashed var(--border-dashed);
+    border-radius: 0.75rem;
+    background: rgb(255 255 255 / 2%);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.logo-dropzone:hover,
+.logo-dropzone:focus-visible {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.logo-dropzone--over {
+    border-style: solid;
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.logo-dropzone--busy {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+.logo-dropzone__icon {
+    font-size: 24px;
+    color: var(--text-muted);
+}
+
+.logo-dropzone__label {
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+/* The logo in use, kept on screen under the drop zone: a small preview, what
+   it is, and the trash button that puts the built-in artwork back. */
+.logo-current {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 0.6rem;
+}
+
+/* The preview sits on a checkerboard so a transparent logo reads as
+   transparent rather than as the panel background. */
+.logo-current__preview {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 84px;
+    height: 44px;
+    padding: 0.25rem;
+    border-radius: 0.4rem;
+    background-color: rgb(255 255 255 / 6%);
+    background-image:
+        linear-gradient(45deg, rgb(0 0 0 / 22%) 25%, transparent 25%),
+        linear-gradient(-45deg, rgb(0 0 0 / 22%) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgb(0 0 0 / 22%) 75%),
+        linear-gradient(-45deg, transparent 75%, rgb(0 0 0 / 22%) 75%);
+    background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    background-size: 10px 10px;
+}
+
+.logo-current__preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.logo-current__text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.1rem;
+}
+
+.logo-current__title {
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.logo-current__meta {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.logo-current__remove {
+    flex: 0 0 auto;
+}
+
+/* Marks a download that is not H.264/AAC in MP4: playable here, but not on
+   Safari, iOS or most TVs. A cue, not an error - the user chose it. */
+.job-playback-warning {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    padding: 0.1rem 0.35rem;
+    border-radius: 999px;
+    color: var(--bs-warning-text-emphasis, #ffc107);
+    background: rgb(255 193 7 / 12%);
+    white-space: nowrap;
+}
+
+.job-playback-warning .material-symbols-outlined {
+    font-size: 13px;
+}
+
+/* Sub-label for codec under format */
+.meta-sub {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+    opacity: 0.7;
+    line-height: 1.2;
+}
+
+/* File size badge in status display — matches .meta-sub */
+.status-size {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text);
+    margin-top: 2px;
+    opacity: 1;
+    line-height: 1.2;
+}
+
+.form-check.form-switch {
+    min-height: 44px;
+    align-items: center;
+}
+
+@media (min-width: 576px) {
+    .settings-switch-with-hint {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-3);
+    }
+}
+
+.jobs-table .col-status {
+    width: 160px;
+}
+
+.jobs-table .col-date {
+    width: 160px;
+    white-space: nowrap;
+}
+
+.jobs-table .col-actions {
+    width: 100px;
+    min-width: 100px;
+    overflow: visible;
+    position: relative;
+    text-align: right;
+    padding-right: 1rem;
+}
+
+.jobs-table td:not(.col-actions),
+.jobs-table th {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jobs-table td.col-actions {
+    overflow: visible;
+    vertical-align: middle;
+}
+
+.jobs-table td {
+    padding: 0.82rem 0.9rem;
+}
+
+.jobs-table tbody tr {
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+#jobsCard .table thead th {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    background: var(--surface-solid);
+    box-shadow: 0 2px 0 var(--border);
+}
+
+#jobsCard {
+    overflow: visible;
+}
+
+#jobsSentinel {
+    display: block;
+    width: 100%;
+    min-height: 1px;
+    flex: 0 0 auto;
+}
+
+.jobs-mobile-list {
+    display: none;
+    padding: 0;
+    position: relative;
+}
+
+.jobs-mobile-empty {
+    padding: var(--space-4) 0;
+    color: var(--text-muted);
+}
+
+.jobs-mobile-empty p {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.jobs-mobile-action {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid rgba(229, 231, 235, 0.16);
+    border-color: color-mix(in srgb, var(--text) 16%, transparent);
+    border-radius: 10px;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.015)),
+        var(--surface-solid);
+    color: var(--text);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.1),
+        inset 0 -1px 0 rgba(2, 6, 23, 0.32),
+        0 2px 4px rgba(2, 6, 23, 0.35),
+        0 9px 18px rgba(2, 6, 23, 0.28);
+    transition:
+        background-color 0.18s ease,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease,
+        color 0.18s ease,
+        filter 0.18s ease,
+        transform 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.jobs-mobile-action--download {
+    border-color: color-mix(in srgb, var(--primary) 48%, transparent);
+    background:
+        linear-gradient(180deg, rgba(129, 140, 248, 0.24), rgba(99, 102, 241, 0.09)),
+        var(--surface-solid);
+    color: #e0e7ff;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.13),
+        inset 0 -1px 0 rgba(49, 46, 129, 0.38),
+        0 2px 4px rgba(2, 6, 23, 0.38),
+        0 9px 20px rgba(49, 46, 129, 0.38);
+}
+
+.jobs-mobile-action[href^="/download/"] {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.13),
+        inset 0 -1px 0 rgba(49, 46, 129, 0.38),
+        0 2px 4px rgba(2, 6, 23, 0.38),
+        0 9px 20px rgba(49, 46, 129, 0.38);
+}
+
+.jobs-mobile-action-group {
+    border-radius: 10px;
+    box-shadow:
+        0 2px 4px rgba(2, 6, 23, 0.38),
+        0 9px 20px rgba(49, 46, 129, 0.38);
+}
+
+.jobs-mobile-action-group .jobs-mobile-action {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.13),
+        inset 0 -1px 0 rgba(49, 46, 129, 0.38);
+}
+
+.jobs-mobile-action-group .jobs-mobile-action--download {
+    border-right-width: 0;
+    border-radius: 10px 0 0 10px;
+}
+
+.jobs-mobile-action-group .jobs-mobile-action--menu {
+    border-radius: 0 10px 10px 0;
+}
+
+.job-item__primary-action .jobs-mobile-action-group .jobs-mobile-action--menu {
+    width: 32px;
+}
+
+.jobs-mobile-action-group .jobs-mobile-action--retry {
+    border-right-width: 0;
+    border-radius: 10px 0 0 10px;
+}
+
+.jobs-mobile-action:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .jobs-mobile-action:hover {
+        filter: brightness(1.1);
+        transform: translateY(-1px);
+    }
+}
+
+.jobs-mobile-action:active {
+    filter: brightness(0.96);
+    transform: translateY(1px);
+    box-shadow:
+        inset 0 2px 5px rgba(2, 6, 23, 0.42),
+        0 1px 2px rgba(2, 6, 23, 0.3);
+}
+
+.jobs-mobile-action:disabled,
+.jobs-mobile-action[aria-disabled="true"] {
+    opacity: 0.55;
+    filter: none;
+    transform: none;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 2px 4px rgba(2, 6, 23, 0.22);
+}
+
+.jobs-mobile-action .material-symbols-outlined {
+    font-size: 1.1rem;
+}
+
+.mobile-job-history-option {
+    display: none;
+}
+
+.job-item {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-height: 4.7rem;
+    margin-top: 0.8rem;
+    padding: 0.9rem 0.95rem;
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 18px;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0)),
+        color-mix(in srgb, var(--surface-elevated) 88%, transparent);
+    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.16);
+}
+
+.job-item:last-child {
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.job-item__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.job-item__title-wrap {
+    min-width: 0;
+}
+
+.job-item__title-wrap .job-title-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.24;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.job-item__meta {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    opacity: 0.72;
+}
+
+.job-item__title-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+.jobs-mobile-feed-item .job-item__title-row {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.job-item__title-row .job-item__title-wrap {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.job-item__title-row .job-title-text {
+    flex: 1 1 auto;
+}
+
+.job-item__body[data-action="open-detail"] {
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+}
+
+.job-item__body[data-action="open-detail"]:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 4px;
+}
+
+.job-item__status {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.job-item__status .status-inline {
+    min-width: 0;
+    gap: 0;
+    align-items: flex-end;
+}
+
+.jobs-mobile-media {
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    opacity: 0.9;
+}
+
+.job-item__time {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+.job-item__time-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.job-item__time-row .job-item__time {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.job-item__time-row .job-item__status {
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+.job-item__time-row .status-inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.job-item__primary-action {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    align-self: stretch;
+}
+
+.job-item__primary-action .btn-group {
+    align-self: center;
+}
+
+.job-item__primary-action .btn-icon,
+.job-item__primary-action .dropdown-toggle-split {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+}
+
+.job-item__details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 0.7rem;
+    margin-top: 0.45rem;
+}
+
+.job-item__detail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    min-width: 0;
+}
+
+.job-item__detail:nth-child(odd):last-child {
+    grid-column: 1 / -1;
+}
+
+.job-item__detail-label {
+    color: color-mix(in srgb, var(--text-muted) 88%, white 12%);
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+}
+
+.job-item__detail-value {
+    min-width: 0;
+    color: var(--text);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.job-item.row-pending {
+    position: relative;
+    overflow: hidden;
+}
+
+.job-item.row-done,
+.job-item.row-error,
+.job-item.row-cancelled {
+    border-color: var(--border);
+}
+
+.job-item.row-done {
+    background: var(--surface-elevated);
+    box-shadow:
+        inset 3px 0 0 var(--success),
+        0 14px 34px rgba(2, 6, 23, 0.16);
+}
+
+.job-item.row-error {
+    background: var(--surface-elevated);
+    box-shadow:
+        inset 3px 0 0 var(--danger),
+        0 14px 34px rgba(2, 6, 23, 0.16);
+}
+
+.job-item.row-cancelled {
+    background: var(--surface-elevated);
+    box-shadow:
+        inset 3px 0 0 var(--text-muted),
+        0 14px 34px rgba(2, 6, 23, 0.16);
+}
+
+.job-item.row-pending::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.02) 32%,
+            rgba(255, 255, 255, 0.14) 48%,
+            rgba(255, 255, 255, 0.02) 64%,
+            transparent 100%);
+    background-size: 220% 100%;
+    animation: job-card-shimmer 1.8s ease-in-out infinite;
+}
+
+.job-item.row-pending .job-item__title-wrap,
+.job-item.row-pending .job-item__meta,
+.job-item.row-pending .job-item__detail-value {
+    position: relative;
+}
+
+.job-item__actions {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.job-item__actions .action-buttons {
+    width: auto;
+}
+
+/* Current job card */
+
+/* Sits between the submit form and the jobs list and holds a single job, so a
+   download started in this session stays visible while Show Job History is
+   off. A bare wrapper - the job item inside brings its own card styling.
+   Mobile and tablet only - see the @media (max-width: 1024px) block, which
+   turns it back on and matches jobs.js's MOBILE_BREAKPOINT. On desktop the
+   jobs table is always open and already shows the job as its first row.
+
+   Must stay below the .job-item block: the margin reset below matches its
+   specificity, so source order is what decides. */
+.current-job-card {
+    display: none;
+}
+
+.current-job-item {
+    /* The list stacks its items with a top margin; the lone item here is
+       spaced by the wrapper's own margin instead. */
+    margin-top: 0;
+}
+
+/* Nothing shares the title row here, so the trailing column the list reserves
+   would only add dead space. */
+.current-job-item .job-item__title-row {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@keyframes job-card-shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+.detail-modal {
+    background: var(--surface-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+}
+
+.detail-modal__body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    line-height: 1.35;
+    gap: 0.9rem;
+    padding: 0.95rem;
+}
+
+.detail-hero {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 0.75rem;
+}
+
+.detail-hero__thumb {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-height: 180px;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.detail-hero__image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.detail-hero__fallback {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    color: var(--text-muted);
+}
+
+.detail-hero__fallback .material-symbols-outlined {
+    font-size: 2rem;
+}
+
+.detail-hero__content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.38rem;
+}
+
+.detail-title {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 600;
+    line-height: 1.28;
+}
+
+.detail-meta-line {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+.detail-status-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-height: 1rem;
+}
+
+.detail-status-text {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0.22rem 0.6rem;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: 0.78rem;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.detail-status-text[data-status="done"],
+.detail-status-text[data-status="analysis_done"] {
+    color: var(--success);
+}
+
+.detail-status-text[data-status="error"] {
+    color: var(--danger);
+}
+
+.detail-status-date {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.detail-message {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+.detail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.detail-section__title {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.detail-core-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.detail-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.detail-format-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.detail-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 0.55rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    background: color-mix(in srgb, var(--surface-elevated) 96%, transparent);
+    color: var(--text);
+    font-size: 0.75rem;
+    line-height: 1;
+}
+
+.detail-format-chip {
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    border-radius: var(--radius-sm);
+    font-size: 0.78rem;
+}
+
+.detail-chip--muted {
+    color: var(--text-muted);
+}
+
+.detail-chip-row--technical .detail-chip {
+    background: transparent;
+}
+
+.detail-source {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.detail-source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.detail-source-host {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.detail-source-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 0.4rem;
+}
+
+.detail-source-action,
+.detail-copy-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-height: 36px;
+}
+
+.detail-disclosure {
+    min-width: 0;
+}
+
+.detail-disclosure>summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    list-style: none;
+}
+
+.detail-disclosure>summary::-webkit-details-marker {
+    display: none;
+}
+
+.detail-disclosure>summary::after {
+    /* Masked SVG instead of a Material Symbols ligature: generated text
+       content lands in the accessibility tree and is read out verbatim. */
+    content: "";
+    flex: 0 0 auto;
+    width: 1.1rem;
+    height: 1.1rem;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform 0.15s ease;
+}
+
+.detail-disclosure[open]>summary::after {
+    transform: rotate(180deg);
+}
+
+.detail-source-full {
+    margin-top: 0.65rem;
+}
+
+.detail-job-id-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-width: 0;
+    margin-top: 0.65rem;
+}
+
+.detail-job-id {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    color: var(--text-muted);
+    opacity: 0.6;
+}
+
+.detail-requester-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+    font-size: 0.8rem;
+}
+
+/* Flex items default to min-width: auto, so an unbroken token (a full IPv6
+   address, a long ASN org name) would push past the row's own wrap and
+   overflow the modal instead of wrapping onto its own line. .requester-tile
+   is job.html's <dd> counterpart to this row (a dl/dd layout, not flex),
+   sharing the same overflow guard on its own children. */
+.detail-requester-row>*,
+.requester-tile>* {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Matches .lalal-status-sep: a separate span, not ::before, so the
+   separator is a real (but aria-hidden) DOM node main.js can toggle
+   alongside the field it introduces. */
+.detail-requester-sep {
+    opacity: 0.6;
+}
+
+/* Action Cell */
+
+.action-cell-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    position: relative;
+    justify-content: flex-end;
+    min-width: 72px;
+}
+
+/* Let Bootstrap/Popper provide fixed positioning and coordinates inline. */
+.action-cell-wrap .dropdown-menu {
+    z-index: var(--z-popover);
+}
+
+/* Status */
+
+/* Status Page Grid Layout */
+.status-grid {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 0.75rem 1rem;
+    align-items: center;
+}
+
+.status-grid dt {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0;
+    font-weight: 600;
+}
+
+.status-grid dd {
+    margin: 0;
+    min-width: 0;
+}
+
+.status-grid a {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.status-grid a:hover {
+    white-space: normal;
+    word-break: break-all;
+}
+
+/* Progress row full width */
+.status-grid #progressLabel,
+.status-grid #progressRow {
+    grid-column: 1 / -1;
+}
+
+.status-grid #progressRow {
+    margin-top: 0.5rem;
+}
+
+.status-inline {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 80px;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    line-height: 1.2;
+}
+
+.status-pill[title] {
+    cursor: help;
+}
+
+.status-pill .material-symbols-outlined,
+.status-pill .icon-inline {
+    font-size: 14px;
+}
+
+.status-pill-primary {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+}
+
+.status-pill-success {
+    color: #bbf7d0;
+    background: rgba(34, 197, 94, 0.16);
+}
+
+.status-pill-secondary {
+    color: #cbd5e1;
+    background: rgba(148, 163, 184, 0.16);
+}
+
+.status-pill-danger {
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.16);
+}
+
+/* Improved badges (replace bootstrap feel) */
+.badge {
+    border-radius: var(--radius-pill);
+    font-weight: 600;
+    padding: 0.35em 0.7em;
+    color: var(--text-strong);
+    background: color-mix(in srgb, var(--surface) 85%, transparent);
+    border: 1px solid var(--border);
+}
+
+.badge.bg-success {
+    background: color-mix(in srgb, var(--success) 20%, transparent);
+    color: #86efac;
+}
+
+/* Non-status badges
+   One definition for every badge that carries information rather than
+   state: slider values, version chips, cookie detail chips, step markers,
+   and the empty states of the cookie and Lalal.ai tiles.
+
+   These deliberately do NOT carry Bootstrap's .badge class. That class is
+   reserved for real statuses (Valid / Expired / Connected), whose bg-*
+   utilities are !important and would win over anything declared here. The
+   split keeps "is this a state?" answerable from the markup alone. */
+.ui-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.2;
+    /* Without this, a long chip like "14 cookies for .youtube.com" wraps its
+       text onto two lines instead of letting the row wrap (.cookie-tile-detail
+       already does that). The taller two-line chip then pokes above and below
+       its single-line siblings even though all are centered on the same flex
+       line. */
+    white-space: nowrap;
+}
+
+/* Action buttons in tables */
+.action-buttons {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 40px;
+    height: auto;
+}
+
+.jobs-table .action-buttons {
+    min-width: 40px;
+}
+
+.jobs-table .action-buttons .btn-icon,
+.jobs-table .action-buttons .action-menu-toggle {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    position: relative;
+    z-index: 1;
+}
+
+/* Action dropdown menu — dark theme override */
+.action-menu-toggle {
+    cursor: pointer;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+}
+
+/* Hide Bootstrap's auto-caret on icon-only dropdown buttons – it pushes the
+   icon off-centre and makes the button wider than intended. */
+.btn-icon.dropdown-toggle::after,
+.action-menu-toggle.dropdown-toggle::after {
+    display: none;
+}
+
+.action-menu-toggle .icon-inline {
+    margin-right: 0;
+}
+
+.dropdown-menu {
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    min-width: 11rem;
+    z-index: var(--z-popover);
+}
+
+/* Bootstrap/Popper positions table dropdowns inline. */
+
+.dropdown-item {
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 1rem;
+    font-size: 0.875rem;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-strong);
+}
+
+.dropdown-divider {
+    border-color: var(--border);
+    margin: 0.25rem 0;
+}
+
+td:last-child {
+    white-space: nowrap;
+}
+
+.icon-inline {
+    font-size: 18px;
+    vertical-align: middle;
+    margin: 0;
+}
+
+.dropdown-provider-logo,
+.trim-provider-logo {
+    width: auto;
+    height: 0.82rem;
+    flex: 0 0 auto;
+    opacity: 0.9;
+    display: block;
+}
+
+.requester-flag {
+    width: 1.2em;
+    height: auto;
+    vertical-align: middle;
+    margin: 0 0.15rem;
+}
+
+.dropdown-provider-logo {
+    margin-left: auto;
+}
+
+.trim-provider-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.trim-provider-logo {
+    margin-left: 0.1rem;
+}
+
+.dropdown-item:disabled .dropdown-provider-logo,
+.dropdown-item.disabled .dropdown-provider-logo,
+.trim-provider-button:disabled .trim-provider-logo {
+    opacity: 0.45;
+    filter: grayscale(1);
+}
+
+/* Modal */
+
+.modal-backdrop.show {
+    opacity: 1;
+    background-color: rgba(10, 15, 30, 0.72);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
+}
+
+.modal-content {
+    /* No backdrop-filter here: .modal-backdrop.show already blurs the whole
+       viewport behind it, so a second stacked blur layer buys nothing. */
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    color: var(--text);
+}
+
+#lalalAuthModal .modal-body {
+    background: linear-gradient(180deg,
+            color-mix(in srgb, var(--surface-strong) 92%, transparent),
+            color-mix(in srgb, var(--surface) 75%, transparent));
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.auth-panel-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.25rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+}
+
+.auth-method-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+    transition: border-color 0.15s ease;
+}
+
+.auth-method-panel:hover {
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+
+.auth-method-panel--alt {
+    background: linear-gradient(135deg,
+            color-mix(in srgb, var(--primary) 12%, var(--surface-elevated)),
+            color-mix(in srgb, var(--primary) 4%, var(--surface-elevated)));
+    border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25);
+}
+
+.auth-method-panel--alt:hover {
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.auth-method-title {
+    font-size: 0.85rem;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    color: var(--text);
+    font-weight: 600;
+}
+
+.auth-success-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 1.5rem 1rem;
+    text-align: center;
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    background: rgba(34, 197, 94, 0.08);
+}
+
+.auth-success-icon {
+    font-size: 64px;
+    color: var(--success);
+}
+
+.modal-header,
+.modal-footer {
+    border-color: var(--border);
+}
+
+/* Trim Modal Waveform */
+
+/* The loader is an overlay, not a sibling: a display:none #trimWave makes
+   WaveSurfer seed from zero width and re-render late over the finished wave. */
+.trim-wave-stage {
+    position: relative;
+}
+
+.trim-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    background: var(--surface-elevated);
+}
+
+.trim-loader p {
+    margin-bottom: 0;
+}
+
+/* The stage is taller than the waveform WaveSurfer renders (its `height`
+   option), and WaveSurfer appends its shadow host as a normal in-flow block,
+   so the waveform would sit flush against the top border with all of the
+   leftover space below it. Flex centring puts that space on both sides. The
+   overlays, selection and beat grid are absolutely positioned, so they keep
+   spanning the full stage height and are unaffected by the flex context. */
+#trimWave {
+    width: 100%;
+    height: 120px;
+    min-height: 120px;
+    display: flex;
+    align-items: center;
+    position: relative;
+    isolation: isolate;
+    background: var(--surface-elevated);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    overscroll-behavior: none;
+}
+
+#trimWave.has-selection {
+    cursor: default;
+}
+
+#trimWave ::part(scroll) {
+    overflow: auto hidden !important;
+    scrollbar-width: none;
+}
+
+#trimWave ::part(scroll)::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+}
+
+#trimWave ::part(regions-container) {
+    background: transparent;
+}
+
+#trimWave ::part(region) {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none;
+    pointer-events: none !important;
+}
+
+.trim-selection {
+    position: absolute;
+    z-index: 11;
+    top: 0;
+    bottom: 0;
+    display: none;
+    min-width: 2px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 12px;
+    /* Keep the fill translucent: the waveform is painted underneath this
+       element, so a heavier tint hides it inside the selection. */
+    background:
+        linear-gradient(rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0.9)) top / 100% 1px no-repeat,
+        linear-gradient(rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0.9)) bottom / 100% 1px no-repeat,
+        linear-gradient(180deg, rgba(129, 140, 248, 0.18), rgba(79, 70, 229, 0.1));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+        0 0 18px rgba(99, 102, 241, 0.18);
+    cursor: grab;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.trim-selection.is-visible {
+    display: block;
+}
+
+.trim-selection.is-dragging {
+    cursor: grabbing;
+}
+
+.trim-selection-handle {
+    position: absolute;
+    z-index: 12;
+    top: -1px;
+    bottom: -1px;
+    width: 32px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #eef2ff;
+    cursor: ew-resize;
+    filter: drop-shadow(0 0 5px rgba(99, 102, 241, 0.85));
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.trim-selection-handle::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 40px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, #818cf8, #4f46e5);
+    box-shadow: 0 0 5px rgba(99, 102, 241, 0.85);
+    content: "";
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+
+.trim-selection-handle--start {
+    left: 0;
+    transform: translateX(-50%);
+}
+
+.trim-selection-handle--end {
+    right: 0;
+    transform: translateX(50%);
+}
+
+.trim-selection-handle:hover,
+.trim-selection-handle:focus-visible,
+.trim-selection.is-dragging .trim-selection-handle {
+    filter: drop-shadow(0 0 7px rgba(129, 140, 248, 1));
+}
+
+.trim-selection-handle:hover::after,
+.trim-selection-handle:focus-visible::after,
+.trim-selection.is-dragging .trim-selection-handle::after {
+    height: 44px;
+    background: linear-gradient(180deg, #a5b4fc, #6366f1);
+    box-shadow: 0 0 7px rgba(129, 140, 248, 1);
+}
+
+.trim-selection-handle:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+}
+
+#trimWave ::part(cursor) {
+    background: var(--warning) !important;
+    width: 2px !important;
+    opacity: 0.9;
+}
+
+@media (pointer: coarse) {
+    .trim-selection-handle {
+        width: 44px;
+    }
+
+    /* iOS and iPadOS zoom the page in when a focused control renders below
+       16px, and never zoom back out. The (max-width: 767.98px) block further
+       down set this for phones only, so every iPad - touch, but 768px and
+       wider - fell through and hit the zoom trap on Settings and on the jobs
+       search field. Keying it on the pointer covers both, and changes nothing
+       on the phone, where the controls already render at 1rem.
+
+       The `.ui-card` variants are not redundant: `.ui-card .form-control`
+       above sets 0.9rem at specificity 0,2,0, which a bare `.form-control`
+       here could never outrank no matter where it sits in the file. */
+    .form-control,
+    .form-select,
+    .ui-card .form-control,
+    .ui-card .form-select,
+    .ui-card textarea,
+    textarea,
+    input[type="text"],
+    input[type="search"],
+    input[type="number"],
+    input[type="password"],
+    input[type="email"],
+    input[type="url"] {
+        font-size: max(16px, 1rem);
+    }
+
+    /* Same story for the hit areas: 44px is Apple's minimum on every touch
+       screen, not only on the ones narrower than 768px. */
+    .settings-grid .form-control,
+    .settings-grid .form-select {
+        min-height: 44px;
+    }
+
+    /* The fields above were raised here, the buttons only inside the phone
+       block, so a settings button on a tablet stayed at the 40px .btn-sm
+       height - including "Reset Statistics" and "Remove all Jobs", the two
+       destructive actions in the danger row. Buttons attached to a field are
+       covered separately below, because they also need the width. */
+    .settings-grid .btn {
+        min-height: 44px;
+    }
+
+    .settings-grid .input-group .btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+.beat-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.beat-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.beat-line-strong {
+    width: 2px;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.trim-overlay {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(2, 6, 23, 0.62);
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.trim-overlay.is-visible {
+    opacity: 1;
+}
+
+.trim-overlay-left {
+    left: 0;
+}
+
+.trim-overlay-right {
+    /* JS sets left/width per selection; default to collapsed. */
+    left: 100%;
+    width: 0;
+}
+
+#trimInfo {
+    color: var(--text-muted);
+}
+
+.trim-hint {
+    opacity: 0.75;
+}
+
+/* Empty State */
+
+.empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--text-muted);
+}
+
+.empty-state .icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
+
+/* Spinner */
+
+.spinner-border-sm {
+    width: 1rem;
+    height: 1rem;
+    border-width: 2px;
+}
+
+/* Responsive */
+
+@media (max-width: 767.98px) {
+    .app-main {
+        padding-top: var(--space-4);
+    }
+
+    .app-shell-container {
+        width: 100%;
+        padding-left: var(--space-3);
+        padding-right: var(--space-3);
+    }
+
+    .stats-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.5rem;
+        margin: 0;
+        --bs-gutter-x: 0;
+        --bs-gutter-y: 0;
+    }
+
+    /* Neutralize Bootstrap columns inside the custom mobile grid. */
+    .stats-row>.col-6,
+    .stats-row>.col-md-3 {
+        width: 100% !important;
+        flex: 0 0 auto !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    /* Qualified with .stats-row so this wins over the wider (max-width:
+       1024px) stat-card/stat-value rules further down regardless of
+       source order -- one column narrower per row needs the smaller size. */
+    .stats-row .stat-card {
+        position: relative;
+        height: 100%;
+        min-height: 70px;
+        padding: 0.5rem 0.35rem;
+        background: var(--surface-60);
+        border: 1px solid var(--border);
+        box-shadow: none;
+    }
+
+    /* Two rows: icon on row 1, "number + unit" (.stat-num-line, one block)
+       on row 2. A column flexbox with align-items:center centers every
+       child on the same axis using the widest child's own width as the
+       reference -- so when the unit makes row 2 wider than the icon, the
+       icon centers under the *whole* "20.1 MiB" block, not just the
+       number; when there is no unit, row 2 is narrower than the icon and
+       centers under it instead. Either way both rows share one center. */
+    .stats-row .stat-value {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        font-size: 1.15rem;
+        font-weight: 700;
+        line-height: 1.1;
+    }
+
+    .stats-row .stat-num-line {
+        gap: 3px;
+    }
+
+    /* Four tiles per row means the glyph is the only thing naming the number,
+       and it is not enough: "246.5 MiB" under a download arrow and "165.3 GiB"
+       under a drive both read as "some amount of storage". The word takes the
+       glyph's place on the first line instead of being added to it, so the
+       tile keeps its two rows and its height - 10px of text where 16px of icon
+       used to be, and .stat-card's min-height governs either way. */
+    .stats-row .stat-icon {
+        display: none;
+    }
+
+    .stats-row .stat-short-label {
+        display: block;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        line-height: 1;
+        color: var(--text-muted);
+        /* The captions are short enough to fit, but a wrap would push the
+           number out of the tile rather than just looking cramped. */
+        white-space: nowrap;
+    }
+
+    /* Keep stat-unit smaller on mobile */
+    .stats-row .stat-unit {
+        font-size: 0.7rem;
+        font-weight: 500;
+    }
+
+    /* Save vertical/horizontal space: four tiles per row leaves no room
+       for the label text underneath. Visually hidden rather than
+       display:none so the label stays readable for assistive tech. The
+       group's accessible name comes from aria-label (role="group" does
+       not name itself from content). */
+    .stats-row .stat-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        /* stylelint-disable-next-line property-no-deprecated -- legacy fallback */
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .hero-main {
+        padding: 28px 20px;
+        border-radius: var(--radius-lg);
+    }
+
+    .hero-main h1 {
+        font-size: 2rem;
+        font-weight: 700;
+    }
+
+    .status-pill {
+        font-size: 0.75rem;
+        padding: 0.22rem 0.5rem;
+        white-space: nowrap;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Jobs card / mobile list swap lives in the (max-width: 1024px) block
+       below, which also covers this range. */
+
+    .video-preview-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .video-thumb {
+        --video-preview-max-height: min(20rem, 38vh);
+    }
+
+    @supports (height: 1svh) {
+        .video-thumb {
+            --video-preview-max-height: min(20rem, 38svh);
+        }
+    }
+
+    #submitForm>.row {
+        --bs-gutter-x: 0;
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    /* The jobs-card header, controls, quick filter and list-shell overrides
+       for this width live in the (max-width: 1024px) block below, which also
+       covers this range. Duplicating them here did nothing: same specificity,
+       earlier in the file, so the 1024px copies always won. */
+
+    .video-meta {
+        gap: 0.75rem;
+    }
+
+    .video-meta__title {
+        font-size: 1rem;
+    }
+
+    .video-meta__summary {
+        font-size: 0.86rem;
+    }
+
+    .settings-actions-bar {
+        justify-content: stretch !important;
+    }
+
+    .settings-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+    }
+
+    .settings-grid>* {
+        margin: 0 !important;
+    }
+
+    .settings-grid .ui-card {
+        margin: 0 !important;
+    }
+
+    .settings-grid .btn {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 44px;
+    }
+
+    /* Tighter padding so both labels still fit side by side. */
+    .lalal-tile-action-row>.btn {
+        padding-inline: var(--space-2);
+    }
+
+    .settings-grid .form-control,
+    .settings-grid .form-select {
+        min-height: 44px;
+        font-size: 1rem;
+    }
+
+    .settings-grid .input-group .btn {
+        width: auto;
+        min-width: 44px;
+        flex: 0 0 auto;
+    }
+
+    .settings-grid form,
+    .settings-grid .settings-field-stack {
+        min-width: 0;
+    }
+
+    .settings-grid .settings-section {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        border-top: none !important;
+    }
+
+    .settings-grid .settings-section+.settings-section {
+        margin-top: var(--space-3) !important;
+    }
+
+    .settings-actions-bar .btn,
+    .settings-actions-bar a.btn {
+        flex: 1 1 0;
+    }
+
+    .auth-panel-header,
+    .auth-method-panel {
+        padding: 0.75rem;
+    }
+
+    .lalal-tile-header {
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .lalal-tile-logo {
+        width: 150px;
+        height: auto;
+    }
+
+    .lalal-tile-header #lalalStatusBadge {
+        max-width: none;
+    }
+
+    .cookie-tile-actions .btn {
+        flex: 1 1 0;
+    }
+}
+
+.fx-toast-container {
+    position: fixed;
+    top: calc(var(--nav-offset) + var(--space-2));
+    right: 1rem;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    pointer-events: none;
+    max-width: 360px;
+}
+
+.fx-toast {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    border: 1px solid var(--border);
+    backdrop-filter: var(--blur-md);
+    -webkit-backdrop-filter: var(--blur-md);
+    box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
+    color: var(--text);
+    font-size: 0.875rem;
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateX(100%);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.fx-toast--visible {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.fx-toast--hiding {
+    opacity: 0;
+    transform: translateX(100%);
+}
+
+.fx-toast__icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.fx-toast__message {
+    flex: 1;
+    min-width: 0;
+}
+
+.fx-toast__close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    line-height: 1;
+    padding: 0;
+    margin-left: 0.5rem;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.15s;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fx-toast__close:hover {
+    opacity: 1;
+}
+
+/* Toast types */
+.fx-toast--success {
+    border-left: 3px solid var(--success);
+}
+
+.fx-toast--success .fx-toast__icon {
+    color: var(--success);
+}
+
+.fx-toast--danger {
+    border-left: 3px solid var(--danger);
+}
+
+.fx-toast--danger .fx-toast__icon {
+    color: var(--danger);
+}
+
+.fx-toast--warning {
+    border-left: 3px solid var(--warning);
+}
+
+.fx-toast--warning .fx-toast__icon {
+    color: var(--warning);
+}
+
+.fx-toast--info {
+    border-left: 3px solid var(--primary);
+}
+
+.fx-toast--info .fx-toast__icon {
+    color: var(--primary);
+}
+
+@media (max-width: 576px) {
+    .fx-toast-container {
+        left: 0;
+        right: 0;
+        width: min(calc(100% - 2rem), 360px);
+        margin-inline: auto;
+    }
+
+    #jobsCard {
+        box-shadow: none;
+    }
+
+    #jobsCard .ui-card-body {
+        padding: 0;
+    }
+
+    #jobsCard .jobs-list-shell {
+        padding: 0 var(--space-4) var(--space-2);
+    }
+
+    .jobs-mobile-meta {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text-muted);
+        font-size: 0.78rem;
+        line-height: 1.2;
+    }
+
+    .job-item__meta {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .job-item__actions .btn-group>.dropdown-toggle-split {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        line-height: 1;
+        flex: 0 0 44px;
+    }
+
+    .job-item__actions .btn-icon {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        padding: 0;
+        border-radius: var(--radius-sm);
+        flex: 0 0 44px;
+        overflow: visible;
+    }
+
+    .job-item__actions .btn-icon .material-symbols-outlined {
+        font-size: 15px;
+        display: block;
+        line-height: 1;
+    }
+
+    #detailModal .modal-dialog {
+        width: 100%;
+        max-width: none;
+        min-height: 100dvh;
+        margin: 0;
+    }
+
+    #detailModal .modal-content {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+
+    .detail-modal {
+        border-radius: 0;
+    }
+
+    .detail-modal__body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        gap: 1rem;
+        padding: 1rem;
+    }
+
+    .detail-hero {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        align-items: start;
+        gap: 0.75rem;
+    }
+
+    .detail-hero__thumb {
+        width: 72px;
+        height: 72px;
+        max-height: none;
+        aspect-ratio: 1;
+    }
+
+    .detail-title {
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+
+    .detail-meta-line {
+        font-size: 0.8rem;
+    }
+
+    .detail-chip {
+        min-height: 32px;
+        font-size: 0.8125rem;
+    }
+
+    .detail-format-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .detail-source-row {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .detail-source-actions {
+        width: 100%;
+    }
+
+    .detail-source-action {
+        flex: 1 1 0;
+        min-height: 40px;
+    }
+
+    .detail-job-id-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .detail-copy-button {
+        width: 100%;
+        min-height: 40px;
+    }
+
+    .detail-modal__footer {
+        flex: 0 0 auto;
+        gap: 0.6rem;
+        padding: 0.75rem 1rem 1rem;
+    }
+
+    .detail-modal__footer .btn {
+        min-height: 44px;
+        padding: 0.45rem 0.7rem;
+    }
+
+    .detail-modal__footer #mDownloadBtn {
+        order: 2;
+        flex: 1 1 auto;
+    }
+
+    .detail-modal__footer [data-bs-dismiss="modal"] {
+        order: 1;
+    }
+
+    .fx-toast {
+        transform: translateY(-20px);
+    }
+
+    .fx-toast--visible {
+        transform: translateY(0);
+    }
+
+    .fx-toast--hiding {
+        transform: translateY(-20px);
+    }
+}
+
+/* Jobs feed and tablet fallback */
+
+/* Compact jobs surface: the mobile feed replaces the desktop table and the
+   whole card hides behind the "Show Job History" toggle. Covers narrow
+   viewports (<= 1024px) plus every touch tablet up to an iPad Pro 12.9" in
+   landscape (1366px), which is wide enough for the desktop table but is still
+   a finger-driven device that wants the feed. `pointer: coarse` keeps
+   mouse-driven laptops in the same width band on the desktop table.
+   jobs.js's MOBILE_BREAKPOINT mirrors this list. */
+@media (max-width: 1024px),
+(max-width: 1366px) and (pointer: coarse) {
+    .jobs-mobile-list {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .jobs-desktop-view {
+        display: none;
+    }
+
+    #jobsCard {
+        display: none;
+        flex: 1 0 auto;
+        min-height: 0;
+        overflow: visible;
+    }
+
+    html.mobile-job-history-enabled #jobsCard {
+        display: flex;
+    }
+
+    /* .d-none is what keeps this hidden until current-job.js mounts a job;
+       it is !important, so it still wins over this rule. flex-basis pins it to
+       its content height inside the column-flex dashboard layout. */
+    .current-job-card {
+        display: block;
+        flex: 0 0 auto;
+        /* .mobile-job-history-option below pulls itself up by 0.5rem to
+           tighten the gap for the common case where this card is empty
+           (submitCard's mb-4 then abuts it directly). When a job is mounted
+           here, that same pull-up would shrink only the gap below this card,
+           leaving it uneven against the untouched gap above. Adding the
+           0.5rem back on this side keeps both gaps at 1.5rem. */
+        margin-bottom: 2rem;
+    }
+
+    .mobile-job-history-option {
+        display: flex;
+        align-items: center;
+        min-height: 3.25rem;
+        margin: -0.5rem 0 1rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface-60);
+    }
+
+    .mobile-job-history-option .form-check {
+        padding-left: 0;
+    }
+
+    .mobile-job-history-option .form-check-input {
+        flex: 0 0 auto;
+        margin-top: 0;
+        margin-left: 1rem !important;
+    }
+
+    #jobsCard .ui-card-body {
+        overflow: visible;
+    }
+
+    #jobsCard .jobs-list-shell {
+        flex: 0 0 auto;
+        min-height: auto;
+        overflow: visible;
+    }
+
+    .jobs-card-header {
+        align-items: center !important;
+        flex-wrap: wrap;
+    }
+
+    .jobs-card-controls {
+        width: 100%;
+        margin-left: 0;
+        order: 3;
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+    }
+
+    .jobs-quick-filter {
+        width: 100%;
+    }
+
+    .jobs-quick-filter__btn {
+        flex: 1 1 0;
+    }
+
+    .jobs-search-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .stat-card {
+        min-height: 84px;
+        padding: 0.7rem;
+    }
+
+    .stat-value {
+        font-size: 1.75rem;
+    }
+
+    .jobs-mobile-media {
+        color: var(--text);
+        font-size: 0.8rem;
+        font-weight: 600;
+        opacity: 0.9;
+    }
+
+    .job-item {
+        align-items: flex-start;
+        gap: 0.75rem;
+    }
+
+    .job-item .platform-pill--youtube {
+        color: #fecdd3;
+        background: rgba(255, 0, 51, 0.18);
+        border-color: rgba(255, 0, 51, 0.38);
+    }
+
+    .job-item .platform-pill--tiktok {
+        background: rgba(37, 244, 238, 0.1);
+        border-color: rgba(37, 244, 238, 0.3);
+    }
+
+    .job-item .platform-pill--instagram {
+        background: linear-gradient(45deg, rgba(240, 148, 51, 0.22), rgba(188, 24, 136, 0.22));
+        border-color: rgba(220, 39, 67, 0.35);
+    }
+
+    .job-item .platform-pill--facebook {
+        color: #bfd8ff;
+        background: rgba(8, 102, 255, 0.18);
+        border-color: rgba(8, 102, 255, 0.38);
+    }
+
+    .job-item__status .status-pill {
+        border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+        font-size: 0.75rem;
+        padding: 0.25rem 0.55rem;
+    }
+
+    .job-item.row-error {
+        border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+    }
+
+    .job-item.row-error .job-item__status .status-pill-danger {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 14%, transparent);
+    }
+
+    .job-item.row-cancelled {
+        border-color: color-mix(in srgb, var(--text-muted) 42%, var(--border));
+    }
+
+    .job-item.row-cancelled .job-item__status .status-pill-secondary {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-muted) 14%, transparent);
+    }
+
+    .job-item.row-done .job-item__status .status-pill-success {
+        background:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 58%),
+            color-mix(in srgb, var(--success) 18%, var(--surface-solid));
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.14),
+            0 2px 4px rgba(2, 6, 23, 0.3),
+            0 5px 12px color-mix(in srgb, var(--success) 14%, transparent);
+    }
+
+    .job-item__time-row .job-item__status .status-pill {
+        padding: 0.14rem 0.4rem;
+        font-size: 0.65rem;
+        line-height: 1;
+        letter-spacing: 0.03em;
+    }
+}
+
+/* Tablet-only list inset. Deliberately a range and not part of the
+   (max-width: 1024px) block above: phones get the tighter var(--space-3)
+   inset from the (max-width: 576px) block, which sits *earlier* in the file
+   and would otherwise lose to an equally specific 1024px rule. The lower
+   bound is 576.02px so it complements `max-width: 576px` exactly and leaves
+   no uncovered gap at fractional viewport widths. The coarse-pointer clause
+   extends the same inset to touch tablets in landscape, matching the compact
+   jobs surface query above. */
+@media (min-width: 576.02px) and (max-width: 1024px),
+(min-width: 576.02px) and (max-width: 1366px) and (pointer: coarse) {
+    #jobsCard .jobs-list-shell {
+        padding: 0 var(--space-4) var(--space-2);
+    }
+}
+
+@media (max-width: 360px) {
+
+    /* Still four columns, only tighter type: "165.3 GiB" at the 767px size
+       is wider than a ~57px tile at 320px. Same specificity as the phone
+       block above and later in the file, so this wins by order. */
+    .stats-row {
+        gap: 0.375rem;
+    }
+
+    .stats-row .stat-card {
+        padding-inline: 0.2rem;
+    }
+
+    .stats-row .stat-value {
+        font-size: 1.05rem;
+    }
+
+    .stats-row .stat-unit {
+        font-size: 0.625rem;
+    }
+
+    .stats-row .stat-num-line {
+        gap: 2px;
+    }
+
+    .job-item {
+        flex-wrap: wrap;
+    }
+
+    .job-item__body {
+        flex-basis: 100%;
+    }
+
+    .job-item__primary-action {
+        width: 100%;
+        align-self: auto;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1024px),
+(min-width: 768px) and (max-width: 1366px) and (pointer: coarse) {
+
+    .app-root--dashboard,
+    .app-root--dashboard .app-shell {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+    }
+
+    .app-root--dashboard .app-main,
+    .app-root--dashboard .dashboard-layout,
+    #jobsCard,
+    #jobsCard .ui-card-body {
+        overflow: visible;
+    }
+}
+
+/* Touch device overrides (iOS Safari in particular)
+   These were previously gated on
+   `@supports (-webkit-touch-callout: none) and (hover: none)`, which never
+   matched anywhere: @supports evaluates declarations, so "(hover: none)" was
+   read as a property named "hover" that no engine knows, and an unknown
+   feature query is false. The whole block was dead, which is what left the
+   dialog blurred on iOS - a translucent .modal-content kept its
+   backdrop-filter and stacked it on the already blurred .modal-backdrop.
+
+   Now a plain media query, which is also what every rule below actually cares
+   about: a phone or tablet, not the specific vendor. `hover: none` plus
+   `pointer: coarse` is the standard test for that, and it excludes both
+   desktop Safari and touch-capable laptops (whose primary pointer still
+   hovers). Cheaper surfaces and non-sticky layout are the right call on
+   Android too. */
+@media (hover: none) and (pointer: coarse) {
+
+    /* background-attachment: fixed is broken on iOS (repaint on scroll) */
+    .app-root {
+        background-attachment: scroll;
+    }
+
+    /* Keep the footer in the flex flow on iOS too. A sticky-positioned
+           footer would overlay expanded dashboard content while scrolling. */
+    .wb-footer {
+        position: static;
+    }
+
+    .app-main {
+        padding-bottom: 0;
+    }
+
+    /* backdrop-filter is GPU-expensive on iOS and can cause layout shifts */
+    .ui-card,
+    .top-navbar,
+    .modal-backdrop.show,
+    .wb-footer,
+    .table thead,
+    .video-meta,
+    .lost-card {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    /* Blur is off in this block, so the fixed navbar needs an opaque
+       surface — otherwise page content shows through while scrolling. */
+    .top-navbar {
+        background: var(--surface-elevated);
+    }
+
+    /* Use opaque modal surfaces so Safari does not blur the dialog layer. */
+    .modal-content {
+        background: var(--surface-solid);
+    }
+
+    #lalalAuthModal .modal-body {
+        background: var(--surface-strong);
+    }
+
+    .lost-card {
+        background: var(--surface-elevated);
+    }
+
+    /* flex + height:100% is buggy in iOS grid columns */
+    .ui-card {
+        height: auto;
+    }
+
+
+    /* Toast backdrop-filter can trigger compositor bugs on older iPhones. */
+    .fx-toast {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+}
+
+/* Mobile-specific refinements
+   Base rules already allow vertical scroll; these are additional mobile tweaks. */
+@media (max-width: 767.98px) {
+
+    /* .btn-sm.btn-icon is more specific than the base navbar rule. Keep
+           icon controls at the full mobile touch target size. */
+    .top-navbar .btn,
+    .top-navbar .btn-sm {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .top-navbar .btn-sm.btn-icon {
+        width: 44px;
+        min-width: 44px;
+    }
+
+    html,
+    body {
+        height: auto !important;
+        min-height: 100% !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: auto;
+    }
+
+    .app-main,
+    .settings-tabs,
+    .modal-body,
+    .detail-modal__body,
+    .jobs-list-shell {
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Fade the settings tab strip out at both edges so it's clear there's
+       more to scroll to, instead of abruptly clipping a tab mid-label.
+       When already scrolled fully to an edge (.is-at-start / .is-at-end,
+       toggled from JS), skip the fade on that side so the first/last pill
+       stays fully visible instead of looking dimmed for no reason. */
+    .settings-tabs {
+        mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent);
+        -webkit-mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent);
+    }
+
+    .settings-tabs.is-at-start {
+        mask-image: linear-gradient(to right, black, black calc(100% - 20px), transparent);
+        -webkit-mask-image: linear-gradient(to right, black, black calc(100% - 20px), transparent);
+    }
+
+    .settings-tabs.is-at-end {
+        mask-image: linear-gradient(to right, transparent, black 20px, black);
+        -webkit-mask-image: linear-gradient(to right, transparent, black 20px, black);
+    }
+
+    .settings-tabs.is-at-start.is-at-end {
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
+
+    .wb-footer-link {
+        min-height: 44px;
+    }
+
+    .app-root,
+    .app-root--dashboard,
+    .app-shell {
+        height: auto !important;
+        overflow: visible !important;
+    }
+    /* The html element scrolls here, so Bootstrap's inline body lock alone
+       cannot stop the page behind an open modal. */
+    html:has(body.modal-open) {
+        overflow: hidden !important;
+    }
+
+    /* Keep enough flex height for the footer when job history is collapsed. */
+    .app-root--dashboard,
+    .app-root--dashboard .app-shell {
+        min-height: 100dvh !important;
+    }
+
+    #jobsCard,
+    #jobsCard .ui-card-body,
+    #jobsCard .jobs-list-shell {
+        overflow: visible !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: auto !important;
+    }
+
+    #jobsCard {
+        contain: none;
+    }
+
+    #jobsCard .jobs-list-shell {
+        flex: 0 0 auto;
+        overscroll-behavior: auto;
+        -webkit-overflow-scrolling: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Share "Lost in Space" page */
+/* Public 404 for an unusable share link. Standalone chrome (no navbar), so it
+   carries its own full-bleed backdrop instead of the app shell's. */
+
+/* The navbar block is empty on this page, so drop the fixed-navbar offset
+   .app-root reserves - it would otherwise show as a lighter band above the
+   starfield. The backdrop lives here rather than on .lost-shell so the sky
+   covers the whole viewport, including the area an overscroll bounce exposes,
+   instead of letting the app gradient show past the shell. */
+.app-root--share-lost {
+    overflow-x: hidden;
+    padding-top: 0;
+    background:
+        radial-gradient(circle at 78% 12%, rgba(91, 95, 220, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 12% 82%, rgba(34, 197, 94, 0.10) 0%, transparent 42%),
+        linear-gradient(180deg, #0b1222 0%, var(--base) 55%, #070c17 100%);
+}
+
+/* Grow into the space .app-shell leaves rather than claiming a viewport of its
+   own. With the navbar and footer blocks both empty, that is the full shell -
+   but a hard 100dvh would stack on top of whatever else the shell holds and
+   push it below the fold, so the sizing stays flex-driven. */
+.lost-shell {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-5);
+    min-height: 0;
+    padding: var(--space-6) var(--space-4);
+    overflow: hidden;
+}
+
+/* starfield */
+
+.lost-sky {
+    position: absolute;
+    /* Oversized so parallax translation never exposes an unpainted edge. */
+    inset: -12%;
+    pointer-events: none;
+}
+
+.lost-stars {
+    position: absolute;
+    inset: 0;
+    background-repeat: repeat;
+    /* No will-change: the drift animates background-position (paint, not
+       composite), so a transform hint only pins useless GPU layers. */
+}
+
+.lost-stars--far {
+    background-image:
+        radial-gradient(1px 1px at 20% 30%, rgba(255, 255, 255, 0.55) 50%, transparent 50%),
+        radial-gradient(1px 1px at 68% 12%, rgba(255, 255, 255, 0.40) 50%, transparent 50%),
+        radial-gradient(1px 1px at 42% 78%, rgba(255, 255, 255, 0.45) 50%, transparent 50%),
+        radial-gradient(1px 1px at 88% 62%, rgba(255, 255, 255, 0.35) 50%, transparent 50%);
+    background-size: 260px 260px;
+    animation: lost-drift 190s linear infinite;
+}
+
+.lost-stars--mid {
+    background-image:
+        radial-gradient(1.6px 1.6px at 15% 55%, rgba(255, 255, 255, 0.75) 50%, transparent 50%),
+        radial-gradient(1.6px 1.6px at 72% 34%, rgba(198, 210, 255, 0.70) 50%, transparent 50%),
+        radial-gradient(1.6px 1.6px at 51% 88%, rgba(255, 255, 255, 0.60) 50%, transparent 50%);
+    background-size: 420px 420px;
+    animation: lost-drift 120s linear infinite reverse;
+}
+
+.lost-stars--near {
+    background-image:
+        radial-gradient(2.4px 2.4px at 30% 22%, rgba(255, 255, 255, 0.95) 50%, transparent 50%),
+        radial-gradient(2.2px 2.2px at 82% 74%, rgba(190, 205, 255, 0.90) 50%, transparent 50%);
+    background-size: 640px 640px;
+    animation: lost-twinkle 5.5s ease-in-out infinite;
+}
+
+.lost-glow {
+    position: absolute;
+    top: 8%;
+    right: 6%;
+    width: min(420px, 55vw);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(91, 95, 220, 0.28) 0%, transparent 68%);
+    filter: blur(18px);
+}
+
+@keyframes lost-drift {
+    from {
+        background-position: 0 0;
+    }
+
+    to {
+        background-position: 1000px -600px;
+    }
+}
+
+@keyframes lost-twinkle {
+
+    0%,
+    100% {
+        opacity: 0.55;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+/* astronaut */
+
+.lost-astronaut {
+    position: relative;
+    width: min(230px, 46vw);
+    filter: drop-shadow(0 26px 44px rgba(0, 0, 0, 0.55));
+}
+
+.lost-astronaut svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+/* Float lives on an inner element so the pointer parallax on the wrapper and
+   the idle animation never fight over the same transform. */
+.lost-astronaut__body {
+    transform-origin: 110px 116px;
+    animation: lost-float 8s ease-in-out infinite;
+}
+
+.lost-suit,
+.lost-pack {
+    fill: #e8edf7;
+    stroke: rgba(15, 23, 42, 0.55);
+    stroke-width: 2;
+}
+
+.lost-pack {
+    fill: #b9c4d8;
+}
+
+.lost-helmet {
+    fill: #f8fafc;
+    stroke: rgba(15, 23, 42, 0.45);
+    stroke-width: 2;
+}
+
+.lost-visor {
+    fill: #16233d;
+    stroke: rgba(91, 95, 220, 0.75);
+    stroke-width: 2.5;
+}
+
+.lost-visor-glint {
+    stroke: rgba(255, 255, 255, 0.55);
+    stroke-width: 5;
+    stroke-linecap: round;
+}
+
+.lost-panel {
+    fill: var(--primary);
+    opacity: 0.9;
+}
+
+.lost-limb {
+    stroke: #e8edf7;
+    stroke-width: 17;
+    stroke-linecap: round;
+}
+
+.lost-tether {
+    stroke: rgba(232, 237, 247, 0.35);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 7 9;
+}
+
+@keyframes lost-float {
+
+    0%,
+    100% {
+        transform: translateY(0) rotate(-3deg);
+    }
+
+    50% {
+        transform: translateY(-20px) rotate(3deg);
+    }
+}
+
+/* message card */
+
+.lost-card {
+    position: relative;
+    width: min(560px, 100%);
+    padding: var(--space-5);
+    text-align: center;
+    background: color-mix(in srgb, var(--surface-elevated) 82%, transparent);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+    backdrop-filter: var(--blur-md);
+    -webkit-backdrop-filter: var(--blur-md);
+}
+
+.lost-kicker {
+    margin: 0 0 var(--space-2);
+    color: var(--text-weak);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.lost-logo {
+    display: block;
+    width: 96px;
+    height: auto;
+    margin: var(--space-4) auto 0;
+}
+
+.lost-title {
+    margin: 0 0 var(--space-3);
+    color: var(--text-strong);
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+}
+
+.lost-lead {
+    margin: 0 0 var(--space-5);
+    color: var(--text-muted);
+}
+
+.lost-reasons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    text-align: left;
+    list-style: none;
+}
+
+.lost-reasons li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.lost-reasons .material-symbols-outlined {
+    flex: 0 0 auto;
+    color: var(--primary);
+    font-size: 20px;
+}
+
+@media (max-width: 576px) {
+    .lost-shell {
+        gap: var(--space-4);
+        padding: var(--space-5) var(--space-3);
+    }
+
+    .lost-card {
+        padding: var(--space-4);
+    }
+}
+
+/* Settings -> System: Changelog card. Styles the sanitized HTML from
+   app/utils/changelog.py. */
+.settings-changelog {
+    margin-top: var(--space-4);
+}
+
+.settings-changelog-card {
+    padding: 0;
+    /* The cap lives on .changelog-content below, not here: the scroll
+       container has to be the element that is height-limited, otherwise the
+       card clamps its own box while the body keeps growing out of it. */
+    min-height: 0;
+}
+
+.changelog-content {
+    /* Hard cap on the scroll container itself, so expanding "Previous
+       versions" grows the scrollbar instead of the tile. Deliberately not
+       tied to the card's current scroll position - a viewport-relative
+       budget measured from where the card happens to sit is unstable (it
+       changes the page height, which changes the position it was measured
+       from), so it either lets the tile overflow or collapses it to a
+       sliver. A fixed cap can do neither. */
+    max-height: min(80vh, 30rem);
+    max-height: min(80dvh, 30rem);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.changelog-content::-webkit-scrollbar {
+    width: 8px;
+}
+
+.changelog-content::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.changelog-content::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+}
+
+.changelog-content> :first-child {
+    margin-top: 0;
+}
+
+.changelog-content> :last-child {
+    margin-bottom: 0;
+}
+
+.changelog-content h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.4rem;
+    margin: 1.25rem 0 0.75rem;
+}
+
+.changelog-content h2:first-child {
+    margin-top: 0;
+}
+
+.changelog-content ul {
+    padding-left: 1.25rem;
+    margin: 0 0 0.5rem;
+}
+
+.changelog-content li {
+    margin-bottom: 0.35rem;
+}
+
+.changelog-content li::marker {
+    color: var(--text-muted);
+}
+
+.changelog-content code {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.changelog-content a {
+    color: var(--primary-text);
+    text-decoration: underline;
+}
+
+.changelog-content details {
+    margin-top: 1rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.85rem;
+}
+
+.changelog-content summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.changelog-content summary:hover {
+    color: var(--text);
+}
+
+.changelog-content details[open] summary {
+    margin-bottom: 0.85rem;
+}
+
+.changelog-details-content {
+    overflow: hidden;
+}
+
+/* Shown while "Enable Authentication" is switched on but no admin account
+   exists yet - the flag is only persisted once credentials are saved. */
+.settings-auth-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-top: var(--space-3);
+    padding: 0.65rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+    color: var(--text-hint);
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.settings-auth-callout .icon-inline {
+    flex: 0 0 auto;
+    font-size: 1.1em;
+    color: var(--text-hint);
+}
+
+/* The host stats always render as a single row (col-md-3 on desktop, the
+   custom 4-column grid below 768px), so the vertical gutter is never used --
+   it only leaked out as padding-top on the first row of columns and added to
+   the panel title's mb-3. Dropping --bs-gutter-y (and the inherited negative
+   .stats-row margin) makes the title-to-card gap exactly 16px, matching the
+   General, Integrations and Security tabs. */
+.settings-host-stats {
+    margin-top: 0;
+    --bs-gutter-y: 0;
+}
+
+/* The four dashboard stat tiles live in two places and exactly one of them is
+   visible at a time: the dashboard shows them above the submit card on
+   desktop, mobile drops them there and shows the same row as the first line of
+   Settings -> System instead. Both sides are stated inside a media query so
+   neither depends on winning against the `.stats-row { display: grid }` rule
+   in the mobile block above. */
+@media (min-width: 768px) {
+    .stats-row.settings-job-stats {
+        display: none;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .app-root--settings .app-main {
+        padding-bottom: var(--space-6);
+    }
+
+    .stats-row.dashboard-stats {
+        display: none;
+    }
+
+    /* The gap to the host tiles below matches the tile gap inside a row. The
+       template's Bootstrap mb-4 is !important, so this must be too. */
+    .stats-row.settings-job-stats {
+        margin-bottom: 0.5rem !important;
+    }
+}

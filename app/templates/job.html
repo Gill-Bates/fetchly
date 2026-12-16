@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}fetchly - next-gen Video Downloader{% endblock %}
+
+{% block navbar %}
+{% from "macros/navbar.html" import navbar %}
+{{ navbar(show_back=True, show_settings=False, show_logout=auth_enabled, csrf_token=csrf_token) }}
+{% endblock %}
+
+{# This page does have a visible title, so it becomes the h1 rather than
+sitting under a hidden one. Only the tag changes; .h2 keeps the type scale. #}
+{% block page_heading %}
+<h1 class="h2 m-0 d-flex align-items-center gap-2 fw-semibold mb-4">
+    <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
+    Job Status
+</h1>
+{% endblock %}
+
+{% block content %}
+<div>
+
+    {% if not job %}
+    <div class="alert alert-warning" role="alert">Job not found.</div>
+    {% else %}
+    {% set job_url = job['url'] or '' %}
+    {% set job_url_lower = job_url | lower %}
+    {% set external_job_url = job_url if job_url_lower.startswith('https://') or job_url_lower.startswith('http://')
+    else '' %}
+    <div class="ui-card">
+        <div class="ui-card-body">
+            <dl class="status-grid mb-0">
+                <dt>ID</dt>
+                <dd class="font-monospace">{{ job['id'] | e }}</dd>
+
+                {% set platform_pill_label = job_url | platform_pill %}
+                {% set platform_pill_id = job_url | platform_id %}
+                <dt>URL</dt>
+                <dd>
+                    {% if platform_pill_label %}
+                    <span class="platform-pill platform-pill--{{ platform_pill_id | e }}"
+                        title="{{ platform_pill_label | e }}" role="img" aria-label="{{ platform_pill_label | e }}">
+                        <span class="platform-pill__icon platform-pill__icon--{{ platform_pill_id | e }}"
+                            aria-hidden="true"></span>
+                    </span>
+                    {% endif %}
+                    {% if external_job_url %}
+                    <a href="{{ external_job_url | e }}" title="{{ external_job_url | e }}" target="_blank"
+                        rel="noopener noreferrer">{{ external_job_url | e }}</a>
+                    {% else %}
+                    <span class="text-muted">{{ job_url | e }}</span>
+                    {% endif %}
+                </dd>
+
+                <dt>Format</dt>
+                <dd>{{ job['type'] | e }}</dd>
+
+                <dt>Quality</dt>
+                <dd>{% if job['type'] == 'audio' %}MP3{% else %}{{ job['quality'] | e }}{% endif %}</dd>
+
+                <dt>Duration</dt>
+                <dd class="{% if job['duration_seconds'] is none %}text-muted{% endif %}">{{
+                    job['duration_seconds'] | duration }}</dd>
+
+                <dt>Status</dt>
+                <dd>
+                    <span id="status" class="status-pill status-pill-{{ job['status'] | status_class }}">
+                        <span id="statusText">{{ (job['status'] | status_label | upper) | e }}</span>
+                    </span>
+                </dd>
+
+                <dt class="d-none" id="progressLabel">Progress</dt>
+                <dd class="d-none" id="progressRow">
+                    <div class="progress progress-thin" role="none">
+                        <div id="progressBar" class="progress-bar" role="progressbar" aria-valuenow="0"
+                            aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <small id="etaText" class="text-muted"></small>
+                </dd>
+
+                <dt>BPM</dt>
+                <dd class="{% if job['bpm'] is none %}text-muted{% endif %}" id="bpmRow"><span id="bpmValue">{{
+                        (job['bpm'] if job['bpm'] is not none else '–') | e }}</span></dd>
+
+                <dt>Confidence</dt>
+                <dd>{% if job['bpm_confidence'] is not none %}<span id="bpmConfidence"
+                        data-localize-number="{{ job['bpm_confidence'] }}" data-fraction-digits="2">{{
+                        '%.2f'|format(job['bpm_confidence']) }}</span>{% else %}<span id="bpmConfidence">–</span>{% endif %}</dd>
+
+                <dt>Created</dt>
+                <dd>{{ job['created_at'] | localtime }}</dd>
+
+                {% if job['finished_at'] %}
+                <dt>Completed</dt>
+                <dd>{{ job['finished_at'] | localtime }}</dd>
+                {% endif %}
+
+                <dt>Message</dt>
+                <dd><span id="message">{{ (job['message'] or '–') | e }}</span></dd>
+
+                {% if requester %}
+                <dt>Requester</dt>
+                <dd class="requester-tile">
+                    <span class="font-monospace">{{ requester['ip'] | e }}</span>
+                    {% if requester.get('country') %}
+                    <img class="requester-flag"
+                        src="/flags/{{ requester['country'] | lower | urlencode }}.svg"
+                        alt="{{ requester['country'] | upper | e }} flag" title="{{ requester['country'] | e }}"
+                        loading="lazy">
+                    {% endif %}
+                    {% if requester.get('city') %}
+                    <span class="detail-requester-sep" aria-hidden="true">&middot;</span>
+                    <span class="text-muted">{{ requester['city'] | e }}</span>
+                    {% endif %}
+                    {% if requester.get('as_org') %}
+                    <span class="detail-requester-sep" aria-hidden="true">&middot;</span>
+                    <span class="text-muted">
+                        {% if requester.get('asn') %}AS{{ requester['asn'] | e }}{% endif %}
+                        {{ requester['as_org'] | e }}
+                    </span>
+                    {% elif requester.get('asn') %}
+                    <span class="detail-requester-sep" aria-hidden="true">&middot;</span>
+                    <span class="text-muted">AS{{ requester['asn'] | e }}</span>
+                    {% endif %}
+                </dd>
+                {% endif %}
+            </dl>
+
+            <div class="mt-4">
+                <a id="downloadLink"
+                    class="btn btn-primary btn-lg {% if job['status'] not in ('done', 'analysis', 'analysis_done') %}d-none{% endif %}"
+                    href="/download/{{ job['id'] | e }}">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">download</span>
+                    Download
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script id="jobStatusScript" type="module" src="{{ asset_url('/static/js/job.js') }}"
+        data-job-id="{{ job['id'] | e }}" data-initial-status="{{ job['status'] | e }}"></script>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block page_scripts %}{% endblock %}

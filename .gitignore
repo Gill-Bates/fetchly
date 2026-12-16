@@ -1,0 +1,86 @@
+# App data
+*.db
+data/
+
+# Build / packaging
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Environment
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+
+# Logs / traces
+*.backup
+*.har
+*.log
+
+# Local tooling / runtime artifacts
+.claude
+.codex
+.kiro/
+.eslintcache
+.omc/*
+!.omc/skills/
+# OMC also drops session state next to files it touched in subdirectories.
+*/**/.omc/
+.omx/
+.stylelintcache
+.agents/
+
+# Fetched at image build time, never committed (docker/AGENTS.md, "Fetching WaveSurfer").
+app/static/vendor/wavesurfer/
+
+# Browser cookie jars and JavaScript dependencies
+cookies.txt
+node_modules/
+tools/ui-lint/.cache/
+tools/ui-lint/output/
+tools/ui-lint/node_modules/
+
+# Generated from pyproject.toml by tools/pyproject-deps.py (CI and Docker only)
+requirements.txt
+requirements-docs.txt
+requirements-ci.txt
+requirements-dev.txt
+requirements-audit.txt
+docs-requirements-frozen.txt
+
+# Resolved once per release by docker-build.yml for both architectures;
+# a committed copy would replace that resolution with a stale one.
+constraints.txt
+
+# Project-generated metadata
+BUILD_INFO
+
+# Documentation
+site/
+.cache/
+docs/changelog.md
+docs/license.md

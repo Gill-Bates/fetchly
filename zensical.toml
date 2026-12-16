@@ -1,0 +1,157 @@
+# zensical.toml
+# Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+#
+# Build: zensical build --config-file zensical.toml --strict --clean
+[project]
+site_name = "fetchly Documentation"
+site_description = "Self-hosted media downloader for YouTube, TikTok, Instagram & Facebook"
+site_author = "Gill-Bates"
+site_url = "https://gill-bates.github.io/fetchly/"
+repo_name = "Gill-Bates/fetchly"
+repo_url = "https://github.com/Gill-Bates/fetchly"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+use_directory_urls = true
+copyright = "Copyright &copy; 2026 Gill-Bates | Licensed under MPL-2.0"
+extra_css = ["stylesheets/extra.css"]
+# AGENTS.md files are contributor notes, not site content.
+exclude_docs = """
+AGENTS.md
+**/AGENTS.md
+"""
+# changelog.md and license.md are copied from the repository root by docs-build.yml.
+nav = [
+  { "Home" = "index.md" },
+  { "Getting Started" = [
+    { "Quick Start" = "getting-started/quick-start.md" },
+    { "Installation" = "getting-started/installation.md" },
+    { "First Steps" = "getting-started/first-steps.md" },
+    { "Docker Setup" = "getting-started/docker.md" },
+  ] },
+  { "Features" = [
+    { "Downloads" = "features/downloads.md" },
+    { "Video Codecs" = "features/video-codecs.md" },
+    { "Job Dashboard" = "features/jobs.md" },
+    { "Audio Trimming" = "features/trimming.md" },
+    { "BPM Analysis" = "features/bpm.md" },
+    { "Stem Separation" = "features/stems.md" },
+    { "Share Links" = "features/sharing.md" },
+    { "Platform Cookies" = "features/cookies.md" },
+  ] },
+  { "Configuration" = [
+    { "Environment Variables" = "configuration/environment.md" },
+    { "Application Settings" = "configuration/settings.md" },
+    { "Resources & Workers" = "configuration/resources.md" },
+    { "Reverse Proxy" = "configuration/reverse-proxy.md" },
+    { "Storage & Retention" = "configuration/storage.md" },
+  ] },
+  { "Security" = [
+    { "Overview" = "security/overview.md" },
+    { "Authentication" = "security/authentication.md" },
+    { "Anti-Bot Protection" = "security/anti-bot.md" },
+    { "Rate Limiting" = "security/rate-limiting.md" },
+    { "Best Practices" = "security/best-practices.md" },
+  ] },
+  { "API Reference" = [
+    { "Overview" = "api/overview.md" },
+    { "Authentication" = "api/authentication.md" },
+    { "Endpoints" = "api/endpoints.md" },
+  ] },
+  { "Development" = [
+    { "Setup" = "development/setup.md" },
+    { "Architecture" = "development/architecture.md" },
+    { "Essentia Build" = "development/essentia.md" },
+    { "Contributing" = "development/contributing.md" },
+  ] },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Project" = [
+    { "Changelog" = "changelog.md" },
+    { "License" = "license.md" },
+  ] },
+]
+
+# Defaults, stated so nobody turns them off unnoticed.
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.theme]
+# classic keeps the Material look and the custom CSS of the former MkDocs site.
+variant = "classic"
+language = "en"
+favicon = "assets/favicon.svg"
+font.text = "Roboto"
+font.code = "Roboto Mono"
+features = [
+  "navigation.instant",
+  "navigation.tracking",
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.expand",
+  "navigation.top",
+  "navigation.footer",
+  "search.suggest",
+  "search.highlight",
+  "search.share",
+  "content.code.copy",
+  "content.code.annotate",
+  "content.tabs.link",
+]
+# custom: the brand colors come from stylesheets/extra.css.
+palette = [
+  { media = "(prefers-color-scheme: light)", scheme = "default", primary = "custom", accent = "custom", toggle = { icon = "material/brightness-7", name = "Switch to dark mode" } },
+  { media = "(prefers-color-scheme: dark)", scheme = "slate", primary = "custom", accent = "custom", toggle = { icon = "material/brightness-4", name = "Switch to light mode" } },
+]
+icon.repo = "fontawesome/brands/github"
+
+[project.plugins.search]
+
+[project.plugins.minify]
+minify_html = true
+
+[project.plugins.git-revision-date-localized]
+enable_creation_date = true
+type = "timeago"
+# The generated copies have no Git history of their own, which fails a strict build.
+exclude = ["changelog.md", "license.md"]
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+toc.toc_depth = 3
+pymdownx.betterem.smart_enable = "all"
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}
+
+[project.extra]
+homepage = "https://gill-bates.github.io/fetchly/"
+generator = false
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/Gill-Bates"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/docker"
+link = "https://hub.docker.com/r/giiibates/fetchly"

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#
+# tools/docker-build.sh
+# Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+#
+
+# Local image build: resolves the newest BtbN autobuild, the current essentia
+# master and the newest stable FFTW 3.x once, then runs `docker build` with them.
+# Extra arguments go to docker build.
+# Usage: RELEASE_TOKEN=<token> tools/docker-build.sh -t fetchly:dev
+set -euo pipefail
+
+main() {
+	local root tag ref releases fftw fftw_version fftw_md5
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+	: "${RELEASE_TOKEN:?export RELEASE_TOKEN with read access to Gill-Bates/python-libraries}"
+	for dep in curl git python3 docker; do
+		command -v "$dep" >/dev/null || { echo "missing dependency: $dep" >&2; return 1; }
+	done
+
+	# Without the ref a cached essentia layer would hide a newer upstream master.
+	ref="$(git ls-remote https://github.com/MTG/essentia.git refs/heads/master | cut -f1)"
+	[[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "cannot resolve essentia master" >&2; return 1; }
+
+	fftw="$("${root}/docker/build-essentia.sh" resolve-fftw)" || return 1
+	fftw_version="$(sed -n 's/^fftw_version=//p' <<<"$fftw")"
+	fftw_md5="$(sed -n 's/^fftw_md5=//p' <<<"$fftw")"
+	releases="$(curl --proto '=https' --tlsv1.2 -fsSL 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases?per_page=20')"
+	tag="$(python3 -c '
+import json, sys
+for r in json.load(sys.stdin):
+    if not r.get("draft") and r["tag_name"].startswith("autobuild-"):
+        print(r["tag_name"])
+        break
+' <<<"$releases")"
+	[[ "$tag" =~ ^autobuild-[0-9-]+$ ]] || { echo "cannot resolve a BtbN autobuild tag" >&2; return 1; }
+
+	cd "$root"
+	DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile \
+		--secret id=python_libraries_token,env=RELEASE_TOKEN \
+		--build-arg "ESSENTIA_REF=${ref}" \
+		--build-arg "FFTW_VERSION=${fftw_version}" \
+		--build-arg "FFTW_MD5=${fftw_md5}" \
+		--build-arg "FFMPEG_RELEASE_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/${tag}" \
+		"$@" .
+}
+
+main "$@"

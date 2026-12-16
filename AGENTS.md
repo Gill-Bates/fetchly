@@ -1,0 +1,122 @@
+# fetchly Agent Guidance
+
+**License:** fetchly is MPL-2.0 (`LICENSE`); the private `gillbates-*` packages are proprietary and ship only compiled.
+
+**Purpose:** Root-level coordination guide for the fetchly self-hosted media downloader (FastAPI backend, server-rendered Jinja2 frontend). `pyproject.toml` carries the current version.
+
+fetchly is a full-stack application that enables users to download, analyze, trim, and share media from YouTube, TikTok, Instagram, and Facebook. The backend is FastAPI (Python 3.14) with a single-process job queue, yt-dlp media handling, BPM analysis, and Lalal.ai stem separation. The frontend is server-rendered Jinja2 plus hand-written ES modules — there is no build step and no frontend framework beyond vendored Bootstrap 5.
+
+## Project Structure
+
+| Directory             | Purpose                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/app/`               | FastAPI backend: routes, worker, audio analysis, database access, session handling                                                                                                   |
+| `/tests/`             | Test suites: Python pytest (unittest-style classes) + Node.js `node:test` suites for UI contracts, accessibility, layout stability                                                   |
+| `/tools/`             | Development tooling: ESLint/Stylelint config, source-contract checker, Playwright-based UI audit, pyproject dependency exporter                                                      |
+| `/middleware/`        | Double-submit-cookie CSRF middleware                                                                                                                                                 |
+| `/docker/`            | Container runtime: Dockerfile, docker-compose, entrypoint script, APT repository preferences                                                                                         |
+| `/docs/`              | Zensical documentation sources (config is `zensical.toml` at the repo root)                                                                                                          |
+| `/.github/workflows/` | CI/CD: PR gate (ruff, pytest, ESLint/Stylelint/contracts/`node --test`, entrypoint/Dockerfile checks incl. shellcheck, actionlint, single-manifest check), UI audit, docs deploy, docker build, release automation                   |
+| `/run.py`             | Entry point for local development (uvicorn)                                                                                                                                          |
+
+## For AI Agents
+
+### Working on Backend Features
+- **Main entry:** `/app/main.py` (FastAPI app setup, middleware stack, lifespan hooks, static/template mounting, router registration)
+- **Routes module:** `/app/routes/` — `api.py` (jobs, settings, stats, watermark logo), `auth.py` (login/logout/activation key), `media.py` (download, thumbnails, audio source), `trim.py` (clip editing), `lalal.py` (stem separation), `cookies.py` (platform auth), `share.py` (share links), `events.py` (**SSE**, not WebSocket)
+- **Worker system:** `/app/workers/worker.py` (in-process `queue.Queue` job processor) and `/app/workers/analysis_worker.py` (BPM/audio analysis submission)
+- **Database:** `/app/utils/db.py` — raw `sqlite3` (stdlib, synchronous), hand-written SQL, `sqlite3.Row` results. No ORM, no SQLAlchemy, no Pydantic persistence models.
+- **Business logic:** `/app/audio/` (BPM and audio analysis), `/app/integrations/lalal/` (Lalal.ai policy; the API client is `gillbates-lalal`), `/app/runtime/governor.py` (resource limits), `/app/auth/session.py` (HMAC-signed session tokens)
+- **Utilities:** `/app/utils/` (version detection, changelog rendering, host stats, watermark rendering, cookie import/validation, template filters, housekeeping)
+- **Dependencies:** FastAPI, Starlette, Uvicorn, Gunicorn, yt-dlp (outside `pyproject.toml`, newest release), yt-dlp-ejs, essentia (audio features), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder), gillbates-lalal (Lalal.ai API client), gillbates-geoip (GeoLite2 download and lookups for the job page's requester tile), pydantic (request validation), gillbates-shutdown-handler (signal chaining), gillbates-logging (startup banner), gillbates-country-flags (bundled flag SVGs)
+
+### Working on Frontend Features
+- **Static assets:** `/app/static/` — `js/` (ES modules, served as-is), `style.css` and `login.css` at the directory root, `img/`, `fonts/` (self-hosted), `vendor/` (Bootstrap 5 bundle, WaveSurfer.js)
+- **Templates:** `/app/templates/` (Jinja2: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, plus `macros/` and `_`-prefixed partials)
+- **Framework:** none. Hand-written ES modules with `import`/`export`, no bundler, no `npm run build`.
+- **Real-time:** Server-Sent Events. `/app/routes/events.py` returns `text/event-stream`; `/app/static/js/events.js` consumes it with `EventSource`.
+
+### Testing
+- **Python tests:** `/tests/test_*.py` — 60 files. pytest is the runner, but the tests are **unittest-style classes**; there are no pytest fixtures. Subclass `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py`.
+- **JavaScript tests:** `/tests/js/*.test.mjs` — 22 files using `node:test` + `node:assert/strict` with the shared fake DOM in `/tests/js/helpers/fake-dom.mjs`
+- **UI audit:** `/tools/ui-lint/` — a separate Playwright suite run via `npm run ui-lint`, not part of `npm test`
+- **CI gate:** ruff (`ruff check` and `ruff format --check`), pytest, ESLint, Stylelint, source contracts, and `node --test` must all pass; the pytest job also runs `pip check` on the installed dependencies
+
+### Common Patterns
+- **Job lifecycle:** API enqueues job → governor checks resource headroom → in-process worker picks it up → status written to database → clients receive SSE updates
+- **Job statuses:** `queued`, `downloading`, `processing`, `transcoding`, `analysis`, `done`, `analysis_done`, `error`, `cancelled`. The authoritative set is `_JOB_STATUSES` (a `frozenset[str]`) in `db.py`. `workers/analysis_worker.py` has a small `JobStatus(StrEnum)` covering only the analysis path (`queued`, `analysis`, `analysis_done`, `done`, `error`); it is not a complete list. There is no `active`/`completed`/`failed` status.
+- **Audio analysis:** submitted to `workers/analysis_worker.py`, which runs the detector cascade in an isolated child process group (essentia `RhythmExtractor2013`, then beat-this, fused by confidence). Timeout and shutdown terminate the group, including subprocesses. Results — `bpm` and `bpm_confidence`, including a "no usable tempo" outcome — are cached by audio hash in `audio_analysis_cache`. The BPM decorates download names and is written to the served MP3's ID3 `TBPM` tag (`audio/naming.py`, `audio/tags.py`).
+- **Authentication:** optional (`enable_authentication` setting). Single admin credential in the `settings` table, HMAC-SHA256 session tokens, rate-limited login, invisible honeypot anti-bot token.
+- **Configuration:** runtime settings live in the `settings` table; server-level config comes from environment variables (see `docs/configuration/environment.md`, the authoritative reference)
+- **Media handling:** yt-dlp for format queries, bounded metadata lookup (16 MiB stdout cap), and download; FFmpeg for conversion/trimming/watermarking
+
+## Dependencies
+
+### Internal
+- `/app/auth/rate_limit.py` — trusted-proxy validation and client-IP resolution for rate limits
+- `/middleware/csrf.py` — CSRF token generation and validation
+- `app/routes/*` import `app/utils/db.py`; `app/workers/worker.py` imports `db`, `runtime.governor` and `workers.analysis_worker` but **not** `app/routes/`
+
+### External
+- **Python:** the dependency groups (`[project].dependencies`, the `dev` and `docs` extras) live only in `pyproject.toml`; see *Python and dependency policy* below. `yt-dlp` and `yt-dlp-ejs` stay outside it and follow the newest release.
+- **Private packages:** `gillbates-country-flags`, `-geoip`, `-lalal`, `-logging`, `-shutdown-handler`.
+- **Frontend tooling:** ESLint, Stylelint, Playwright, @axe-core/playwright, pixelmatch, pngjs
+- **Vendored in-tree:** Bootstrap 5, WaveSurfer.js (+ regions plugin)
+
+## Python and dependency policy
+
+- `pyproject.toml` is the authoritative manifest for the version, Python compatibility, dependencies, lint and test configuration. Do not copy package lists or versions into other files.
+- **Renovate and Dependabot are out of scope.** The repository carries no `renovate.json`, `.github/dependabot.yml` or other update-bot configuration, and agents must not add one. Updating a dependency version is a deliberate manual commit.
+- Fetchly runs on Python 3.14.x: `requires-python = ">=3.14,<3.15"`. Before changing the interpreter, check the Docker base, CI, the release workflow and the Ruff target together.
+- `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. Transitive packages are resolved once per release by the release workflow's constraints step for both architectures and never committed. Updating a pinned version is a deliberate manual commit; the tag lines stay as written.
+- Installing those packages needs read access to the private repository: `RELEASE_TOKEN` in CI and the image build, a git credential helper locally.
+- `torch` and `torchaudio` must come from the PyTorch CPU index only. `[tool.uv.sources]` binds them for `uv`; for `pip`, `--extra-index-url` alone does not guarantee CPU wheels (a newer PyPI build can win), so install the two from `--index-url https://download.pytorch.org/whl/cpu` first, as `docker/Dockerfile` does, and check that `torch.version.cuda` is `None`.
+- Essentia is the exception to the pins: the Docker build compiles upstream master on both architectures (no aarch64 wheel) and drops its `pyproject.toml` line, which only serves installs outside Docker.
+- Docker-managed tools (yt-dlp, yt-dlp-ejs, FFmpeg, Deno, WaveSurfer.js, Essentia master) follow their newest upstream release ("latest is greatest"), resolved once per release for architecture parity. Generated constraints are temporary build inputs and stay untracked.
+- `pip install -e .` is a local convenience (no console script); the container runs the copied source tree.
+- Quality gates: `ruff check .`, `ruff format --check .`, `pytest -q`. Read the matching `pyproject.toml` sections (Ruff rules and ignores, pytest options, coverage) before changing exceptions, warning filters, test discovery or coverage.
+
+## Manual
+
+### Running Locally
+```bash
+python run.py       # Dev server on http://127.0.0.1:8000
+# Creates the SQLite database on startup (no migrations)
+```
+
+### Testing
+```bash
+pytest                    # Run all Python tests (60 files)
+npm test                  # node --test over tests/js/*.test.mjs (22 files)
+npm run lint              # ESLint + Stylelint + source contracts
+npm run ui-lint           # Playwright UI audit (needs: npm run ui-lint:install)
+ruff check .              # Lint Python, as CI does
+ruff format --check .     # Format gate, as CI does (`ruff format .` fixes it)
+```
+
+### Building & Deploying
+- **Docker:** `tools/docker-build.sh -t fetchly:local` (runs `docker build -f docker/Dockerfile` with the resolved `FFMPEG_RELEASE_URL`, `ESSENTIA_REF` and `FFTW_VERSION`/`FFTW_MD5`; `RELEASE_TOKEN` must read the private `Gill-Bates/python-libraries` repository) — there is no Dockerfile at the repo root; the build context is the root
+- **Release:** tag with `vX.Y.Z` format (must match `pyproject.toml`); `.github/workflows/docker-build.yml` builds multi-arch images and pushes to Docker Hub
+
+### Key Configuration
+Authoritative reference: `docs/configuration/environment.md`. Most-used variables:
+
+- **FETCHLY_SECRET_KEY:** required; signs session cookies and the anti-bot token. The app refuses to start without it.
+- **DATA_DIR:** `data/` locally, `/app/data` in the container. Holds `jobs.db`, per-job directories under `jobs/<uuid>`, cookie jars, caches.
+- **WORKERS:** **must stay at `1`.** The job queue lives in-process; a second Gunicorn worker breaks job coordination.
+- **FORWARDED_ALLOW_IPS:** trusted proxy IPs/CIDRs, default `127.0.0.1,::1`
+- **FETCHLY_BEHIND_HTTPS:** set to `1` behind TLS so session cookies get `Secure`
+- **Public share URLs:** derived from the request plus the `public_hostname` database setting. There is no `FETCHLY_PUBLIC_URL` variable.
+- **Port:** defaults to 8000; run behind a reverse proxy (Caddy, Nginx) in production
+
+### Release Checklist
+- Update `pyproject.toml` version
+- Update `CHANGELOG.md` with new features/fixes
+- Push commit and tag with `git tag vX.Y.Z` (the version just written to `pyproject.toml`) and `git push --tags`
+- `.github/workflows/docker-build.yml` builds and pushes images to Docker Hub
+
+---
+
+**Last Updated:** 2026-12-16  
+**Version:** see `pyproject.toml` (`[project].version`)  
+**Branch:** `feature/vX.Y.Z` during development, `main` for stable releases

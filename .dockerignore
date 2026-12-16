@@ -1,0 +1,90 @@
+# Patterns anchor at the context root; `**/` makes them match inside app/ and
+# middleware/ too, which COPY takes whole into the image.
+
+# App data (mounted as a volume)
+**/*.db
+data/
+
+# Build / packaging artifacts
+**/*.egg-info/
+.eggs/
+build/
+dist/
+BUILD_INFO
+
+# Caches
+.eslintcache
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
+.stylelintcache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Editor / OS
+**/.DS_Store
+.idea/
+.vscode/
+
+# Environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Git / repo metadata (CI workflows, README assets — not needed at runtime).
+# pyproject.toml, CHANGELOG.md and LICENSE deliberately stay in the context:
+# the builder reads dependencies out of the manifest, the runtime stage copies
+# it in for app/utils/version.py, and CHANGELOG.md is rendered by the app.
+.dockerignore
+.gitattributes
+.git/
+.gitignore
+.github/
+.trivyignore
+README.md
+
+# Documentation: built and published by .github/workflows/docs-build.yml, and
+# never read by the running container.
+docs/
+site/
+.cache/
+
+# Local tooling and setup
+.claude/
+.codex
+.kiro/
+.omc/
+.omx/
+# Fetched by the builder stage; a local copy must not reach the image.
+app/static/vendor/wavesurfer/
+.agents/
+
+node_modules/
+package.json
+package-lock.json
+setup.conf
+tools/
+
+# Tests: the image copies app/ and middleware/ only, so these are pure context.
+tests/
+
+# Python
+**/*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+.eggs/
+
+# Runtime and development artifacts
+**/*.backup
+**/*.har
+**/*.log
+**/.coverage
+**/.coverage.*
+**/cookies.txt
+coverage.xml
+htmlcov/

@@ -1,0 +1,346 @@
+#
+# pyproject.toml
+# Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+#
+# Single source of truth for the project version, its dependencies and the
+# lint/test tooling. Replaces the former VERSION, requirements.txt and
+# docs/requirements-docs.txt files.
+#
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fetchly"
+# The one place the release version lives. app/utils/version.py reads it back
+# at runtime, the release workflow validates the git tag against it, and
+# docker/Dockerfile copies this file into the image so the Settings page and
+# /api/updates report the same number the tag was cut from.
+version = "1.3.4"
+description = "Self-hosted media downloader with BPM analysis and stem separation"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Gill-Bates", email = "tn.steiner@gmail.com" }]
+keywords = ["yt-dlp", "downloader", "fastapi", "bpm", "stem-separation"]
+classifiers = [
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+
+# Everything the app imports directly. yt-dlp and yt-dlp-ejs are deliberately
+# absent: they update on their own cadence as platforms change and are
+# installed unpinned (see docker/Dockerfile and docs/development/setup.md).
+#
+# Policy: this file is the single source of permanent Python versions, so every
+# direct dependency is pinned with '==' (the gillbates-* ones by release tag).
+# Docker resolves its own tools newest-first; the Essentia source build is the
+# one explicit exception.
+#
+# essentia: the Docker builder compiles upstream master on every architecture
+# and drops this line before pip, because upstream publishes no linux/aarch64
+# wheel. The pin is the newest wheel outside the image, x86_64 only.
+#
+# beat-this pulls in torch and torchaudio. Both must come from PyTorch's CPU
+# index or the install grows by several gigabytes of CUDA code that never runs;
+# [tool.uv.sources] below binds exactly those two names to that index. Plain pip
+# has no index priority, so install the two from that index alone (--index-url).
+#
+# torchaudio is listed although no module here imports it: a source binding only
+# applies to a *direct* dependency, and as a purely transitive one it would be
+# resolved from PyPI against the CUDA torch, not the +cpu build the image installs.
+#
+# soundfile is beat-this's audio decoder, named here rather than left to chance.
+# Since TorchAudio 2.9 torchaudio.load() delegates decoding to TorchCodec, an
+# optional dependency a plain torchaudio install does not pull in; without it
+# beat-this's load_audio() falls through to soundfile. Our beat-this input is a
+# locally produced input.wav, so soundfile decodes it directly and avoids adding
+# TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
+# wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
+dependencies = [
+    "beat-this==1.1.0",
+    "essentia==2.1b6.dev1438",
+    "fastapi==0.168.1",
+    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.2.0#subdirectory=packages/country-flags",
+    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.12.0#subdirectory=packages/geoip",
+    "gillbates-lalal @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-v0.1.0#subdirectory=packages/lalal",
+    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.11.1#subdirectory=packages/logging",
+    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.11.0#subdirectory=packages/shutdown-handler",
+    "gunicorn==27.0.1",
+    "httpx==0.29.0",
+    "jinja2==3.1.6",
+    "markdown==3.11.4",
+    "markupsafe==3.0.4",
+    "nh3==0.3.8",
+    "numpy==2.5.5",
+    "pydantic==2.14.4",
+    "python-multipart==0.0.34",
+    "soundfile==0.14.0",
+    "starlette==1.10.0",
+    "torch==2.16.0",
+    "torchaudio==2.11.1",
+    "uvicorn[standard]==0.58.0",
+    "uvicorn-worker==0.4.0",
+]
+
+# Dev and docs tooling is pinned like the runtime dependencies; the docs
+# workflow scans exactly these versions.
+[project.optional-dependencies]
+dev = [
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.7",
+]
+docs = [
+    "zensical==0.1.6",
+]
+
+[project.urls]
+Homepage = "https://github.com/Gill-Bates/fetchly"
+Documentation = "https://gill-bates.github.io/fetchly/"
+Source = "https://github.com/Gill-Bates/fetchly"
+Changelog = "https://github.com/Gill-Bates/fetchly/blob/main/CHANGELOG.md"
+
+# The repo is a flat-layout application, not a library, and it declares no
+# console script: `pip install -e .` is a convenience for local dev that pulls
+# in the dependencies and puts the source tree on sys.path. The Docker image
+# installs the dependencies alone and runs the copied source tree.
+#
+# Discovery rather than an explicit list, because most of these directories
+# carry no __init__.py - they are namespace packages, and an explicit
+# `packages = ["app", "middleware"]` silently ships neither app.audio nor
+# app.workers nor the other subpackages, leaving an installed wheel that cannot
+# import app.main. The excludes keep the two asset trees out: they hold no Python, and
+# discovery would otherwise declare them as empty namespace packages.
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["app*", "middleware*"]
+exclude = ["app.static*", "app.templates*"]
+
+# PyTorch's CPU index, bound to the two packages that have to come from it and
+# to nothing else. `explicit = true` is the point of the declaration: as a plain
+# extra index it would be searched for every name in the resolution, and that
+# index is not a PyPI mirror with a narrow package list - it also serves
+# jinja2, numpy, sympy, filelock, fsspec, networkx, setuptools and more. Any of
+# those could then be resolved from there and pinned to a version PyPI does not
+# carry, while docker/Dockerfile installs them from PyPI - the resolution would
+# no longer describe the image it constrains.
+#
+# This mirrors the Dockerfile exactly: torch and torchaudio with --index-url and
+# --no-deps, everything else from PyPI. The release workflow compiles this
+# manifest, so it resolves against the same split.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchaudio = [{ index = "pytorch-cpu" }]
+
+# --------------------------------------------------------------------------- #
+# Ruff - lint + format for every Python file in the repo
+# --------------------------------------------------------------------------- #
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+# node_modules, .venv, build/ and dist/ are already in ruff's default
+# excludes; these are the trees specific to this repo.
+extend-exclude = ["data", "site", ".cache", "app/static/vendor"]
+
+[tool.ruff.lint]
+select = [
+    "A",     # flake8-builtins - shadowing open/id/type hides real bugs
+    "ARG",   # unused arguments
+    "ASYNC", # blocking calls inside async def - this app is ASGI end to end
+    "B",     # bugbear
+    "BLE",   # blind except: broad catches must be deliberate and justified
+    "C4",    # comprehensions
+    "DTZ",   # naive datetimes; job timestamps are UTC-aware on purpose
+    "E",     # pycodestyle errors
+    "EM",    # exception messages assigned to a name first
+    "ERA",   # commented-out code rots; git keeps the history
+    "F",     # pyflakes
+    "FLY",   # static str.join over an f-string
+    "FURB",  # refurb - modern stdlib idioms
+    "G",     # logging-format: %s args, never f-strings (lazy formatting)
+    "I",     # import sorting
+    "ICN",   # import conventions
+    "ISC",   # implicit string concat
+    "LOG",   # logging misuse
+    "N",     # pep8-naming
+    "PERF",  # obvious performance traps
+    "PIE",   # misc lints
+    "PL",    # pylint subset
+    "PTH",   # prefer pathlib
+    "Q",     # quote style, kept in step with the formatter
+    "RET",   # return simplifications
+    "RSE",   # raise cleanups
+    "RUF",   # ruff-specific
+    "S",     # bandit - this app parses untrusted URLs and shells out to ffmpeg
+    "SIM",   # simplifications
+    "SLF",   # private member access across modules
+    "T20",   # stray print()
+    "TRY",   # exception antipatterns
+    "UP",    # pyupgrade
+    "W",     # pycodestyle warnings
+]
+ignore = [
+    # Formatter-owned; keeping this on fights `ruff format`.
+    "ISC001",
+    # The codebase documents *why* in prose comments above the code rather than
+    # forcing every message into a named variable first.
+    "EM101",
+    "EM102",
+    "TRY003",
+    # `except: logger.error(...)` is used where the traceback is noise and the
+    # message already carries the cause.
+    "TRY400",
+    # try/except around a raise is how the download pipeline turns yt-dlp
+    # failures into job statuses; hoisting each into its own function would
+    # scatter logic that reads better in one place.
+    "TRY301",
+    # `return` inside `try` is idiomatic here and reads better than a
+    # trailing `else:` block.
+    "TRY300",
+    # Package-internal singletons (the governor, the worker queues, the DB
+    # handle) are rebound by lifespan hooks on purpose.
+    "PLW0603",
+    # Deliberate lazy imports: torch/essentia cost seconds at import time and
+    # must not be paid by a request that never analyses audio.
+    "PLC0415",
+    # Thresholds and HTTP status codes read fine inline; naming every 200/404
+    # would add indirection without adding meaning.
+    "PLR2004",
+    # The download/transcode pipeline is genuinely branchy. Splitting it to
+    # satisfy a counter would hide the sequence it documents.
+    "PLR0911",
+    "PLR0912",
+    "PLR0913",
+    "PLR0915",
+    # ffmpeg/ffprobe/yt-dlp are resolved from PATH on purpose - the image pins
+    # them, and hardcoding /usr/bin would break local dev. No shell is used.
+    "S603",
+    "S607",
+    # Docstrings and comments use en dashes and typographic quotes.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # `timeout` as a keyword-only arg on async helpers mirrors httpx's own API.
+    "ASYNC109",
+    # These validators raise ValueError for both wrong type and wrong value on
+    # purpose: callers handle one exception, and the message says which it was.
+    "TRY004",
+    # Same reasoning as PLR0913 - the positional/keyword split is caller
+    # ergonomics, not a complexity signal.
+    "PLR0917",
+    # A ternary is not automatically clearer; several of these branches carry
+    # an explanatory comment that only fits in an if/else.
+    "SIM108",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's DI markers in defaults are the framework contract, not mutable defaults.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Security",
+    "fastapi.Header",
+    "fastapi.Cookie",
+    "fastapi.Body",
+    "fastapi.Path",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert on internals, use fixed credentials and fixed temp paths, print
+# diagnostics, and drive async code with plain pathlib.
+"tests/*" = [
+    "ARG001",
+    "ARG002",
+    "ASYNC240",
+    "PLR2004",
+    "PTH101",
+    "RUF012",
+    "S101",
+    "S105",
+    "S106",
+    "S107",
+    "S108",
+    "SIM117",
+    "SLF001",
+    "T20",
+]
+# run.py is a CLI entry point: printing to stdout is its job, and 0.0.0.0 is
+# the documented default for a containerised server.
+"run.py" = ["T20", "S104"]
+# The startup banner's ASCII art is padded with trailing spaces.
+"app/utils/banner.py" = ["W291"]
+# Repo tooling: writing to stdout is the whole point of these scripts.
+"tools/*.py" = ["T20"]
+# Container-side check script: stdout is its report.
+"docker/*.py" = ["T20"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+# --------------------------------------------------------------------------- #
+# pytest
+# --------------------------------------------------------------------------- #
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# The repo root, so `from app import ...` resolves. Neither pytest's rootdir nor
+# the CWD is on sys.path by default: `python -m pytest` happens to add the CWD,
+# the bare `pytest` console script does not, and tests/ carries no __init__.py,
+# so prepend-import mode inserts tests/ rather than the root. Without this the
+# suite passes locally via `python -m pytest` and fails in CI (which runs
+# `pytest -q`) with ModuleNotFoundError on every test module. Setting
+# it here rather than in the workflow keeps both invocations identical for
+# everyone. The app is deliberately not pip-installed for tests - the Docker
+# image runs the copied source tree, so that is what the suite should import.
+pythonpath = ["."]
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers --strict-config"
+# No test uses an async fixture, so "function" (the future default) changes nothing
+# and silences pytest-asyncio's unset-option deprecation warning.
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error::DeprecationWarning:app.*",
+    "error::DeprecationWarning:middleware.*",
+    # Starlette's TestClient warns that it prefers httpx2 over httpx. The app itself
+    # depends on httpx, so the test-only notice is not actionable here.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+]
+markers = [
+    "slow: exercises real subprocesses (ffmpeg, essentia) and is not fast",
+]
+
+[tool.coverage.run]
+source = ["app", "middleware"]
+branch = true
+omit = ["*/__pycache__/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Implicit namespace packages (no __init__.py) are otherwise skipped when no
+# test imports them, which hides unexecuted files.
+include_namespace_packages = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

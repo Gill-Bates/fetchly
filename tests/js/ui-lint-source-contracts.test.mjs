@@ -1,0 +1,169 @@
+//
+// tests/js/ui-lint-source-contracts.test.mjs
+// Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+//
+
+// The contracts only earn their keep if a broken implementation fails them,
+// so each case mutates the real source and expects the verdict to flip.
+//
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const {
+    pagingOffsetContractBroken,
+    settingsStatusReadsUnversioned,
+    hintStyleContractBroken,
+    hintSpacingContractBroken,
+    hasHandwrittenAssetVersion,
+    collectSourceContractMetrics,
+    sourceContractViolations,
+    SOURCE_CONTRACT_KEYS,
+    SOURCE_CONTRACT_FILES,
+} = await import("../../tools/ui-lint/lib/source-contracts.mjs");
+
+const read = (name) => readFile(new URL(`../../app/static/js/${name}`, import.meta.url), "utf8");
+const jobs = await read("jobs.js");
+const settings = await read("settings.js");
+const css = await readFile(new URL("../../app/static/style.css", import.meta.url), "utf8");
+
+/** Replaces `needle` exactly once, so a stale mutation fails loudly. */
+function mutate(source, needle, replacement) {
+    assert.equal(source.split(needle).length, 2, `mutation anchor not unique: ${needle}`);
+    return source.replace(needle, replacement);
+}
+
+const SEED = "state.nextOffset = state.jobs.length;";
+
+test("the unmodified sources satisfy both contracts", () => {
+    assert.equal(pagingOffsetContractBroken(jobs), false);
+    assert.equal(settingsStatusReadsUnversioned(settings), false);
+});
+
+test("paging: removing the offset seed from init() is caught", () => {
+    assert.equal(pagingOffsetContractBroken(mutate(jobs, SEED, "")), true);
+});
+
+test("paging: seeding the offset only after trimJobs() is caught", () => {
+    const moved = mutate(mutate(jobs, `    ${SEED}\n    trimJobs();\n`, "    trimJobs();\n"), "    trimJobs();\n    renderActiveJobs();", `    trimJobs();\n    ${SEED}\n    renderActiveJobs();`);
+    assert.equal(pagingOffsetContractBroken(moved), true);
+});
+
+test("paging: a second seed assignment is caught", () => {
+    assert.equal(pagingOffsetContractBroken(mutate(jobs, SEED, `${SEED}\n    ${SEED}`)), true);
+});
+
+test("paging: a seed outside init() does not count", () => {
+    const outside = mutate(jobs, `    ${SEED}\n`, "");
+    assert.equal(pagingOffsetContractBroken(`${outside}\nfunction later() {\n    ${SEED}\n}\n`), true);
+});
+
+test("status reads: a missing guard on the success path is caught even if catch keeps one", () => {
+    const guard = "that state wins.\n        if (generation !== lalalStatusGeneration) return;\n";
+    assert.equal(
+        settingsStatusReadsUnversioned(mutate(settings, guard, "that state wins.\n")),
+        true,
+    );
+});
+
+test("status reads: a guard that follows the first repaint is caught", () => {
+    const early = mutate(
+        settings,
+        "        if (generation !== logoStatusGeneration) return;\n        if (res.ok) {\n            renderLogoStatus(payload);",
+        "        if (res.ok) {\n            renderLogoStatus(payload);\n        }\n        if (generation !== logoStatusGeneration) return;\n        if (false) {\n            renderLogoStatus(payload);",
+    );
+    assert.equal(settingsStatusReadsUnversioned(early), true);
+});
+
+test("logo upload: dropping the release from its finally block is caught", () => {
+    const upload = "    } finally {\n        isLogoBusy = false;\n        setLogoBusy(false);\n        if (logoInputEl";
+    assert.equal(
+        settingsStatusReadsUnversioned(mutate(settings, upload, "    } finally {\n        setLogoBusy(false);\n        if (logoInputEl")),
+        true,
+    );
+});
+
+test("logo removal: dropping the release from its finally block is caught", () => {
+    const remove = "    } finally {\n        isLogoBusy = false;\n        setLogoBusy(false);\n    }\n}\n";
+    assert.equal(
+        settingsStatusReadsUnversioned(mutate(settings, remove, "    } finally {\n        setLogoBusy(false);\n    }\n}\n")),
+        true,
+    );
+});
+
+test("logo upload: a release outside finally does not count", () => {
+    const upload = "    } finally {\n        isLogoBusy = false;\n        setLogoBusy(false);\n        if (logoInputEl";
+    const moved = mutate(settings, upload, "    } finally {\n        setLogoBusy(false);\n        if (logoInputEl");
+    assert.equal(
+        settingsStatusReadsUnversioned(mutate(moved, "    isLogoBusy = true;\n    setLogoBusy(true);\n    try {\n        // A PNG", "    isLogoBusy = true;\n    isLogoBusy = false;\n    setLogoBusy(true);\n    try {\n        // A PNG")),
+        true,
+    );
+});
+
+test("logo removal: losing the busy re-check after the dialog is caught", () => {
+    assert.equal(
+        settingsStatusReadsUnversioned(mutate(settings, "if (!confirmed || isLogoBusy) return;", "if (!confirmed) return;")),
+        true,
+    );
+});
+
+test("hint styles: the unmodified stylesheet satisfies both CSS contracts", () => {
+    assert.equal(hintStyleContractBroken(css), false);
+    assert.equal(hintSpacingContractBroken(css), false);
+});
+
+test("hint spacing: --space-1 changed from 4px is caught", () => {
+    assert.equal(hintSpacingContractBroken(mutate(css, "--space-1: 4px;", "--space-1: 12px;")), true);
+});
+
+test("hint spacing: a margin-top that no longer uses the token is caught", () => {
+    const broken = mutate(css, "    margin-top: var(--space-1);\n    color: var(--text-hint);", "    margin-top: 4px;\n    color: var(--text-hint);");
+    assert.equal(hintSpacingContractBroken(broken), true);
+});
+
+test("hint style: display changed inside the icon variant rule is caught", () => {
+    const broken = mutate(css, "setting-hint--with-icon {\n    display: inline-flex;", "setting-hint--with-icon {\n    display: block;");
+    assert.equal(hintStyleContractBroken(broken), true);
+});
+
+test("hint style: a colour missing from the hint rule is not borrowed from a later rule", () => {
+    const broken = mutate(css, "    margin-top: var(--space-1);\n    color: var(--text-hint);", "    margin-top: var(--space-1);");
+    assert.equal(hintStyleContractBroken(broken), true);
+});
+
+test("hint style: a declaration that only sits in a comment does not count", () => {
+    const broken = mutate(css, "setting-hint--with-icon {\n    display: inline-flex;", "setting-hint--with-icon {\n    display: block; /* display: inline-flex; */");
+    assert.equal(hintStyleContractBroken(broken), true);
+});
+
+test("asset versions: hand-written ?v= and &v= tokens are detected", () => {
+    assert.equal(hasHandwrittenAssetVersion('<link href="/static/style.css?v=1">'), true);
+    assert.equal(hasHandwrittenAssetVersion('<link href="/static/style.css?theme=a&v=1">'), true);
+    assert.equal(hasHandwrittenAssetVersion("<link href='/static/style.css?theme=a&amp;v=1'>"), true);
+});
+
+test("asset versions: asset_url() and unversioned preloads are accepted", () => {
+    assert.equal(hasHandwrittenAssetVersion("<link href=\"{{ asset_url('/static/style.css') }}\">"), false);
+    assert.equal(hasHandwrittenAssetVersion('<link rel="preload" href="/static/fonts/a.woff2">'), false);
+});
+
+test("collected metrics: all keys in report order, none broken in the real tree", async () => {
+    const metrics = await collectSourceContractMetrics();
+    assert.deepEqual(Object.keys(metrics).sort(), [...SOURCE_CONTRACT_KEYS].sort());
+    assert.deepEqual(Object.values(metrics), Object.values(metrics).map(() => false));
+    assert.deepEqual(sourceContractViolations(metrics), []);
+});
+
+test("violations: reported in key order, discovered offenders attributed by getter", async () => {
+    await collectSourceContractMetrics();
+    const all = Object.fromEntries(SOURCE_CONTRACT_KEYS.map((key) => [key, true]));
+    const violations = sourceContractViolations(all);
+    assert.deepEqual(violations.map(({ key }) => key), [...SOURCE_CONTRACT_KEYS]);
+    for (const { key, files } of violations) {
+        const declared = SOURCE_CONTRACT_FILES[key];
+        assert.deepEqual(files, typeof declared === "function" ? declared() : declared);
+    }
+    assert.deepEqual(violations.find(({ key }) => key === "scriptElementIdMissingFromMarkup").files, []);
+    assert.deepEqual(violations.find(({ key }) => key === "templateAssetVersionHandwritten").files, []);
+});
