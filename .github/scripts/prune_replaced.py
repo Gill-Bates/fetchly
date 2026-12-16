@@ -44,12 +44,19 @@ class Registry:
 
     def _request(self, method: str, path: str, headers: dict[str, str] | None = None):
         connection = http.client.HTTPSConnection(HOST, timeout=30)
-        connection.request(
-            method, f"/v2/{self.image}/{path}", headers={"Authorization": f"Bearer {self.token}", **(headers or {})}
-        )
-        response = connection.getresponse()
-        body = response.read()
-        return response.status, response.getheader("Docker-Content-Digest", ""), body
+        try:
+            connection.request(
+                method,
+                f"/v2/{self.image}/{path}",
+                headers={"Authorization": f"Bearer {self.token}", **(headers or {})},
+            )
+            response = connection.getresponse()
+            body = response.read()
+            return response.status, response.getheader("Docker-Content-Digest", ""), body
+        except http.client.HTTPException as error:
+            raise RuntimeError(f"{method} {path} failed: {error}") from error
+        finally:
+            connection.close()
 
     def list_tags(self) -> list[str]:
         tags: list[str] = []
@@ -114,13 +121,22 @@ def login(image: str) -> Registry:
     basic = base64.b64encode(f"{os.environ['DOCKERHUB_USERNAME']}:{os.environ['DOCKERHUB_TOKEN']}".encode()).decode()
     scope = urllib.parse.quote(f"repository:{image}:pull,delete")
     connection = http.client.HTTPSConnection("auth.docker.io", timeout=30)
-    connection.request(
-        "GET", f"/token?service=registry.docker.io&scope={scope}", headers={"Authorization": f"Basic {basic}"}
-    )
-    response = connection.getresponse()
-    if response.status != 200:
-        raise RuntimeError(f"registry token request failed: HTTP {response.status}")
-    return Registry(image, json.loads(response.read())["token"])
+    try:
+        connection.request(
+            "GET", f"/token?service=registry.docker.io&scope={scope}", headers={"Authorization": f"Basic {basic}"}
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"registry token request failed: HTTP {response.status}")
+        answer = json.loads(response.read())
+    except http.client.HTTPException as error:
+        raise RuntimeError(f"registry token request failed: {error}") from error
+    finally:
+        connection.close()
+    token = answer.get("token") if isinstance(answer, dict) else None
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("registry token response holds no token")
+    return Registry(image, token)
 
 
 def main(argv: list[str]) -> int:
@@ -136,7 +152,7 @@ def main(argv: list[str]) -> int:
             return 0
         before = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
         deleted, kept = prune(registry, before)
-    except (RuntimeError, ValueError, OSError) as error:
+    except (RuntimeError, ValueError, OSError, KeyError) as error:
         say(f"ERROR: {error}", sys.stderr)
         return 1
     say(f"Replaced objects: {len(deleted)} deleted, {len(kept)} still referenced and kept.")

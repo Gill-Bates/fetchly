@@ -1171,6 +1171,7 @@ jobs:
             echo "ERROR: Failed to obtain Docker Hub API token"
             exit 1
           fi
+          echo "::add-mask::${hub_token}"
 
           api_base="https://hub.docker.com/v2/namespaces/${DOCKERHUB_USERNAME}/repositories/${REPOSITORY}/tags"
 

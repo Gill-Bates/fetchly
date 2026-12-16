@@ -39,7 +39,8 @@ permissions:
 # Allow one concurrent deployment
 concurrency:
   group: docs-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push must not cancel a Pages deployment that is already running on main.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Resolves the docs environment exactly once. The frozen result is what both

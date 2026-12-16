@@ -11,6 +11,7 @@ answers: a wrong selection here is destructive rather than cosmetic.
 """
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import json
@@ -85,6 +86,11 @@ class ReleaseTagOrderTests(unittest.TestCase):
 
     def test_longer_versions_are_not_truncated_into_equality(self) -> None:
         self.assertLess(self.key("1.6.0"), self.key("1.6.0.1"))
+
+    def test_dotless_numbers_are_not_releases(self) -> None:
+        # A date-like tag would otherwise outrank every release and block 'latest'.
+        self.assertIsNone(self.key("20260401"))
+        self.assertEqual(release_tags.decide_latest("1.6.0", {"20260401": NEW})[0], True)
 
 
 class FakeHub:
@@ -421,6 +427,40 @@ class PruneReplacedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prune_replaced.prune(registry, [_digest("a"), "latest"])
         self.assertEqual(registry.deleted, [])
+
+    def test_transport_failures_become_runtime_errors_and_close_the_connection(self):
+        broken = mock.Mock()
+        broken.request.side_effect = http.client.IncompleteRead(b"")
+        with mock.patch.object(prune_replaced.http.client, "HTTPSConnection", return_value=broken):
+            with self.assertRaises(RuntimeError):
+                prune_replaced.Registry("owner/fetchly", "t").list_tags()
+            with (
+                mock.patch.dict("os.environ", {"DOCKERHUB_USERNAME": "u", "DOCKERHUB_TOKEN": "p"}),
+                self.assertRaises(RuntimeError),
+            ):
+                prune_replaced.login("owner/fetchly")
+        self.assertEqual(broken.close.call_count, 2)
+
+    def test_login_without_a_token_is_an_error(self):
+        answer = mock.Mock()
+        answer.getresponse.return_value.status = 200
+        answer.getresponse.return_value.read.return_value = b"{}"
+        with (
+            mock.patch.object(prune_replaced.http.client, "HTTPSConnection", return_value=answer),
+            mock.patch.dict("os.environ", {"DOCKERHUB_USERNAME": "u", "DOCKERHUB_TOKEN": "p"}),
+            self.assertRaises(RuntimeError),
+        ):
+            prune_replaced.login("owner/fetchly")
+        answer.close.assert_called_once()
+
+    def test_missing_environment_is_reported_not_raised(self):
+        errors = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", {}, clear=True),
+            contextlib.redirect_stderr(errors),
+        ):
+            self.assertEqual(prune_replaced.main(["x", "prune", "f.json"]), 1)
+        self.assertIn("ERROR", errors.getvalue())
 
 
 if __name__ == "__main__":

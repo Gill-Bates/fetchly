@@ -21,7 +21,7 @@ ARCH_SUFFIXES = {
     "ppc64le", "s390x", "riscv64", "mips64le", "loong64",
 }  # fmt: skip
 STABLE = (1, ())
-VERSION_RE = re.compile(r"^(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
+VERSION_RE = re.compile(r"^(\d+\.\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 

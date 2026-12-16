@@ -11,6 +11,7 @@ Both gates are exercised directly: the wheel/tree allowlist and the registry cac
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -122,6 +123,18 @@ class CacheLayerScanTests(unittest.TestCase):
             "app/.gitattributes",
         ):
             self.assertIsNone(cache_scan.forbidden(path), path)
+
+    def test_redirect_without_query_keeps_the_path_clean(self):
+        redirect = mock.Mock(status=302)
+        redirect.getheader.return_value = "https://cdn.example:8443/blob/abc"
+        final = mock.Mock(status=200)
+        connections = [mock.Mock(), mock.Mock()]
+        connections[0].getresponse.return_value = redirect
+        connections[1].getresponse.return_value = final
+        with mock.patch.object(cache_scan.http.client, "HTTPSConnection", side_effect=connections) as factory:
+            self.assertIs(cache_scan.get("registry.example", "/v2/x", {"Authorization": "Bearer t"}), final)
+        factory.assert_called_with("cdn.example:8443", timeout=120)
+        connections[1].request.assert_called_once_with("GET", "/blob/abc", headers={})
 
 
 if __name__ == "__main__":

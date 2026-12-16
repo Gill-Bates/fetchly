@@ -61,7 +61,9 @@ def get(host: str, path: str, headers: dict[str, str], redirects: int = 3) -> ht
         if target.scheme != "https" or not target.hostname:
             raise RegistryError(response.status, f"{host}{path}")
         response.close()
-        return get(target.hostname, f"{target.path}?{target.query}", {}, redirects - 1)
+        location = f"{target.path}?{target.query}" if target.query else target.path or "/"
+        host = f"{target.hostname}:{target.port}" if target.port else target.hostname
+        return get(host, location, {}, redirects - 1)
     if response.status != 200:
         raise RegistryError(response.status, f"{host}{path}")
     return response
