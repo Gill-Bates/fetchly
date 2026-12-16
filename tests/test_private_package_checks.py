@@ -59,6 +59,21 @@ class AllowlistTests(unittest.TestCase):
     def test_unstripped_and_non_elf_files_fail(self):
         self.assertTrue(allowlist.unstripped_sections(b"not an elf"))
 
+    def test_malformed_elf_tables_report_a_problem_instead_of_raising(self):
+        header = b"\x7fELF\x02\x01" + bytes(0x40 - 6)
+        self.assertTrue(allowlist.unstripped_sections(header[:0x30]))
+        bad_table = bytearray(header)
+        bad_table[0x28:0x30] = (0x1000).to_bytes(8, "little")
+        bad_table[0x3A:0x3E] = (64).to_bytes(2, "little") + (1).to_bytes(2, "little")
+        self.assertTrue(allowlist.unstripped_sections(bytes(bad_table)))
+
+    def test_direct_url_must_start_with_the_local_wheel_prefix(self):
+        name = "gillbates_geoip-0.12.0.dist-info/direct_url.json"
+        good = b'{"url": "file:///tmp/libs-wheels/x.whl"}'
+        self.assertEqual(allowlist.read_checks(name, good), [])
+        for bad in (b'{"url": "https://evil.invalid/?ref=file:///tmp/libs-wheels/"}', b"\xff", b"[]", b"{}"):
+            self.assertTrue(allowlist.read_checks(name, bad), bad)
+
 
 PACKAGE = {
     "gillbates_geoip/__init__.py": b'"""Doc."""\nfrom ._core import lookup\n',

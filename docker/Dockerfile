@@ -478,15 +478,15 @@ RUN test -s ./app/static/img/fetchly_watermark.png && \
         -frames:v 1 -f null -
 # app/utils/version.py reads [project] version straight out of pyproject.toml,
 # while BUILD_INFO is generated in the image so local builds leave no root file.
-COPY pyproject.toml ./
+COPY --chmod=a+r pyproject.toml ./
 RUN printf '%s\n' "${VCS_REF}" > /app/BUILD_INFO
-COPY CHANGELOG.md ./
+COPY --chmod=a+r CHANGELOG.md ./
 # The version of the WaveSurfer bundle the builder actually fetched, outside
 # app/static/ so it is never served. entrypoint.sh reads it at container start
 # and exports WAVESURFER_VERSION for app/utils/version.py to report, so the
 # Settings -> System tile tracks the build-time @latest fetch rather than a
 # stale committed pin.
-COPY --from=builder /wavesurfer/version /app/.wavesurfer_version
+COPY --from=builder --chmod=a+r /wavesurfer/version /app/.wavesurfer_version
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 
 RUN bash -n /entrypoint.sh && \

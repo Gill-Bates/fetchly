@@ -15,6 +15,7 @@ that still carry a symbol table or debug sections.
 from __future__ import annotations
 
 import ast
+import json
 import re
 import struct
 import sys
@@ -85,10 +86,16 @@ def unstripped_sections(data: bytes) -> list[str]:
     """Return the symbol table and debug sections of a little-endian ELF64 file (amd64 and arm64)."""
     if data[:4] != b"\x7fELF" or data[4:6] != b"\x02\x01":
         return ["not a little-endian ELF64 file"]
+    if len(data) < 0x40:
+        return ["truncated ELF64 header"]
     shoff, shentsize, shnum, shstrndx = struct.unpack_from("<Q10xHHH", data, 0x28)
     # Section headers: sh_name at +0, sh_offset at +24, sh_size at +32.
+    if shentsize < 40 or shoff + shnum * shentsize > len(data) or shstrndx >= shnum:
+        return ["ELF64 section header table is out of bounds"]
     headers = [struct.unpack_from("<I20xQQ", data, shoff + i * shentsize) for i in range(shnum)]
     strtab_offset = headers[shstrndx][1]
+    if strtab_offset > len(data):
+        return ["ELF64 section name table is out of bounds"]
     names = [data[strtab_offset + n :].split(b"\0", 1)[0].decode("ascii", "replace") for n, _, _ in headers]
     return [n for n in names if n == ".symtab" or n.startswith(".debug")]
 
@@ -100,8 +107,13 @@ def read_checks(name: str, data: bytes, *, require_stripped: bool = False) -> li
         return [f"{name}: not stripped ({section})" for section in unstripped_sections(data)]
     if PACKAGE_DIR.fullmatch(top) and rest == "__init__.py":
         return [f"{name}: {problem}" for problem in init_problems(data.decode("utf-8", "replace"))]
-    if DIST_INFO_DIR.fullmatch(top) and rest == "direct_url.json" and LOCAL_WHEEL_URL_PREFIX not in data.decode():
-        return [f"{name}: does not point at {LOCAL_WHEEL_URL_PREFIX}"]
+    if DIST_INFO_DIR.fullmatch(top) and rest == "direct_url.json":
+        try:
+            url = json.loads(data.decode("utf-8")).get("url")
+        except ValueError, AttributeError:
+            url = None
+        if not (isinstance(url, str) and url.startswith(LOCAL_WHEEL_URL_PREFIX)):
+            return [f"{name}: does not point at {LOCAL_WHEEL_URL_PREFIX}"]
     return []
 
 
