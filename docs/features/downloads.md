@@ -107,11 +107,11 @@ the source is H.264/AAC anyway, `.webm` for VP9/Opus, `.mkv` for AV1. With the w
 off no encoder runs at all, so the file is bit-for-bit what the platform serves, at the
 highest resolution available, in the smallest file the codec can manage; with the
 watermark on the format is still kept, but the file is re-encoded (see the note below).
-The cost is reach: Safari,
-iOS, most smart TVs and a good deal of editing software cannot open VP9 or AV1. Jobs
-whose result falls into that category are marked **Limited playback** in the job list
-and in the details dialog, so a file that will not open on your phone is visible here
-rather than a surprise there.
+The cost is reach: support for VP9 and AV1 depends on the device, player and container.
+For example, iPhone AV1 hardware decoding starts with iPhone 15 Pro and Pro Max. Jobs
+whose result uses a less widely supported codec are marked **Limited playback** in the
+job list and details dialog. The marker is a caution; the player and device determine
+whether the file opens.
 
 **H.264 (Recommended)** — stored as `universal`; the finished file is guaranteed to be
 H.264/AAC in MP4. fetchly keeps

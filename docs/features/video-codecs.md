@@ -12,7 +12,7 @@ explains why the trade-off exists and how to pick. The setting itself is describ
 | If you want… | Choose | You give up |
 |---|---|---|
 | A file that plays everywhere (phone, TV, editor) | **H.264 (Recommended)** | Resolution above 1080p; some file size |
-| The highest resolution, untouched, no CPU cost | **Source** | Playback on Apple devices, TVs, editors |
+| The highest resolution, untouched, no CPU cost | **Source** | Playback on devices or players without the source codec |
 | Smaller MP4 files on devices that support HEVC | **H.265** | Playback on devices without HEVC; CPU time if the source needs encoding |
 | The smallest file, and 1440p/2160p | **AV1** | Playback on older/Apple devices; CPU time if the source is not already AV1 |
 
@@ -28,8 +28,8 @@ compression efficiency and playback support.
 |---|---|---|---|
 | **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by all four platforms, but on YouTube only up to 1080p |
 | **H.265** (HEVC) | More efficient than H.264 at comparable quality | Needs HEVC support in the player and device | Selected when the platform offers an HEVC rendition |
-| **VP9** | More efficient than H.264 at comparable quality | Good in browsers, poor on Apple devices, TVs and in editors | YouTube's high-resolution renditions |
-| **AV1** | High compression efficiency; results depend on content and encoder settings | Newest; needs a recent decoder, and hardware support is still uneven | YouTube's high-resolution renditions, where available |
+| **VP9** | More efficient than H.264 at comparable quality | Depends on device, player and container | YouTube's high-resolution renditions |
+| **AV1** | High compression efficiency; results depend on content and encoder settings | Needs an AV1 decoder; hardware support varies by device | YouTube's high-resolution renditions, where available |
 
 Two facts make this more than a matter of taste:
 
@@ -56,8 +56,8 @@ choice matters far less. The trade-off is mostly a YouTube question.
 
 -   **Source** costs *compatibility*
 
-    Highest resolution and no re-encoding, but the result may be VP9 or AV1 in `.webm` /
-    `.mkv`, which Apple devices, most TVs and many editors cannot open.
+    Highest resolution and no re-encoding, but playback depends on whether the device and
+    player support the source codec and container.
 
 -   **H.265** needs *HEVC playback support*
 
@@ -67,8 +67,7 @@ choice matters far less. The trade-off is mostly a YouTube question.
 -   **AV1** costs *CPU time and compatibility*
 
     Smallest file at high resolution, but only cheap when the source already offers AV1.
-    Otherwise it is re-encoded slowly, and the result has the same reach problem as
-    Source.
+    Otherwise it is re-encoded slowly. Playback needs an AV1-capable device and player.
 
 </div>
 
@@ -135,8 +134,8 @@ device or machine that needs it, with your own settings.
 === "I want the best picture and will edit or process it"
 
     Use **Source**. Nothing is re-encoded, so the picture is exactly what the platform
-    delivered, in the highest resolution. Check that your editor can open VP9/AV1, or
-    convert the file once on your own machine.
+    delivered, in the highest resolution. Check that your editor supports the source
+    codec and container, or convert the file once on your own machine.
 
 === "I share files with other people"
 
