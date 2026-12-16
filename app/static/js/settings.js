@@ -2057,12 +2057,11 @@ function bindLalalEvents() {
 }
 
 const APP_UPDATE_STATES = {
-    loading: { ...UPDATE_STATE_VIEW.checking, spin: true, detail: "Checking for updates…" },
-    current: { ...UPDATE_STATE_VIEW.current, detail: "You're running the latest version" },
-    available: { ...UPDATE_STATE_VIEW.available, detail: "A newer version is available" },
-    // The badge says it all; no detail line for a pre-release build.
-    prerelease: { ...UPDATE_STATE_VIEW.prerelease, detail: "" },
-    unknown: { ...UPDATE_STATE_VIEW.unknown, detail: "Update check unavailable" },
+    loading: { ...UPDATE_STATE_VIEW.checking, spin: true, message: "Checking for updates…" },
+    current: { ...UPDATE_STATE_VIEW.current, message: "You're running the latest version" },
+    available: { ...UPDATE_STATE_VIEW.available, message: "An update is available" },
+    prerelease: { ...UPDATE_STATE_VIEW.prerelease, message: "You're running a pre-release" },
+    unknown: { ...UPDATE_STATE_VIEW.unknown, message: "Check unavailable" },
 };
 
 function parseVersionParts(value) {
@@ -2110,9 +2109,6 @@ function setAppUpdateState(box, state, { text, url } = {}) {
 
     const preset = APP_UPDATE_STATES[state] || APP_UPDATE_STATES.unknown;
     const statusEl = box.querySelector("[data-app-update-status]");
-    const badgeEl = box.querySelector("[data-app-update-badge]");
-    const prereleaseEl = box.querySelector("[data-app-update-prerelease]");
-    const labelEl = box.querySelector("[data-app-update-label]");
     const iconEl = box.querySelector("[data-app-update-icon]");
     const textEl = box.querySelector("[data-app-update-text]");
     const linkEl = box.querySelector("[data-app-update-link]");
@@ -2121,23 +2117,12 @@ function setAppUpdateState(box, state, { text, url } = {}) {
     box.dataset.appUpdateState = state;
     box.setAttribute("aria-busy", String(state === "loading"));
 
-    // Pre-release is shown inline beside the version, not as the top status
-    // block, so the top status is suppressed only in that state.
-    const isPrerelease = state === "prerelease";
-    if (prereleaseEl) prereleaseEl.hidden = !isPrerelease;
-    if (statusEl) statusEl.hidden = isPrerelease;
-
-    if (badgeEl) badgeEl.dataset.state = state in APP_UPDATE_STATES ? state : "unknown";
-    if (labelEl) labelEl.textContent = preset.text;
+    if (statusEl) statusEl.dataset.state = state in APP_UPDATE_STATES ? state : "unknown";
     if (iconEl) {
         iconEl.textContent = preset.icon;
         iconEl.classList.toggle("settings-app-update-spin", Boolean(preset.spin));
     }
-    if (textEl) {
-        const detail = text || preset.detail;
-        textEl.textContent = detail;
-        textEl.hidden = !detail;
-    }
+    if (textEl) textEl.textContent = text || preset.message;
     if (refreshBtn) {
         refreshBtn.disabled = state === "loading" || updateRefreshLocked;
     }
@@ -2162,7 +2147,7 @@ function setAppUpdateVersions(box, current, latest) {
         currentEl.textContent = formatVersion(current) || EMPTY_VALUE;
     }
     if (latestEl) {
-        latestEl.textContent = formatVersion(latest) || EMPTY_VALUE;
+        latestEl.textContent = formatVersion(latest) || "—";
     }
 }
 
@@ -2180,15 +2165,12 @@ function applyAppUpdate(box, info) {
     }
 
     if (info.update_available) {
-        setAppUpdateState(box, "available", {
-            text: `Update available — ${latestLabel} is out`,
-            url: info.url,
-        });
+        setAppUpdateState(box, "available", { text: `${latestLabel} is available`, url: info.url });
         return;
     }
 
     if (current && compareVersions(current, latest) > 0) {
-        setAppUpdateState(box, "prerelease");
+        setAppUpdateState(box, "prerelease", { text: `You're running pre-release ${formatVersion(current)}` });
         return;
     }
 

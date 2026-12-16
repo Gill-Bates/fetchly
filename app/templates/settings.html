@@ -423,9 +423,8 @@
                                             <small class="setting-hint setting-hint--with-icon" id="outputModeHint">
                                                 <span class="material-symbols-outlined setting-hint-icon"
                                                     aria-hidden="true">info</span>
-                                                <span>Applies to new Max-quality downloads only; 720p and 480p are always H.264/AAC.
-                                                    File sizes compare at similar quality.<br>* Without re-encoding unless
-                                                    watermarking is enabled.</span>
+                                                <span>Max quality only; 720p and 480p always use H.264.<br>* Re-encoded only
+                                                    with a watermark.</span>
                                             </small>
                                         </div>
                                     </div>
@@ -1079,53 +1078,35 @@
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="material-symbols-outlined icon-inline"
                                         aria-hidden="true">system_update</span>
-                                    <h3 class="h6 fw-semibold mb-0" id="update-card-title">Check for updates</h3>
+                                    <h3 class="h6 fw-semibold mb-0" id="update-card-title">Fetchly updates</h3>
                                 </div>
-                                <button class="btn btn-sm btn-outline-secondary text-nowrap" type="button"
-                                    data-app-update-refresh title="Check for updates">
+                                <button class="btn btn-icon btn-outline-secondary" type="button"
+                                    data-app-update-refresh aria-label="Check for updates" title="Check for updates">
                                     <span class="material-symbols-outlined icon-inline"
                                         aria-hidden="true">refresh</span>
-                                    Check now
                                 </button>
                             </header>
                             <div class="ui-card-body">
                                 <div class="settings-app-update" data-app-update
                                     data-current-version="{{ VERSION | e }}" data-app-update-state="loading">
-                                    <div class="settings-app-update-status" role="status" aria-live="polite"
+                                    <p class="settings-app-update-status mb-0" role="status" aria-live="polite"
                                         data-app-update-status>
-                                        <span class="settings-app-update-badge" data-app-update-badge
-                                            data-state="loading">
-                                            <span class="material-symbols-outlined icon-inline settings-app-update-spin"
-                                                aria-hidden="true" data-app-update-icon>progress_activity</span>
-                                            <span data-app-update-label>Checking…</span>
-                                        </span>
-                                        <p class="settings-app-update-detail mb-0" data-app-update-text>Checking for
-                                            updates…</p>
-                                    </div>
-                                    <dl class="settings-info-row-group">
-                                        <div class="settings-info-row">
+                                        <span class="material-symbols-outlined icon-inline"
+                                            aria-hidden="true" data-app-update-icon>progress_activity</span>
+                                        <span data-app-update-text>Checking for updates…</span>
+                                    </p>
+                                    <dl class="settings-app-update-versions">
+                                        <div class="settings-app-update-version">
                                             <dt>Current</dt>
-                                            <dd class="settings-app-update-current-cell">
-                                                <span class="settings-app-update-badge settings-app-update-prerelease"
-                                                    data-app-update-prerelease data-state="prerelease" hidden>
-                                                    <span class="material-symbols-outlined icon-inline"
-                                                        aria-hidden="true">science</span>
-                                                    <span>Pre-release</span>
-                                                </span>
-                                                <span class="ui-badge settings-version-badge font-monospace"
-                                                    data-app-update-current>v{{ VERSION | e }}</span>
-                                            </dd>
+                                            <dd data-app-update-current>v{{ VERSION | e }}</dd>
                                         </div>
-                                        <div class="settings-info-row">
+                                        <div class="settings-app-update-version">
                                             <dt>Latest</dt>
-                                            <dd><span class="ui-badge settings-version-badge font-monospace"
-                                                    data-app-update-latest>–</span></dd>
+                                            <dd data-app-update-latest>—</dd>
                                         </div>
                                     </dl>
-                                    <a class="btn btn-sm btn-primary w-100 settings-app-update-link"
+                                    <a class="settings-app-update-link"
                                         data-app-update-link href="#" target="_blank" rel="noopener noreferrer" hidden>
-                                        <span class="material-symbols-outlined icon-inline"
-                                            aria-hidden="true">open_in_new</span>
                                         View release on GitHub
                                     </a>
                                 </div>

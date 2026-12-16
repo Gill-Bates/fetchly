@@ -440,6 +440,19 @@ class DisabledPlatformTests(WebAppTestCase):
         self.assertEqual(response.status_code, 400, response.text)
         self.assertIn("Vimeo is disabled", response.json()["detail"])
 
+    def test_dashboard_labels_the_url_field_and_reports_when_all_platforms_are_disabled(self) -> None:
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('for="urlInput">Media URL</label>', response.text)
+        self.assertIn('placeholder="https://..."', response.text)
+        self.assertNotIn("Supported platforms</summary>", response.text)
+
+        response = self._post_settings({"disabled_platforms": [platform.id for platform in PLATFORMS]})
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get("/")
+        self.assertIn("All platforms are disabled in Settings", response.text)
+        self.assertNotIn("Supported platforms</summary>", response.text)
+
     def test_info_thumbnail_submit_and_retry_are_refused(self) -> None:
         self._assert_refused(self.client.get("/api/info", params={"url": self.URL}))
         self._assert_refused(self.client.get("/api/thumbnail/resolve", params={"url": self.URL}))

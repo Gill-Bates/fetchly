@@ -1,10 +1,13 @@
 ## [2.0.0] - 202x-xx-xx
-- ``New`` Audio from single public Apple Podcasts episodes; show, channel and artist pages are rejected.
-- ``New`` Audio from public single tracks and shows on SoundCloud, Mixcloud and Bandcamp; sets, albums, playlists and profile pages are rejected.
-- ``New`` Video and audio from public single videos on Vimeo (including unlisted links) and Dailymotion; playlists, channels, showcases and live events are rejected.
-- ``New`` Video and audio from single posts on Reddit and X, and from Twitch clips and finished VODs; a post with several videos yields the first one. Reddit may refuse anonymous access.
-- ``New`` Downloaded videos carry their title, channel, upload date, description and chapters as embedded metadata. **Embed video metadata** in Settings → Processing turns this off.
-- ``New`` Settings → Integrations lists every platform with media type and cookie status and lets you disable it; links from a disabled platform are rejected, including queued jobs and retries. All platforms start enabled.
+- ``New`` Download public episodes and tracks from Apple Podcasts, SoundCloud, Mixcloud and Bandcamp.
+- ``New`` Download public videos from Vimeo, Dailymotion, Reddit, X and Twitch. Multi-video posts default to the first video.
+- ``New`` Choose H.265/HEVC video output in Settings → Processing.
+- ``New`` Video metadata and chapters are embedded by default. Disable this in Settings → Processing.
+- ``New`` Enable or disable individual platforms in Settings → Integrations. Disabled platforms also block queued jobs and retries.
+- ``Changed`` Live streams and scheduled premieres are rejected until recordings are available.
+- ``Fix`` Long audio titles no longer prevent MP3 creation.
+- ``Fix`` Invalid, unavailable or disabled sources show a preview warning before download.
+- ``Security`` Downloads use platform-specific extractors and validate resolved share links.
 
 <details markdown="1">
 <summary>Previous versions...</summary>

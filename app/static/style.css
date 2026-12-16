@@ -1384,8 +1384,7 @@ html body .text-muted {
    tokens (--update-badge-color / -bg / -border) differ per state. The
    "available" badge is the link; the others are a plain status label. */
 .settings-update-badge,
-.settings-update-status,
-.settings-app-update-badge {
+.settings-update-status {
     --update-badge-color: var(--text-muted);
     --update-badge-bg: color-mix(in srgb, var(--text-muted) 10%, var(--surface));
     --update-badge-border: color-mix(in srgb, var(--text-muted) 35%, transparent);
@@ -1407,22 +1406,15 @@ html body .text-muted {
     white-space: nowrap;
     text-decoration: none;
 }
-.settings-update-badge,
-.settings-app-update-badge[data-state="available"] {
+.settings-update-badge {
     --update-badge-color: var(--warning);
     --update-badge-bg: color-mix(in srgb, var(--warning) 18%, var(--surface));
     --update-badge-border: color-mix(in srgb, var(--warning) 45%, transparent);
 }
-.settings-update-status[data-state="current"],
-.settings-app-update-badge[data-state="current"] {
+.settings-update-status[data-state="current"] {
     --update-badge-color: var(--success);
     --update-badge-bg: color-mix(in srgb, var(--success) 14%, var(--surface));
     --update-badge-border: color-mix(in srgb, var(--success) 45%, transparent);
-}
-.settings-app-update-badge[data-state="prerelease"] {
-    --update-badge-color: var(--primary-text);
-    --update-badge-bg: color-mix(in srgb, var(--primary-text) 12%, var(--surface));
-    --update-badge-border: color-mix(in srgb, var(--primary-text) 40%, transparent);
 }
 .settings-update-badge:hover,
 .settings-update-badge:focus-visible {
@@ -1431,19 +1423,14 @@ html body .text-muted {
 }
 .settings-update-badge .icon-inline,
 .settings-update-status .icon-inline,
-.settings-app-update-badge .icon-inline {
-    font-size: 14px;
-    line-height: 1;
-    flex-shrink: 0;
-}
 .settings-update-status[data-state="checking"] .icon-inline,
-.settings-app-update-spin {
+.settings-app-update-status[data-state="loading"] .settings-app-update-spin {
     animation: settings-app-update-spin 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
     .settings-update-status[data-state="checking"] .icon-inline,
-    .settings-app-update-spin {
+    .settings-app-update-status[data-state="loading"] .settings-app-update-spin {
         animation: none;
     }
 }
@@ -1476,6 +1463,10 @@ html body .text-muted {
 
 .settings-update-card-header button {
     flex-shrink: 0;
+    width: var(--control-height);
+    height: var(--control-height);
+    min-width: var(--control-height);
+    min-height: var(--control-height);
 }
 
 .settings-update-card-header .icon-inline {
@@ -1485,39 +1476,77 @@ html body .text-muted {
 .settings-app-update {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-4);
 }
 
 .settings-app-update-status {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-2);
+    width: fit-content;
+    min-width: 0;
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
     margin: 0;
-}
-
-.settings-app-update-detail {
+    color: var(--text-muted);
     font-size: 0.9rem;
     font-weight: 500;
-    color: var(--text-muted);
     overflow-wrap: anywhere;
 }
 
-/* Current row: the Pre-release marker sits inline to the left of the version
-   badge (badge left, value right), matching the component version table. */
-.settings-app-update-current-cell {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
+.settings-app-update-status[data-state="available"] {
+    color: var(--warning);
 }
 
-.settings-app-update-prerelease {
+.settings-app-update-status[data-state="current"] {
+    color: var(--success);
+}
+
+.settings-app-update-status[data-state="prerelease"] {
+    color: var(--primary-text);
+}
+
+.settings-app-update-status .icon-inline {
+    font-size: 1rem;
+    flex: 0 0 auto;
+}
+
+.settings-app-update-versions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin: 0;
+}
+
+.settings-app-update-version {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
     min-width: 0;
 }
 
-.settings-app-update-prerelease[hidden] {
-    display: none;
+.settings-app-update-version dt {
+    color: var(--text-hint);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.settings-app-update-version dd {
+    margin: 0;
+    color: var(--text-strong);
+    font-size: 1.5rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.settings-app-update-link {
+    align-self: flex-start;
+    color: var(--primary-text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
 }
 
 .settings-app-update-link[hidden] {

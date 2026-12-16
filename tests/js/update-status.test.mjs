@@ -144,33 +144,25 @@ test("settings.html gives every component cell the same badge and status markup"
 });
 
 test("the badge classes share one geometry rule and define a colour per state", () => {
-    const shared = css.match(/\.settings-update-badge,\s*\.settings-update-status,\s*\.settings-app-update-badge \{([^}]*)\}/);
+    const shared = css.match(/\.settings-update-badge,\s*\.settings-update-status \{([^}]*)\}/);
     assert.ok(shared, "shared badge rule missing");
     for (const prop of ["padding", "border:", "border-radius", "font-size", "min-height", "line-height"]) {
         assert.ok(shared[1].includes(prop), prop);
     }
     assert.match(css, /\.settings-update-status\[data-state="current"\]/);
-    assert.match(css, /\.settings-app-update-badge\[data-state="current"\]/);
     // No second, parallel set of per-state geometry.
     assert.doesNotMatch(css, /\.settings-update-status\[data-state="[a-z]+"\][^{]*\{[^}]*padding/);
 });
 
-test("the fetchly update tile uses the same badge for its states", () => {
-    assert.match(template, /class="settings-app-update-badge" data-app-update-badge/);
-});
-
-test("the Pre-release marker renders inline, left of the Current version badge", () => {
-    const currentRow = template.match(
-        /<dt>Current<\/dt>\s*<dd class="settings-app-update-current-cell">([\s\S]*?)<\/dd>/
-    );
-    assert.ok(currentRow, "Current row with the inline cell is missing");
-    const cell = currentRow[1];
-    // The Pre-release badge sits before the version badge inside the same cell.
-    const prereleaseAt = cell.indexOf("data-app-update-prerelease");
-    const versionAt = cell.indexOf("data-app-update-current");
-    assert.ok(prereleaseAt >= 0, "inline Pre-release badge is missing");
-    assert.ok(versionAt >= 0, "version badge is missing");
-    assert.ok(prereleaseAt < versionAt, "Pre-release badge must precede the version badge");
-    assert.match(cell, /data-app-update-prerelease[^>]*\bhidden\b/, "Pre-release badge starts hidden");
-    assert.match(cell, /class="settings-app-update-badge settings-app-update-prerelease"/);
+test("the fetchly update card has one status message, plain version values and an icon refresh action", () => {
+    const card = template.match(/<section class="ui-card h-100 settings-update-card"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(card, "Fetchly update card is missing");
+    assert.match(card, /<h3[^>]*>Fetchly updates<\/h3>/);
+    assert.match(card, /data-app-update-refresh aria-label="Check for updates"/);
+    assert.equal((card.match(/data-app-update-status/g) || []).length, 1);
+    assert.match(card, /data-app-update-current>/);
+    assert.match(card, /data-app-update-latest>/);
+    assert.doesNotMatch(card, /settings-version-badge|settings-app-update-badge/);
+    assert.match(card, /data-app-update-link[^>]*\bhidden\b/);
+    assert.match(css, /\.settings-update-card-header button \{[^}]*width: var\(--control-height\);[^}]*height: var\(--control-height\)/s);
 });

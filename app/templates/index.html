@@ -32,10 +32,10 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
                 <div class="row g-3 align-items-end">
                     <div class="col-12">
-                        <label class="form-label fw-medium" for="urlInput">{% if platform_names_text %}Paste a {{
-                            platform_names_text }} link{% else %}All platforms are disabled in Settings{% endif %}</label>
+                        <label class="form-label fw-medium" for="urlInput">{% if platform_names_text %}Media URL{% else
+                            %}All platforms are disabled in Settings{% endif %}</label>
                         <input class="form-control form-control-lg ui-input" id="urlInput" name="url"
-                            placeholder="{{ 'https://...' if 'youtube' in (disabled_platforms | default([])) else 'https://www.youtube.com/watch?v=...' }}" required aria-describedby="formError">
+                            placeholder="https://..." required aria-describedby="formError">
 
                         <div class="video-preview-grid d-none" id="videoPreviewGrid">
                             <div id="thumbnailPreview" class="video-thumb"></div>
