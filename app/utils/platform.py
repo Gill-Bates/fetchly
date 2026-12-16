@@ -25,8 +25,11 @@ from .platform_registry import (
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
     PLATFORM_MIXCLOUD,
+    PLATFORM_REDDIT,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_TWITCH,
+    PLATFORM_TWITTER,
     PLATFORM_VIMEO,
     PLATFORM_YOUTUBE,
     PLATFORMS,
@@ -135,6 +138,11 @@ _VIMEO_HASH_RE = re.compile(r"^[0-9a-f]{6,32}$")
 # A title slug may follow the ID after an underscore.
 _DAILYMOTION_VIDEO_RE = re.compile(r"^(x[a-z0-9]{1,15})(?:_[^/]*)?$")
 _DAILYMOTION_SHORT_ID_RE = re.compile(r"^x[a-z0-9]{1,15}$")
+
+_REDDIT_ID_RE = re.compile(r"^[a-z0-9]{4,13}$")
+_TWITTER_USER_RE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
+_TWITTER_ID_RE = re.compile(r"^[0-9]{1,20}$")
+_TWITCH_CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{1,25}$")
 
 
 def _clean_url(url: str | None) -> str:
@@ -366,6 +374,68 @@ def _validate_dailymotion_url(url: str) -> tuple[bool, str]:
     return False, "Invalid Dailymotion URL. Expected a dailymotion.com/video/ or dai.ly link."
 
 
+def _is_reddit_post(segments: list[str]) -> bool:
+    """``[r|user/<name>/]comments/<id>[/<slug>]``; comment permalinks are not posts."""
+    if len(segments) > 2 and segments[0] in {"r", "user"}:
+        segments = segments[2:]
+    return len(segments) in (2, 3) and segments[0] == "comments" and bool(_REDDIT_ID_RE.fullmatch(segments[1]))
+
+
+def _validate_reddit_url(url: str) -> tuple[bool, str]:
+    host = (urlparse(url).hostname or "").lower()
+    segments = _path_segments(url)
+    if host in {"redd.it", "v.redd.it"}:
+        valid = len(segments) == 1 and bool(_REDDIT_ID_RE.fullmatch(segments[0]))
+    else:
+        # /video/<id> is where v.redd.it redirects to.
+        valid = _is_reddit_post(segments) or (
+            len(segments) == 2 and segments[0] == "video" and bool(_REDDIT_ID_RE.fullmatch(segments[1]))
+        )
+    if valid:
+        return True, ""
+    return False, "Invalid Reddit URL. Expected a link to a single post, redd.it or v.redd.it."
+
+
+def twitter_status_path(url: str) -> str | None:
+    """Return the canonical path of a single status link, else None."""
+    segments = _path_segments(url)
+    media: list[str] = []
+    if len(segments) > 3 and segments[-2] in {"video", "photo"} and segments[-1] in {"1", "2", "3", "4"}:
+        segments, media = segments[:-2], segments[-2:]
+    if segments[:2] == ["i", "web"]:
+        segments = ["i", *segments[2:]]
+    if len(segments) != 3 or segments[1] != "status":
+        return None
+    if not (_TWITTER_USER_RE.fullmatch(segments[0]) and _TWITTER_ID_RE.fullmatch(segments[2])):
+        return None
+    # A /photo/ index would ask yt-dlp for a picture, so only /video/ is kept.
+    return "/" + "/".join(segments + (media if media[:1] == ["video"] else []))
+
+
+def _validate_twitter_url(url: str) -> tuple[bool, str]:
+    if twitter_status_path(url):
+        return True, ""
+    return False, "Invalid X URL. Expected a link to a single post (x.com/<user>/status/<id>)."
+
+
+def _validate_twitch_url(url: str) -> tuple[bool, str]:
+    segments = _path_segments(url)
+    if (urlparse(url).hostname or "").lower() == "clips.twitch.tv":
+        valid = len(segments) == 1 and segments[0] != "embed" and bool(_SLUG_RE.fullmatch(segments[0]))
+    elif len(segments) == 2:
+        valid = segments[0] == "videos" and bool(_TWITTER_ID_RE.fullmatch(segments[1]))
+    else:
+        valid = (
+            len(segments) == 3
+            and bool(_TWITCH_CHANNEL_RE.fullmatch(segments[0]))
+            and segments[1] == "clip"
+            and bool(_SLUG_RE.fullmatch(segments[2]))
+        )
+    if valid:
+        return True, ""
+    return False, "Invalid Twitch URL. Expected a clip or a finished video (VOD); live channels are not supported."
+
+
 _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = MappingProxyType(
     {
         PLATFORM_YOUTUBE: validate_youtube_url,
@@ -377,6 +447,9 @@ _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = Mappi
         PLATFORM_BANDCAMP: _validate_bandcamp_url,
         PLATFORM_VIMEO: _validate_vimeo_url,
         PLATFORM_DAILYMOTION: _validate_dailymotion_url,
+        PLATFORM_REDDIT: _validate_reddit_url,
+        PLATFORM_TWITTER: _validate_twitter_url,
+        PLATFORM_TWITCH: _validate_twitch_url,
     }
 )
 # A registered host without a path grammar must never reach yt-dlp.

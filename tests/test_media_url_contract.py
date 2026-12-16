@@ -28,8 +28,11 @@ from app.utils.platform import (
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
     PLATFORM_MIXCLOUD,
+    PLATFORM_REDDIT,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_TWITCH,
+    PLATFORM_TWITTER,
     PLATFORM_VIMEO,
     PLATFORM_YOUTUBE,
     detect_platform,
@@ -99,6 +102,22 @@ VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
         "https://dai.ly/x5kesuj",
         "https://www.dailymotion.com/video/x5kesuj?playlist=x3ecp3",
     ),
+    PLATFORM_REDDIT: (
+        "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/",
+        "https://old.reddit.com/user/someone/comments/nip71r",
+        "https://redd.it/6rrwyj",
+        "https://v.redd.it/zv89llsvexdz",
+    ),
+    PLATFORM_TWITTER: (
+        "https://x.com/historyinmemes/status/1790637656616943991",
+        "https://twitter.com/i/web/status/910031516746514432",
+        "https://x.com/CTVJLaidlaw/status/1600649710662213632/video/2",
+    ),
+    PLATFORM_TWITCH: (
+        "https://clips.twitch.tv/FaintLightGullWholeWheat",
+        "https://www.twitch.tv/xqc/clip/CulturedAmazingKuduDatSheffy-TiZ_-ixAGYR3y2Uy",
+        "https://www.twitch.tv/videos/1536751224",
+    ),
 }
 
 # Known-invalid URLs paired with a fragment of the authoritative error message.
@@ -147,6 +166,19 @@ INVALID_WITH_MESSAGE: tuple[tuple[str, str], ...] = (
     ("https://www.dailymotion.com/someuser", "Invalid Dailymotion URL"),
     ("https://www.dailymotion.com/video/x5kesuj/playlist", "Invalid Dailymotion URL"),
     ("https://dai.ly/playlist/x3ecp3", "Invalid Dailymotion URL"),
+    ("https://www.reddit.com/r/videos/", "Invalid Reddit URL"),
+    ("https://www.reddit.com/user/someone", "Invalid Reddit URL"),
+    ("https://www.reddit.com/r/videos/comments/6rrwyj/slug/abc123", "Invalid Reddit URL"),
+    ("https://i.redd.it/abc123.jpg", "Unsupported URL"),
+    ("https://x.com/SpaceX", "Invalid X URL"),
+    ("https://x.com/i/spaces/1yNGaQLWpejGj", "Invalid X URL"),
+    ("https://x.com/i/broadcasts/1yNGaQLWpejGj", "Invalid X URL"),
+    ("https://t.co/abc123", "Unsupported URL"),
+    ("https://www.twitch.tv/monstercat", "Invalid Twitch URL"),
+    ("https://www.twitch.tv/monstercat/videos", "Invalid Twitch URL"),
+    ("https://www.twitch.tv/collections/o9zZer3IQBhTJw", "Invalid Twitch URL"),
+    ("https://clips.twitch.tv/embed?clip=abc", "Invalid Twitch URL"),
+    ("https://player.twitch.tv/?channel=lotsofs", "Unsupported URL"),
 )
 
 
@@ -282,10 +314,39 @@ class CanonicalVideoLinkTests(unittest.TestCase):
             "https://vimeo.com/160743502?h=abd0e13fb4": "https://player.vimeo.com/video/160743502?h=abd0e13fb4",
             "https://dai.ly/x5kesuj": "https://www.dailymotion.com/video/x5kesuj",
             "https://www.dailymotion.com/video/x5kesuj?playlist=x3ecp3": "https://www.dailymotion.com/video/x5kesuj",
+            "https://redd.it/6rrwyj": "https://www.reddit.com/comments/6rrwyj",
+            "https://old.reddit.com/comments/124pp33?x=1": "https://www.reddit.com/comments/124pp33",
+            "https://twitter.com/a/status/12/photo/1?s=20": "https://x.com/a/status/12",
+            "https://x.com/a/status/12/video/2": "https://x.com/a/status/12/video/2",
+            "https://m.twitch.tv/videos/1536751224?t=1h": "https://www.twitch.tv/videos/1536751224",
         }
         for url, expected in cases.items():
             with self.subTest(url=url):
                 self.assertEqual(source_args(url)[-1], expected)
+
+    def test_multi_media_posts_are_limited_to_one_item(self) -> None:
+        args = source_args("https://x.com/a/status/12")
+        self.assertEqual(args[args.index("--playlist-items") + 1], "1")
+        self.assertNotIn("--playlist-items", source_args("https://www.twitch.tv/videos/1"))
+
+
+class RedditResolutionTests(unittest.TestCase):
+    def _resolve(self, location: str) -> str:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "v.redd.it":
+                return httpx.Response(302, headers={"location": location})
+            return httpx.Response(200)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        with patch("app.utils.ytdlp.httpx.Client", return_value=client):
+            return source_args("https://v.redd.it/zv89llsvexdz")[-1]
+
+    def test_target_is_followed_only_to_a_reddit_post(self) -> None:
+        post = "https://www.reddit.com/r/videos/comments/6rrwyj/slug/"
+        self.assertEqual(self._resolve(post), post)
+        for location in ("https://youtube.com/watch?v=dQw4w9WgXcQ", "https://www.reddit.com/r/videos/"):
+            with self.subTest(location=location):
+                self.assertEqual(self._resolve(location), "https://v.redd.it/zv89llsvexdz")
 
 
 class ClientRegistryTests(unittest.TestCase):

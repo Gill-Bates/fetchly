@@ -31,6 +31,9 @@ PLATFORM_MIXCLOUD: Final = "mixcloud"
 PLATFORM_BANDCAMP: Final = "bandcamp"
 PLATFORM_VIMEO: Final = "vimeo"
 PLATFORM_DAILYMOTION: Final = "dailymotion"
+PLATFORM_REDDIT: Final = "reddit"
+PLATFORM_TWITTER: Final = "twitter"
+PLATFORM_TWITCH: Final = "twitch"
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,7 @@ class Platform:
     thumbnail_host_suffixes: tuple[str, ...] = ()  # CDNs the thumbnail proxy may fetch
     cookies: CookieSupport | None = None
     media_types: tuple[str, ...] = ("video", "audio")
+    first_item_only: bool = False  # a post with several media yields only the first
 
     @property
     def audio_only(self) -> bool:
@@ -199,6 +203,33 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         hosts=frozenset({"dailymotion.com", "www.dailymotion.com", "dai.ly"}),
         extractors=("dailymotion",),
         thumbnail_host_suffixes=(".dmcdn.net",),
+    ),
+    Platform(
+        id=PLATFORM_REDDIT,
+        name="Reddit",
+        pill_label="RD",
+        hosts=frozenset({"reddit.com", "www.reddit.com", "old.reddit.com", "redd.it", "v.redd.it"}),
+        extractors=("Reddit",),
+        first_item_only=True,
+    ),
+    Platform(
+        id=PLATFORM_TWITTER,
+        name="X",
+        pill_label="X",
+        hosts=frozenset({"x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"}),
+        # Exact name only: ":broadcast", ":spaces" and ":card" must not match.
+        extractors=("twitter",),
+        thumbnail_host_suffixes=(".pbs.twimg.com",),
+        first_item_only=True,
+    ),
+    Platform(
+        id=PLATFORM_TWITCH,
+        name="Twitch",
+        pill_label="TW",
+        hosts=frozenset({"twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}),
+        # "twitch:stream" and the channel listings must not match.
+        extractors=("twitch:clips", "twitch:vod"),
+        thumbnail_host_suffixes=(".static-cdn.jtvnw.net",),
     ),
 )
 

@@ -161,5 +161,58 @@ export const PLATFORMS = Object.freeze([
         ],
         "hostSuffixes": [],
         "cookies": null
+    },
+    {
+        "id": "reddit",
+        "name": "Reddit",
+        "pillLabel": "RD",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
+        "hosts": [
+            "old.reddit.com",
+            "redd.it",
+            "reddit.com",
+            "v.redd.it",
+            "www.reddit.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
+        "id": "twitter",
+        "name": "X",
+        "pillLabel": "X",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
+        "hosts": [
+            "mobile.twitter.com",
+            "twitter.com",
+            "www.twitter.com",
+            "www.x.com",
+            "x.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
+        "id": "twitch",
+        "name": "Twitch",
+        "pillLabel": "TW",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
+        "hosts": [
+            "clips.twitch.tv",
+            "m.twitch.tv",
+            "twitch.tv",
+            "www.twitch.tv"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
     }
 ]);

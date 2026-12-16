@@ -14,6 +14,9 @@ directory on your data volume.
 | Facebook | :material-check: | :material-check: | `facebook.com`, `fb.watch` (videos, reels, stories, share links) |
 | Vimeo | :material-check: | :material-check: | `vimeo.com/<id>`, `player.vimeo.com/video/<id>`, unlisted links with their hash |
 | Dailymotion | :material-check: | :material-check: | `dailymotion.com/video/<id>`, `dai.ly/<id>` |
+| Reddit | :material-check: | :material-check: | post links (`reddit.com/r/<sub>/comments/<id>`), `redd.it`, `v.redd.it` |
+| X | :material-check: | :material-check: | `x.com/<user>/status/<id>`, `twitter.com/<user>/status/<id>` |
+| Twitch | :material-check: | :material-check: | clips, `twitch.tv/videos/<id>` |
 | SoundCloud | | :material-check: | `soundcloud.com/<artist>/<track>`, `on.soundcloud.com` short links |
 | Mixcloud | | :material-check: | `mixcloud.com/<creator>/<show>` |
 | Bandcamp | | :material-check: | `<artist>.bandcamp.com/track/<track>` |
@@ -23,6 +26,18 @@ albums, profile pages, and live events are rejected, and a `?playlist=` paramete
 ignored. They have no cookie import. Vimeo videos are fetched through Vimeo's embed
 player, so private and password-protected videos fail, and so do videos whose owner
 disallows embedding. Videos that Vimeo serves DRM-protected fail at download.
+
+Reddit, X, and Twitch accept public single items only and have no cookie import:
+
+- **Several videos in one post** (Reddit, X): only the first is downloaded. An X link
+  ending in `/video/<n>` selects that video.
+- **Reddit:** text and image posts fail, and so do posts that only link to another site.
+  Reddit may refuse anonymous requests from your server; such jobs fail. Share links
+  (`/s/<code>`) are not supported.
+- **X:** profiles, Spaces, broadcasts, and `t.co` links are rejected.
+- **Twitch:** live channels are rejected. Subscriber-only VODs fail. A long VOD must finish
+  within the [download time limit](../configuration/settings.md); the maximum file size does
+  not reliably stop a segmented VOD download.
 
 SoundCloud, Mixcloud, and Bandcamp accept public single tracks and shows only: sets,
 albums, playlists, likes, and profile pages are rejected, and so are Bandcamp custom

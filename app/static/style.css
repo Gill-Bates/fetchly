@@ -2976,6 +2976,27 @@ html body .text-muted {
     mask-size: 17px;
 }
 
+.platform-pill__icon--reddit {
+    -webkit-mask-image: url("/static/img/social/reddit.svg");
+    mask-image: url("/static/img/social/reddit.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
+.platform-pill__icon--twitter {
+    -webkit-mask-image: url("/static/img/social/twitter.svg");
+    mask-image: url("/static/img/social/twitter.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
+.platform-pill__icon--twitch {
+    -webkit-mask-image: url("/static/img/social/twitch.svg");
+    mask-image: url("/static/img/social/twitch.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
 .platform-pill--youtube {
     /* Dark enough for white YT text to meet AA contrast on the badge. */
     background: #dc002a;
@@ -3023,6 +3044,21 @@ html body .text-muted {
 .platform-pill--dailymotion {
     background: #1f2a5c;
     border-color: #1f2a5c;
+}
+
+.platform-pill--reddit {
+    background: #b93a00;
+    border-color: #b93a00;
+}
+
+.platform-pill--twitter {
+    background: #14171a;
+    border-color: #14171a;
+}
+
+.platform-pill--twitch {
+    background: #6441a5;
+    border-color: #6441a5;
 }
 
 .video-meta.is-loading .video-meta__title,
@@ -5735,6 +5771,24 @@ td:last-child {
         color: #d3dbff;
         background: rgba(91, 112, 214, 0.22);
         border-color: rgba(91, 112, 214, 0.45);
+    }
+
+    .job-item .platform-pill--reddit {
+        color: #ffd2bf;
+        background: rgba(255, 69, 0, 0.18);
+        border-color: rgba(255, 69, 0, 0.38);
+    }
+
+    .job-item .platform-pill--twitter {
+        color: #e7e9ea;
+        background: rgba(231, 233, 234, 0.18);
+        border-color: rgba(231, 233, 234, 0.38);
+    }
+
+    .job-item .platform-pill--twitch {
+        color: #e0d1ff;
+        background: rgba(145, 70, 255, 0.18);
+        border-color: rgba(145, 70, 255, 0.38);
     }
 
     .job-item__status .status-pill {

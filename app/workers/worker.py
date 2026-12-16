@@ -404,6 +404,10 @@ def _user_facing_error(url: str, exc: Exception) -> str:
             "Job failed: this link does not lead to a supported video. "
             "Open it in a browser and paste the address of the video itself."
         )
+    if "No video could be found" in raw or "No media found" in raw:
+        return "Job failed: this post has no video."
+    if "Account authentication is required" in raw and detect_platform(url) == "reddit":
+        return "Job failed: Reddit refused anonymous access, and fetchly has no Reddit sign-in."
     if is_auth_required_error(raw):
         return auth_required_message(url, raw)
     return f"Job failed: {raw[:300]}"

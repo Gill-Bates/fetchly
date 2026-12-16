@@ -21,13 +21,16 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 import httpx
 
 from .cookie_args import cookie_args_for_url
-from .platform import dailymotion_video_id, validate_media_url, vimeo_video_ref
+from .platform import dailymotion_video_id, twitter_status_path, validate_media_url, vimeo_video_ref
 from .platform_registry import (
     PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
+    PLATFORM_REDDIT,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_TWITCH,
+    PLATFORM_TWITTER,
     PLATFORM_VIMEO,
     Platform,
     platform_for_host,
@@ -82,6 +85,8 @@ def _platform_of(url: str) -> Platform | None:
 def _needs_resolving(url: str) -> bool:
     parts = urlsplit(url)
     host = parts.hostname or ""
+    if host == "v.redd.it" or (host.endswith("reddit.com") and parts.path.startswith("/video/")):
+        return True
     if host == _SOUNDCLOUD_SHORT_HOST:
         return True
     return host in _FACEBOOK_SHORT_HOSTS or parts.path.startswith(_FACEBOOK_REDIRECT_PATHS)
@@ -123,7 +128,8 @@ def _resolve_link(url: str, owner: Platform) -> str:
     try:
         with httpx.Client(
             cookies=_load_cookies(url),
-            headers={"User-Agent": _RESOLVE_USER_AGENT},
+            # Reddit redirects any client, so it gets httpx's own User-Agent.
+            headers={} if owner.id == PLATFORM_REDDIT else {"User-Agent": _RESOLVE_USER_AGENT},
             timeout=_RESOLVE_TIMEOUT_SECONDS,
         ) as client:
             for _ in range(_MAX_REDIRECTS):
@@ -141,6 +147,9 @@ def _resolve_link(url: str, owner: Platform) -> str:
                 # A SoundCloud short link may point at a set, which must not reach yt-dlp.
                 if owner.id == PLATFORM_SOUNDCLOUD and not validate_media_url(target)[0]:
                     logger.warning("SoundCloud short link does not lead to a single track")
+                    break
+                if owner.id == PLATFORM_REDDIT and not validate_media_url(target)[0]:
+                    logger.warning("Reddit link does not lead to a single post")
                     break
                 current = target
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
@@ -169,6 +178,20 @@ def _canonical_url(url: str, platform: Platform) -> str:
     elif platform.id == PLATFORM_DAILYMOTION and (video_id := dailymotion_video_id(value)):
         # Dropping the query keeps ?playlist= from turning the job into a playlist.
         return f"https://www.dailymotion.com/video/{video_id}"
+    elif platform.id == PLATFORM_TWITTER and (status_path := twitter_status_path(value)):
+        return f"https://x.com{status_path}"
+    elif platform.id == PLATFORM_TWITCH:
+        host = "clips.twitch.tv" if host == "clips.twitch.tv" else "www.twitch.tv"
+        return urlunsplit(("https", host, path, "", ""))
+    elif platform.id == PLATFORM_REDDIT:
+        if host == "redd.it":
+            return f"https://www.reddit.com/comments/{path.strip('/')}"
+        if _needs_resolving(value):
+            value = _resolve_link(value, platform)
+            parts = urlsplit(value)
+        if parts.hostname == "v.redd.it":
+            return value
+        return urlunsplit(("https", "www.reddit.com", parts.path, "", ""))
     elif platform.id in {PLATFORM_FACEBOOK, PLATFORM_SOUNDCLOUD} and _needs_resolving(value):
         return _resolve_link(value, platform)
     else:
@@ -187,6 +210,7 @@ def source_args(url: str) -> list[str]:
     if platform is None:
         raise ValueError(error or "Unsupported URL")
     return [
+        *(("--playlist-items", "1") if platform.first_item_only else ()),
         "--use-extractors",
         ",".join(platform.extractors),
         "--break-match-filters",

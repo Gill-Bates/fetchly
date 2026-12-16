@@ -266,6 +266,9 @@ def _load_video_info_uncached(url: str) -> InfoPayload | None:
             if stdout_data:
                 parsed = json.loads(stdout_data)
                 if isinstance(parsed, dict):
+                    # A multi-media post comes wrapped even when limited to one item.
+                    if parsed.get("_type") == "playlist" and parsed.get("entries"):
+                        parsed = parsed["entries"][0]
                     info = _prune_info(parsed)
         except FileNotFoundError:
             # Startup checks for yt-dlp, so this should be unreachable; degrade
