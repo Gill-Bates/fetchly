@@ -6,7 +6,7 @@
 import { AUDIO_TYPE, CONFIG, DOWNLOADABLE_STATUSES, RETRYABLE_STATUSES, STATUS_META, TERMINAL_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs, fetchResolvedThumbnail, fetchStats, submitJob, fetchVideoInfo, toErrorMessage } from "./api.js";
 import { reportWarning } from "./errors.js";
-import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText } from "./utils.js";
+import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText, platformMediaTypes } from "./utils.js";
 import { createPlatformPill, prependJob, loadMore, applyJobUpdate, getJobById, applyStoredJobTitleFilter, formatCreatedText, isMobileJobsView, buildDesktopEmptyState, buildMobileEmptyState, hasLimitedPlayback } from "./jobs.js";
 import { refreshCurrentJob, setCurrentJob } from "./current-job.js";
 import { EVENT_NAMES, dispatchJobUpdate, getLiveUpdateEpoch, hasLiveUpdateSince, setEventStreamEnabled } from "./events.js";
@@ -14,6 +14,7 @@ import { buildDownloadUrl, normalizeStatus } from "./ui.js";
 import { showToast } from "./toast.js";
 import { confirmModal } from "./confirm.js";
 import { initTrim } from "./trim.js";
+import { initMediaTypeControls } from "./media-types.js";
 
 const submitForm = document.getElementById("submitForm");
 const urlInput = document.getElementById("urlInput");
@@ -52,12 +53,7 @@ const duplicateJobModal = duplicateJobModalEl ? bootstrap.Modal.getOrCreateInsta
 const statCards = new Map(
     [...document.querySelectorAll(".stat-card[data-stat-key]")].map((card) => [card.dataset.statKey, card]),
 );
-const defaultQualityOptions = qualitySelect
-    ? [...qualitySelect.options].map((option) => ({
-        value: option.value,
-        text: option.textContent || "",
-    }))
-    : [];
+const mediaTypeControls = initMediaTypeControls(typeSelect, qualitySelect);
 
 let activeDetailId = null;
 let lastFocusedBeforeModal = null;
@@ -567,19 +563,6 @@ function setVideoMetaLoading(isLoading) {
     videoMeta.setAttribute("aria-busy", isLoading ? "true" : "false");
 }
 
-function resetQualityOptions() {
-    if (qualitySelect) {
-        qualitySelect.replaceChildren(
-            ...defaultQualityOptions.map(({ value, text }) => {
-                const option = document.createElement("option");
-                option.value = value;
-                option.textContent = text;
-                return option;
-            }),
-        );
-    }
-}
-
 function hideVideoPreview() {
     if (videoPreviewGrid) {
         videoPreviewGrid.classList.add("d-none");
@@ -588,7 +571,7 @@ function hideVideoPreview() {
         thumbnailPreview.replaceChildren();
     }
     resetVideoMeta();
-    resetQualityOptions();
+    mediaTypeControls.apply(platformMediaTypes(urlInput?.value.trim()));
 }
 
 function showVideoPreview() {
@@ -808,8 +791,8 @@ async function updateVideoPreview() {
         setText(metaTitle, info.title);
         renderPreviewSummary(info);
         renderPreviewFormats(info.formats, info.formats_total, info.formats_truncated);
-        // Static options: server formats do not narrow them, and audio ignores quality.
-        resetQualityOptions();
+        // Fallback answers carry the platform's types, so only real formats hide video.
+        mediaTypeControls.apply(info.media_types);
 
         // Non-YouTube: resolve and render a server-cached thumbnail.
         if (platform !== PLATFORM.YOUTUBE) {
@@ -866,6 +849,9 @@ async function updateVideoPreview() {
 }
 
 function scheduleVideoPreviewUpdate() {
+    // At once, so a submit inside the debounce cannot send a type the platform lacks.
+    mediaTypeControls.apply(platformMediaTypes(urlInput?.value.trim()));
+
     if (previewDebounceId) {
         clearTimeout(previewDebounceId);
     }
@@ -1674,6 +1660,8 @@ function onSubmitSuccess(job) {
         }
     }
 
+    // Before reset(), which needs the full option list to restore its default.
+    mediaTypeControls.apply(["video", "audio"]);
     submitForm.reset();
     typeSelect?.dispatchEvent(new Event("change"));
     hideVideoPreview();
@@ -1754,24 +1742,6 @@ duplicateJobModalEl?.addEventListener("hidden.bs.modal", () => {
 urlInput?.addEventListener("input", scheduleVideoPreviewUpdate);
 // change as fallback for edge case: autofill without input event (Safari)
 urlInput?.addEventListener("change", scheduleVideoPreviewUpdateFromChange);
-
-typeSelect?.addEventListener("change", () => {
-    if (typeSelect.value === AUDIO_TYPE) {
-        // Audio ignores quality (backend forces max): reset and disable.
-        if (qualitySelect && qualitySelect.options.length > 0) {
-            qualitySelect.selectedIndex = 0;
-        }
-        if (qualitySelect) {
-            qualitySelect.disabled = true;
-            qualitySelect.classList.add("is-disabled");
-        }
-    } else {
-        if (qualitySelect) {
-            qualitySelect.disabled = false;
-            qualitySelect.classList.remove("is-disabled");
-        }
-    }
-});
 
 settingsBtn?.addEventListener("click", (event) => {
     if (isNativeNavigation(event)) {

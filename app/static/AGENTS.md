@@ -17,6 +17,7 @@ Static files here are served by `VersionedStaticFiles` (`app/utils/assets.py`) w
 | `js/utils.js` | Generic helpers: `clamp()`, `snapTime()`, `normalizeTimeRange()`, `buildTrimId()`, `isSameTrimSelection()` (ties a pending Lalal result to its selection), `resetLalalLabel()`, `releaseLalalRun()`, `createTimeoutSignal()`, `combineAbortSignals()`, `describeAuthWarning()` (turns a `/api/info` `login_required` answer into title/message/settings-link; title is "Access still denied" when `cookies_configured` is true), `EMPTY_VALUE` |
 | `js/jobs.js` | Job list UI: rendering, pagination, filtering, live status updates |
 | `js/job.js` | Job detail view: single job display, download controls, action buttons. Its open-time snapshot is dropped if a live update arrived meanwhile or a terminal state is already shown |
+| `js/media-types.js` | `initMediaTypeControls()`: limits the dashboard Format/Quality selects to what a source offers (audio-only: MP3, original quality) |
 | `js/trim.js` | Audio trimming editor: WaveSurfer.js waveform, region markers, in/out points |
 | `js/update-status.js` | Settings → System update badges: `UPDATE_STATE_VIEW` (icon + label per state, shared with the fetchly tile), `renderUpdateState()`, `applyUpdateBadge()`; all states share one pill geometry in `style.css` (`--update-badge-*` tokens) |
 | `js/settings.js` | Settings page: form handling, watermark upload, cookie management, system stats |

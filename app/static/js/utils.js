@@ -544,6 +544,16 @@ export function detectPlatform(url) {
 }
 
 /**
+ * Media types of the URL's platform, known before any metadata lookup.
+ * @param {unknown} url
+ * @returns {string[]} both types when the platform is unknown
+ */
+export function platformMediaTypes(url) {
+    const id = detectPlatform(url);
+    return PLATFORMS.find((entry) => entry.id === id)?.mediaTypes || ["video", "audio"];
+}
+
+/**
  * Short pill label (YT / TikTok / Insta / FB) for a platform id, or "" if unknown.
  * @param {unknown} platform
  * @returns {string}
