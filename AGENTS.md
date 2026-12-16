@@ -96,6 +96,7 @@ ruff format --check .     # Format gate, as CI does (`ruff format .` fixes it)
 
 ### Building & Deploying
 - **Docker:** `tools/docker-build.sh -t fetchly:local` (runs `docker build -f docker/Dockerfile` with the resolved `FFMPEG_RELEASE_URL`, `ESSENTIA_REF` and `FFTW_VERSION`/`FFTW_MD5`; `RELEASE_TOKEN` must read the private `Gill-Bates/python-libraries` repository) — there is no Dockerfile at the repo root; the build context is the root
+- **Git object format:** the repository uses **SHA-256** (64-hex commit IDs). `actions/checkout` must be v6.1.0/v7.0.1 or newer, because older releases initialise a SHA-1 clone and fail with `couldn't find remote ref`. Do not assume 40-hex IDs for this repository's commits; the 40-hex checks on the Essentia ref concern the SHA-1 upstream and stay.
 - **Release:** tag with `vX.Y.Z` format (must match `pyproject.toml`); `.github/workflows/docker-build.yml` builds multi-arch images and pushes to Docker Hub
 
 ### Key Configuration
