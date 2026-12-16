@@ -160,6 +160,8 @@ main() {
     build_static_deps
     build_wheel "${out}"
     verify_wheel "${out}"
+    # The stage layer lands in the public mode=max registry cache, whose scan rejects any .git tree.
+    rm -rf "${SRC_DIR}"
     echo "essentia ${ref} built and verified"
 }
 
