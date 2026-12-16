@@ -68,8 +68,10 @@
     box-sizing: border-box;
 }
 
-body {
+body,
+body.app-root {
     margin: 0;
+    padding-top: 0;
     /* stylelint-disable-next-line declaration-property-value-disallowed-list */
     min-height: 100vh;
     min-height: 100dvh;
