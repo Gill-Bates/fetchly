@@ -12,6 +12,7 @@
  */
 
 import { PLATFORMS } from "./platforms.js";
+import { showToast } from "./toast.js";
 
 /**
  * @typedef {{
@@ -322,6 +323,7 @@ async function submit() {
     if (!handler) return;
 
     const generation = openGeneration;
+    const title = els.title.textContent;
     setBusy(true);
     showError("");
     try {
@@ -330,8 +332,13 @@ async function submit() {
         settle(true);
         modalInstance?.hide();
     } catch (err) {
-        if (generation !== openGeneration) return;
-        showError(err?.message || "Could not save these cookies");
+        const message = err?.message || "Could not save these cookies";
+        // A dismissed or reused dialog cannot show it, and the caller has already been answered.
+        if (generation !== openGeneration || !pendingResolve) {
+            showToast(`${title}: ${message}`, "danger");
+            return;
+        }
+        showError(message);
     } finally {
         if (generation === openGeneration) {
             setBusy(false);

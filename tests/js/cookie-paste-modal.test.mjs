@@ -11,6 +11,9 @@ import { findByClass, installFakeDom } from "./helpers/fake-dom.mjs";
 // cookie-paste.js builds its dialog node once and reuses it for every call,
 // so the body is never reset between tests here.
 const { body, activeElement, modalCalls } = installFakeDom();
+// toast.js, which reports late rejections, animates its entry.
+globalThis.requestAnimationFrame ??= () => 0;
+globalThis.window.setTimeout = () => 0;
 
 const { openCookiePasteDialog } = await import("../../app/static/js/cookie-paste.js");
 
@@ -260,6 +263,31 @@ test("a late response from a dismissed dialog cannot close the next one", async 
 
     second.root.dispatchEvent("hidden.bs.modal");
     assert.equal(await secondPending, false);
+});
+
+test("a rejection arriving after dismissal is still reported", async () => {
+    let rejectSubmit;
+    const pending = openCookiePasteDialog({
+        platform: "youtube",
+        label: "YouTube",
+        onSubmit: () => new Promise((_, reject) => {
+            rejectSubmit = reject;
+        }),
+    });
+    const { root, textarea, saveBtn } = dialogParts();
+
+    type(textarea, "PREF=f6=4");
+    saveBtn.click();
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(await pending, false);
+
+    rejectSubmit(new Error("No login cookie in this paste"));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(
+        findByClass(body, "fx-toast__message")?.textContent,
+        "Connect YouTube: No login cookie in this paste",
+    );
 });
 
 test("the dialog is wired for assistive tech", async () => {

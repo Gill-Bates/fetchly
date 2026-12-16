@@ -161,8 +161,6 @@ function _extractMessages(obj) {
     for (const key of ["detail", "error"]) {
         const val = obj[key];
         if (typeof val === "string") return val;
-        // Array.isArray must precede typeof-object to avoid treating arrays as plain objects.
-        if (Array.isArray(val)) return val.map(toErrorMessage).filter(Boolean).join("; ") || "";
         if (val != null && typeof val === "object") return toErrorMessage(val);
     }
     const values = Object.values(obj).map(toErrorMessage).filter(Boolean);
@@ -178,7 +176,7 @@ export function toErrorMessage(value) {
     if (value == null) return "";
     if (typeof value === "string") return value;
     if (Array.isArray(value)) {
-        return value.map(toErrorMessage).filter(Boolean).join("; ") || "";
+        return value.map(toErrorMessage).filter(Boolean).join("; ");
     }
     if (typeof value === "object") {
         return _extractMessages(value);
