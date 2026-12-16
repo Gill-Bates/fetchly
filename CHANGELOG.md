@@ -7,6 +7,10 @@
 - ``Changed`` Live streams and scheduled premieres are rejected until recordings are available.
 - ``Fix`` Long audio titles no longer prevent MP3 creation.
 - ``Fix`` Invalid, unavailable or disabled sources show a preview warning before download.
+- ``Fix`` A rejected cookie paste is reported even if the dialog was already closed, and pasted cookies are cleared when it closes.
+- ``Fix`` The job page reconnects after its live-update stream was closed, and on mobile, a newly added job keeps its action button through the first live update.
+- ``Fix`` Many simultaneous live updates can no longer be overwritten by an older job list, and dialogs no longer get stuck when reopened quickly.
+- ``Fix`` Job statistics on the Settings → System tab refresh by the same layout rule that shows them.
 - ``Security`` Downloads use platform-specific extractors and validate resolved share links.
 
 <details markdown="1">

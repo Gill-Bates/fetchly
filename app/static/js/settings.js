@@ -2290,8 +2290,6 @@ async function loadHostStats() {
     }
 }
 
-const JOB_STATS_MOBILE_QUERY = "(max-width: 767.98px)";
-
 /**
  * Refresh the dashboard stat tiles that mobile moves onto the System tab.
  * The row is server-rendered, so this only has to catch what changed while
@@ -2299,7 +2297,8 @@ const JOB_STATS_MOBILE_QUERY = "(max-width: 767.98px)";
  */
 async function refreshJobStats() {
     const row = document.querySelector(".settings-job-stats");
-    if (!row || !window.matchMedia(JOB_STATS_MOBILE_QUERY).matches) return;
+    // style.css owns the breakpoint: it hides this row wherever the dashboard shows the tiles.
+    if (!row || window.getComputedStyle(row).display === "none") return;
 
     let stats;
     try {

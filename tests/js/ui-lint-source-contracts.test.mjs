@@ -28,6 +28,17 @@ const jobs = await read("jobs.js");
 const settings = await read("settings.js");
 const css = await readFile(new URL("../../app/static/style.css", import.meta.url), "utf8");
 
+test("breakpoints: jobs.js matches the compact-surface query, settings.js holds none", () => {
+    const query = jobs.match(/const MOBILE_BREAKPOINT = "([^"]+)";/)?.[1];
+    assert.ok(query, "MOBILE_BREAKPOINT not found");
+    const styleRules = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    assert.ok(
+        styleRules.includes(`@media ${query} { .jobs-mobile-list { display: flex; flex-direction: column; } .jobs-desktop-view { display: none; }`),
+        "style.css does not swap the jobs surfaces on MOBILE_BREAKPOINT",
+    );
+    assert.doesNotMatch(settings, /\((?:min|max)-width:/);
+});
+
 /** Replaces `needle` exactly once, so a stale mutation fails loudly. */
 function mutate(source, needle, replacement) {
     assert.equal(source.split(needle).length, 2, `mutation anchor not unique: ${needle}`);
