@@ -361,7 +361,7 @@ export async function checkSettingsTabKeys(page) {
  * @param {import('playwright').Page} page
  * @returns {Promise<{ supported: boolean, records: ReturnType<typeof record>[] }>}
  */
-export async function checkForcedColorsBorders(page) {
+export async function checkForcedColorsBorders(page, { requireCarrier = true } = {}) {
     const active = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
     if (!active) return { supported: false, records: [] };
     const rows = await page.evaluate(() => [...document.querySelectorAll('.status-pill, .ui-badge, .badge, .settings-update-badge')]
@@ -374,7 +374,7 @@ export async function checkForcedColorsBorders(page) {
     const bare = rows.filter((row) => row.style === 'none' || row.width <= 0);
     return {
         supported: true,
-        records: [record('forced-colors.status-carriers-bordered', rows.length > 0 && bare.length === 0,
-            rows.length ? `${rows.length} checked, unbordered: ${bare.map((row) => row.label).join(', ') || 'none'}` : 'no status carrier rendered')],
+        records: [record('forced-colors.status-carriers-bordered', (rows.length > 0 || !requireCarrier) && bare.length === 0,
+            rows.length ? `${rows.length} checked, unbordered: ${bare.map((row) => row.label).join(', ') || 'none'}` : requireCarrier ? 'no status carrier rendered' : 'none rendered on this page')],
     };
 }

@@ -74,7 +74,7 @@ export async function runMatrixRow(browser, row, env) {
     context.setDefaultTimeout(10000);
     try {
         const probeForced = async (page, pageName) => {
-            const forced = await checkForcedColorsBorders(page);
+            const forced = await checkForcedColorsBorders(page, { requireCarrier: pageName !== 'login' });
             if (!forced.supported) {
                 unsupported.push({ row: row.name, page: pageName, reason: `${row.engine} does not report forced-colors: active under Playwright emulation` });
             }

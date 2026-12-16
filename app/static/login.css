@@ -247,11 +247,6 @@ body::after {
     box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.25);
 }
 
-.login-card .form-control:focus-visible,
-.login-card .btn-primary:focus-visible {
-    outline: 2px solid #c7d2fe;
-    outline-offset: 2px;
-}
 
 /* Honeypot field (Hidden Captcha) -- visually hidden from humans, tempting to bots */
 .hp-field {
