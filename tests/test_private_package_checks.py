@@ -3,6 +3,7 @@
 # tests/test_private_package_checks.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
+
 """The private gillbates-* packages must leave the build as compiled code only.
 Both gates are exercised directly: the wheel/tree allowlist and the registry cache layer scan.
 """

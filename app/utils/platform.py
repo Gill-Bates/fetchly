@@ -18,10 +18,19 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 from urllib.parse import parse_qs, urlparse
 
+from .platform_registry import (
+    COOKIE_PLATFORMS,
+    PLATFORM_FACEBOOK,
+    PLATFORM_INSTAGRAM,
+    PLATFORM_TIKTOK,
+    PLATFORM_YOUTUBE,
+    PLATFORMS,
+    platform_for_host,
+)
 from .youtube import clean_pasted_url, validate_youtube_url
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 # Netscape cookie file names, keyed by platform. Read-only so a stray write
 # cannot change which jar reaches yt-dlp.
@@ -67,21 +76,13 @@ def detect_platform(url: str | None) -> str | None:
     if not host:
         return None
 
-    if host == "youtu.be" or host.endswith((".youtu.be", ".youtube.com")) or host == "youtube.com":
-        return PLATFORM_YOUTUBE
-    if host == "tiktok.com" or host.endswith(".tiktok.com"):
-        return PLATFORM_TIKTOK
-    if host == "instagram.com" or host.endswith(".instagram.com") or host in _INSTAGRAM_EXACT_HOSTS:
-        return PLATFORM_INSTAGRAM
-    if host == "facebook.com" or host.endswith(".facebook.com") or host in _FACEBOOK_EXACT_HOSTS:
-        return PLATFORM_FACEBOOK
-
-    return None
+    platform = platform_for_host(host)
+    return platform.id if platform else None
 
 
 def platform_label(platform: str | None) -> str:
     """Return the short pill label for a platform identifier (default: empty)."""
-    return _PLATFORM_LABELS.get(platform or "", "")
+    return next((p.pill_label for p in PLATFORMS if p.id == platform), "")
 
 
 def _validate_tiktok_url(url: str) -> tuple[bool, str]:
@@ -151,7 +152,7 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     error = "Invalid Facebook URL. Expected a Facebook video, reel, story, or share link."
 
     # Short share hosts: fb.watch/<code>, fb.gg/<code>
-    if host in _FACEBOOK_EXACT_HOSTS:
+    if host in _FACEBOOK_SHORT_HOSTS:
         if len(segments) >= 1 and _FACEBOOK_CODE_RE.fullmatch(segments[0]):
             return True, ""
         return False, error
@@ -198,6 +199,19 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     return False, error
 
 
+_PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = MappingProxyType(
+    {
+        PLATFORM_YOUTUBE: validate_youtube_url,
+        PLATFORM_TIKTOK: _validate_tiktok_url,
+        PLATFORM_INSTAGRAM: _validate_instagram_url,
+        PLATFORM_FACEBOOK: _validate_facebook_url,
+    }
+)
+# A registered host without a path grammar must never reach yt-dlp.
+if set(_PATH_VALIDATORS) != {p.id for p in PLATFORMS}:
+    raise RuntimeError("Every registered platform needs exactly one path validator")
+
+
 def validate_media_url(url: str | None) -> tuple[bool, str]:
     """Validate a URL against all supported platforms. Returns ``(is_valid,
     error_message)``; the message is empty when valid.
@@ -228,16 +242,8 @@ def validate_media_url(url: str | None) -> tuple[bool, str]:
         return False, "URL must not use a custom port"
 
     platform = detect_platform(value)
-    if platform == PLATFORM_YOUTUBE:
-        return validate_youtube_url(value)
-    if platform == PLATFORM_TIKTOK:
-        return _validate_tiktok_url(value)
-    if platform == PLATFORM_INSTAGRAM:
-        return _validate_instagram_url(value)
-    if platform == PLATFORM_FACEBOOK:
-        return _validate_facebook_url(value)
+    if platform is not None:
+        return _PATH_VALIDATORS[platform](value)
 
-    return (
-        False,
-        "Unsupported URL. Supported platforms: YouTube, TikTok, Instagram, Facebook.",
-    )
+    names = ", ".join(p.name for p in PLATFORMS)
+    return False, f"Unsupported URL. Supported platforms: {names}."

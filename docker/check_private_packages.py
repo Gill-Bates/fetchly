@@ -3,6 +3,7 @@
 # docker/check_private_packages.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
+
 """Allowlist for the private gillbates-* packages: compiled modules, re-export stubs, data and licenses only.
 
 ``wheels DIR`` checks built wheels (libs stage); ``tree SITE_PACKAGES`` checks the installed result

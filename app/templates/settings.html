@@ -609,12 +609,7 @@
                     Cookies
                 </h2>
                 <div class="settings-grid settings-security-grid settings-grid--cols-2" id="cookieTiles">
-                    {% for platform in [
-                    {"id": "youtube", "label": "YouTube"},
-                    {"id": "tiktok", "label": "TikTok"},
-                    {"id": "instagram", "label": "Instagram"},
-                    {"id": "facebook", "label": "Facebook"},
-                    ] %}
+                    {% for platform in cookie_platforms %}
                     {% set cookie_status = (cookie_statuses | selectattr("platform", "equalto", platform.id) | first) %}
                     <div class="settings-grid-item">
                         <div class="ui-card h-100">
@@ -627,7 +622,7 @@
                                             <span class="platform-pill__icon platform-pill__icon--{{ platform.id }}"
                                                 aria-hidden="true"></span>
                                         </span>
-                                        <span class="cookie-tile-name">{{ platform.label }}</span>
+                                        <span class="cookie-tile-name">{{ platform.name }}</span>
                                         {% set status_value = cookie_status.status if cookie_status else 'missing' %}
                                         {% set is_authenticated = cookie_status.authenticated if cookie_status else
                                         false %}

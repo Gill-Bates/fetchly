@@ -18,6 +18,7 @@ A new platform also needs a path validator in ``platform.py`` and its
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass
 from typing import Final
 
@@ -180,4 +181,4 @@ def render_client_module() -> str:
 
 
 if __name__ == "__main__":
-    print(render_client_module(), end="")
+    sys.stdout.write(render_client_module())

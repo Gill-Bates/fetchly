@@ -11,20 +11,7 @@
  * failure would discard hard-to-reproduce text, so the error shows in place.
  */
 
-/** Where the user must be signed in for the copied header to be worth anything. */
-const PLATFORM_SITES = {
-    youtube: "https://www.youtube.com",
-    tiktok: "https://www.tiktok.com",
-    instagram: "https://www.instagram.com",
-    facebook: "https://www.facebook.com",
-};
-
-const PLATFORM_PLACEHOLDERS = {
-    youtube: "curl 'https://www.youtube.com/' -H 'cookie: SID=…; __Secure-3PSID=…'",
-    tiktok: "curl 'https://www.tiktok.com/' -H 'cookie: sessionid=…; tt_csrf_token=…'",
-    instagram: "curl 'https://www.instagram.com/' -H 'cookie: sessionid=…; csrftoken=…'",
-    facebook: "curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'",
-};
+import { PLATFORMS } from "./platforms.js";
 
 /**
  * @typedef {{
@@ -394,6 +381,7 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
     openGeneration += 1;
 
     submitHandler = onSubmit;
+    const cookies = PLATFORMS.find((entry) => entry.id === platform)?.cookies;
     els.root.setAttribute("data-cookie-platform", platform);
     els.platformBadge.className = `platform-pill platform-pill--${platform} cookie-connect-platform`;
     els.platformIcon.className =
@@ -402,9 +390,9 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
     els.subtitle.textContent =
         `Import your signed-in ${label} session for restricted or private downloads.`;
     els.textarea.value = "";
-    els.textarea.placeholder = PLATFORM_PLACEHOLDERS[platform]
+    els.textarea.placeholder = cookies?.pasteExample
         || `curl 'https://${platform}.com/' -H 'cookie: session=…'`;
-    renderSteps(els.steps, label, PLATFORM_SITES[platform] || `https://${platform}.com`);
+    renderSteps(els.steps, label, cookies?.siteUrl || `https://${platform}.com`);
     showError("");
     setBusy(false);
 

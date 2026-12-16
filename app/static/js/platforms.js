@@ -1,0 +1,73 @@
+// Generated from app/utils/platform_registry.py. Do not edit; regenerate with:
+// python -m app.utils.platform_registry > app/static/js/platforms.js
+export const PLATFORMS = Object.freeze([
+    {
+        "id": "youtube",
+        "name": "YouTube",
+        "pillLabel": "YT",
+        "hosts": [
+            "m.youtube.com",
+            "music.youtube.com",
+            "www.youtu.be",
+            "www.youtube.com",
+            "youtu.be",
+            "youtube.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": {
+            "siteUrl": "https://www.youtube.com",
+            "pasteExample": "curl 'https://www.youtube.com/' -H 'cookie: SID=…; __Secure-3PSID=…'"
+        }
+    },
+    {
+        "id": "tiktok",
+        "name": "TikTok",
+        "pillLabel": "TikTok",
+        "hosts": [
+            "tiktok.com"
+        ],
+        "hostSuffixes": [
+            ".tiktok.com"
+        ],
+        "cookies": {
+            "siteUrl": "https://www.tiktok.com",
+            "pasteExample": "curl 'https://www.tiktok.com/' -H 'cookie: sessionid=…; tt_csrf_token=…'"
+        }
+    },
+    {
+        "id": "instagram",
+        "name": "Instagram",
+        "pillLabel": "Insta",
+        "hosts": [
+            "instagr.am",
+            "instagram.com",
+            "www.instagr.am"
+        ],
+        "hostSuffixes": [
+            ".instagram.com"
+        ],
+        "cookies": {
+            "siteUrl": "https://www.instagram.com",
+            "pasteExample": "curl 'https://www.instagram.com/' -H 'cookie: sessionid=…; csrftoken=…'"
+        }
+    },
+    {
+        "id": "facebook",
+        "name": "Facebook",
+        "pillLabel": "FB",
+        "hosts": [
+            "facebook.com",
+            "fb.gg",
+            "fb.watch",
+            "www.fb.gg",
+            "www.fb.watch"
+        ],
+        "hostSuffixes": [
+            ".facebook.com"
+        ],
+        "cookies": {
+            "siteUrl": "https://www.facebook.com",
+            "pasteExample": "curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'"
+        }
+    }
+]);

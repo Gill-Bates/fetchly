@@ -26,6 +26,8 @@
  * are YouTube copy-paste/thumbnail conveniences.
  */
 
+import { PLATFORMS } from "./platforms.js";
+
 export const EMPTY_VALUE = "–";  // U+2013 EN DASH, placeholder for missing values
 
 export const SNAP_INTERVAL_SECONDS = 0.5;
@@ -508,7 +510,7 @@ export function isValidYouTubeUrl(url) {
     return normalizeYouTubeUrl(url) !== null;
 }
 
-// Supported platform identifiers (must match app/utils/platform.py).
+// Identifiers the UI branches on; the full set is in platforms.js.
 export const PLATFORM = Object.freeze({
     YOUTUBE: "youtube",
     TIKTOK: "tiktok",
@@ -516,20 +518,11 @@ export const PLATFORM = Object.freeze({
     FACEBOOK: "facebook",
 });
 
-const PLATFORM_PILL_LABELS = Object.freeze({
-    [PLATFORM.YOUTUBE]: "YT",
-    [PLATFORM.TIKTOK]: "TikTok",
-    [PLATFORM.INSTAGRAM]: "Insta",
-    [PLATFORM.FACEBOOK]: "FB",
-});
-
-const FACEBOOK_EXACT_HOSTS = Object.freeze(["fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"]);
-
 /**
  * Detect the platform of a URL purely from its host. No UI toggles.
  * Mirrors detect_platform() in app/utils/platform.py.
  * @param {unknown} url
- * @returns {string|null} one of PLATFORM.* or null when unsupported
+ * @returns {string|null} a registered platform id, or null when unsupported
  */
 export function detectPlatform(url) {
     if (!url || typeof url !== "string") return null;
@@ -544,19 +537,10 @@ export function detectPlatform(url) {
     }
     if (!host) return null;
 
-    if (host === "youtu.be" || host === "www.youtu.be" || ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) {
-        return PLATFORM.YOUTUBE;
-    }
-    if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
-        return PLATFORM.TIKTOK;
-    }
-    if (host === "instagram.com" || host.endsWith(".instagram.com") || host === "instagr.am" || host === "www.instagr.am") {
-        return PLATFORM.INSTAGRAM;
-    }
-    if (host === "facebook.com" || host.endsWith(".facebook.com") || FACEBOOK_EXACT_HOSTS.includes(host)) {
-        return PLATFORM.FACEBOOK;
-    }
-    return null;
+    const match = PLATFORMS.find(
+        (entry) => entry.hosts.includes(host) || entry.hostSuffixes.some((suffix) => host.endsWith(suffix)),
+    );
+    return match ? match.id : null;
 }
 
 /**
@@ -565,7 +549,15 @@ export function detectPlatform(url) {
  * @returns {string}
  */
 export function platformPillLabel(platform) {
-    return PLATFORM_PILL_LABELS[platform] || "";
+    return PLATFORMS.find((entry) => entry.id === platform)?.pillLabel || "";
+}
+
+/**
+ * Supported platform names as an English "or" list, for user-facing messages.
+ * @returns {string}
+ */
+export function platformNamesText() {
+    return new Intl.ListFormat("en", { type: "disjunction" }).format(PLATFORMS.map((entry) => entry.name));
 }
 
 /**

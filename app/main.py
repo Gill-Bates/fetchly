@@ -60,6 +60,7 @@ from .routes.media import init_media, resolve_job_path
 from .routes.share import init_share
 from .routes.trim import init_trim
 from .runtime.governor import GovernorConfig, governor
+from .runtime.gunicorn_logging import install_access_log_filter
 from .utils.assets import VersionedStaticFiles, asset_url
 from .utils.cookies import ensure_data_cookies_dir
 from .utils.db import (
@@ -103,6 +104,7 @@ from .workers.worker import (
 )
 
 logger = logging.getLogger(__name__)
+install_access_log_filter()
 
 type EventPayload = dict[str, Any]
 type EventQueue = asyncio.Queue[EventPayload]

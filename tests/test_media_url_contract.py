@@ -16,6 +16,7 @@ not change when the frontend is reduced to a cheap host/scheme check.
 """
 
 import unittest
+from pathlib import Path
 
 from app.utils.platform import (
     PLATFORM_FACEBOOK,
@@ -25,6 +26,7 @@ from app.utils.platform import (
     detect_platform,
     validate_media_url,
 )
+from app.utils.platform_registry import render_client_module
 from app.utils.youtube import normalize_info_url
 
 # Known-valid URLs, grouped so a failure names the grammar at fault.
@@ -171,6 +173,12 @@ class NormalizeInfoUrlTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 self.assertEqual(normalize_info_url(url), url)
+
+
+class ClientRegistryTests(unittest.TestCase):
+    def test_browser_module_matches_the_registry(self) -> None:
+        module = Path(__file__).resolve().parents[1] / "app/static/js/platforms.js"
+        self.assertEqual(module.read_text(encoding="utf-8"), render_client_module())
 
 
 if __name__ == "__main__":

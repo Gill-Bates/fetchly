@@ -6,7 +6,7 @@
 import { AUDIO_TYPE, CONFIG, DOWNLOADABLE_STATUSES, RETRYABLE_STATUSES, STATUS_META, TERMINAL_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs, fetchResolvedThumbnail, fetchStats, submitJob, fetchVideoInfo, toErrorMessage } from "./api.js";
 import { reportWarning } from "./errors.js";
-import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload } from "./utils.js";
+import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText } from "./utils.js";
 import { createPlatformPill, prependJob, loadMore, applyJobUpdate, getJobById, applyStoredJobTitleFilter, formatCreatedText, isMobileJobsView, buildDesktopEmptyState, buildMobileEmptyState, hasLimitedPlayback } from "./jobs.js";
 import { refreshCurrentJob, setCurrentJob } from "./current-job.js";
 import { EVENT_NAMES, dispatchJobUpdate, getLiveUpdateEpoch, hasLiveUpdateSince, setEventStreamEnabled } from "./events.js";
@@ -855,7 +855,7 @@ async function updateVideoPreview() {
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        setText(metaSummary, "Enter a valid public YouTube, TikTok, Instagram, or Facebook URL to load preview metadata.");
+        setText(metaSummary, `Enter a valid public ${platformNamesText()} URL to load preview metadata.`);
         setText(metaFormats, EMPTY_VALUE);
     } finally {
         if (previewAbortController === controller) {
@@ -1695,7 +1695,7 @@ submitForm?.addEventListener("submit", async (event) => {
     try {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
-            setError("Unsupported URL. Please enter a valid YouTube, TikTok, Instagram, or Facebook link.");
+            setError(`Unsupported URL. Please enter a valid ${platformNamesText()} link.`);
             return;
         }
 

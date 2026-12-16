@@ -72,6 +72,7 @@ from ..utils.platform import (
     detect_platform,
     validate_media_url,
 )
+from ..utils.platform_registry import PLATFORMS
 from ..utils.public_url import normalize_public_hostname
 from ..utils.template_filters import is_lalala_configured, public_settings
 from ..utils.updates import RefreshCooldownError, get_update_status
@@ -619,20 +620,7 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
 
 
 _THUMBNAIL_ALLOWED_SUFFIXES: frozenset[str] = frozenset(
-    {
-        # TikTok CDN domains
-        ".tiktokcdn.com",
-        ".tiktokcdn-us.com",
-        ".ttwstatic.com",
-        ".tiktokv.com",
-        ".byteimg.com",
-        ".ibyteimg.com",
-        ".muscdn.com",
-        # Instagram / Facebook CDN domains
-        ".cdninstagram.com",
-        ".fbcdn.net",
-        ".facebook.com",
-    }
+    suffix for platform in PLATFORMS for suffix in platform.thumbnail_host_suffixes
 )
 _THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024  # 2 MiB
 _THUMBNAIL_ALLOWED_TYPES: frozenset[str] = frozenset(

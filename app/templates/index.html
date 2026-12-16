@@ -31,8 +31,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
                 <div class="row g-3 align-items-end">
                     <div class="col-12">
-                        <label class="form-label fw-medium" for="urlInput">Paste a YouTube, TikTok, Instagram, or
-                            Facebook link</label>
+                        <label class="form-label fw-medium" for="urlInput">Paste a {{ platform_names_text }} link</label>
                         <input class="form-control form-control-lg ui-input" id="urlInput" name="url"
                             placeholder="https://www.youtube.com/watch?v=..." required aria-describedby="formError">
 

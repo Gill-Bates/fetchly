@@ -53,7 +53,7 @@ for compatibility with images that set them.
 | Variable | Default | Description |
 |---|---|---|
 | `TZ` | `Etc/UTC` | Keep at UTC. Logs are always UTC; the UI shows times in the browser's time zone |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error`. Successful requests for `/static/`, `/events` and `/health` are logged only at `debug` |
 | `WORKERS` | `1` | Gunicorn processes — **must remain `1`** |
 | `TIMEOUT` | `60` | Gunicorn worker timeout (container) |
 | `GRACEFUL_TIMEOUT` | `15` | Shutdown budget before SIGKILL (container) |

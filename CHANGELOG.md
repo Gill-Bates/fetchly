@@ -1,3 +1,9 @@
+## [2.0.0] - 202x-xx-xx
+
+
+<details markdown="1">
+<summary>Previous versions...</summary>
+
 ## [1.3.4] - 2026-12-16
 - ``New`` **Check now** in Settings → System asks GitHub again instead of showing the cached answer. It works once every 15 minutes, and the button shows when it is available again.
 - ``New`` Docker Hub keeps only the newest release: its version tag and `latest`. Older version tags are removed after each stable release, so do not pin a version.
@@ -14,8 +20,6 @@
 - ``Fix`` The example `Caddyfile` no longer replaces fetchly's Content-Security-Policy and security headers, so the waveform stylesheet nonce and YouTube thumbnails keep working behind Caddy. It also uses a 1 s upstream keep-alive, plain HSTS without `preload`, and a 10 MB request limit.
 - ``Security`` Downloads and previews can only reach files inside a job's own directory; the database, cookie jars and caches are out of reach.
 - ``Security`` Country flags are served by fetchly itself; the browser no longer contacts `cdn.jsdelivr.net` and the Content-Security-Policy no longer allows it.
-<details markdown="1">
-<summary>Previous versions...</summary>
 
 ## [1.3.3] - 2026-11-17
 

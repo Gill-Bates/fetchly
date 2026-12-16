@@ -27,6 +27,7 @@ from .db import (
 )
 from .duration import format_clock
 from .platform import detect_platform, platform_label
+from .platform_registry import COOKIE_PLATFORMS, platform_names_text
 
 __all__ = [
     "FileSize",
@@ -221,3 +222,5 @@ def register_filters(templates: Jinja2Templates) -> None:
     # Exposed as a global (not a filter) so every page's base.html can embed the
     # status contract in its bootstrap data without the route handlers passing it.
     templates.env.globals["status_contract"] = status_contract
+    templates.env.globals["cookie_platforms"] = COOKIE_PLATFORMS
+    templates.env.globals["platform_names_text"] = platform_names_text()
