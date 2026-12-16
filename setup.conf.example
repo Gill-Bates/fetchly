@@ -36,7 +36,7 @@ export TZ="Etc/UTC"
 export UVICORN_RELOAD="1"
 export UVICORN_RELOAD_EXCLUDES="data,.git"
 export UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN="10"
-export FETCHLY_SECRET_KEY="6aYYQkYINahrxpbm4il9EhnmMloqmzH0+Bg2zGsdew4=" # Dummy DEV-Key |  head -c 32 /dev/urandom | base64
+export FETCHLY_SECRET_KEY="<generate-a-long-random-secret>"
 cd /opt/fetchly && source .venv/bin/activate && python run.py
 
 
@@ -45,7 +45,7 @@ docker compose down && docker compose pull && docker compose up -d
 
 
 # --- Build and push image (with BuildKit caching) ---
-export RELEASE_TOKEN="${RELEASE_TOKEN:-$(gh auth token)}" && : "${RELEASE_TOKEN:?no token: run gh auth login or export RELEASE_TOKEN}" && \
+export RELEASE_TOKEN="<github-token-with-read-access-to-python-libraries>"
 PROJECT="fetchly" && \
 REGISTRY="docker.cirrio.de" && \
 cd "/opt/${PROJECT}" && \
@@ -128,7 +128,7 @@ cd /opt/fetchly
 rm -f audit.log && \
 UI_LINT_BASE_URL=http://localhost:8000 \
 UI_LINT_USERNAME=admin \
-UI_LINT_PASSWORD=admin \
+UI_LINT_PASSWORD="<ui-lint-admin-password>"
 UI_LINT_BROWSERS=chromium,webkit,firefox \
 UI_LINT_BROWSER_CONCURRENCY=2 \
 UI_LINT_DEVICE_CONCURRENCY=2 \
