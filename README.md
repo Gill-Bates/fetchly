@@ -84,7 +84,7 @@ finished downloads without handing your media to another service.
 | --- | --- |
 | **Download everywhere** | Video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch. SoundCloud, Mixcloud, Bandcamp, and Apple Podcasts download as audio. |
 | **Live dashboard** | Follow every job from queued through downloading and analysis to finished, cancelled, or failed. |
-| **Quality choice** | Pick a quality, then Source, H.264, H.265, or AV1 for the highest tier. |
+| **Quality choice** | Pick a quality, then Source, H.264, H.265, or AV1 for the highest tier. AV1 needs an AV1-capable device (iPhone 15 Pro and newer). |
 | **Watermark** | Burn the fetchly logo or your own SVG/PNG, plus your hostname, into every video. Optional. |
 | **Visual trimming** | Cut audio on an interactive waveform before you download. |
 | **BPM detection** | Tempo and beat confidence guide trimming and land in the MP3's `TBPM` ID3 tag. |
