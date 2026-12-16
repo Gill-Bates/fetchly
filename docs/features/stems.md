@@ -5,7 +5,7 @@ fetchly can split a finished audio job into **vocals** and **instrumental** usin
 an activation key.
 
 <p align="center">
-  <a href="https://www.lalal.ai/"><img src="../../assets/img/lalal_ai.svg" alt="Lalal.ai" width="130"></a>
+  <a href="https://www.lalal.ai/"><img src="../assets/img/lalal_ai.svg" alt="Lalal.ai" width="130"></a>
 </p>
 
 ## Connecting your account
