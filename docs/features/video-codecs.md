@@ -26,7 +26,7 @@ compression efficiency and playback support.
 
 | Codec | Compression efficiency | Playback support | Typical use on platforms |
 |---|---|---|---|
-| **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by all four platforms, but on YouTube only up to 1080p |
+| **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by YouTube, TikTok, Instagram, and Facebook, but on YouTube only up to 1080p |
 | **H.265** (HEVC) | More efficient than H.264 at comparable quality | Needs HEVC support in the player and device | Selected when the platform offers an HEVC rendition |
 | **VP9** | More efficient than H.264 at comparable quality | Depends on device, player and container | YouTube's high-resolution renditions |
 | **AV1** | High compression efficiency; results depend on content and encoder settings | Needs an AV1 decoder; hardware support varies by device | YouTube's high-resolution renditions, where available |

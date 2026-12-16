@@ -58,6 +58,15 @@
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/tiktok_white.svg"><img src=".github/img/social/tiktok_black.svg" alt="TikTok" width="24"></picture> | **TikTok** | ✅ | ✅ |
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/instagram_white.svg"><img src=".github/img/social/instagram_black.svg" alt="Instagram" width="24"></picture> | **Instagram** | ✅ | ✅ |
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/facebook_white.svg"><img src=".github/img/social/facebook_black.svg" alt="Facebook" width="24"></picture> | **Facebook** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/soundcloud_white.svg"><img src=".github/img/social/soundcloud_black.svg" alt="SoundCloud" width="24"></picture> | **SoundCloud** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/mixcloud_white.svg"><img src=".github/img/social/mixcloud_black.svg" alt="Mixcloud" width="24"></picture> | **Mixcloud** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/bandcamp_white.svg"><img src=".github/img/social/bandcamp_black.svg" alt="Bandcamp" width="24"></picture> | **Bandcamp** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/applepodcasts_white.svg"><img src=".github/img/social/applepodcasts_black.svg" alt="Apple Podcasts" width="24"></picture> | **Apple Podcasts** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/vimeo_white.svg"><img src=".github/img/social/vimeo_black.svg" alt="Vimeo" width="24"></picture> | **Vimeo** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/dailymotion_white.svg"><img src=".github/img/social/dailymotion_black.svg" alt="Dailymotion" width="24"></picture> | **Dailymotion** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/reddit_white.svg"><img src=".github/img/social/reddit_black.svg" alt="Reddit" width="24"></picture> | **Reddit** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitter_white.svg"><img src=".github/img/social/twitter_black.svg" alt="X" width="24"></picture> | **X** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitch_white.svg"><img src=".github/img/social/twitch_black.svg" alt="Twitch" width="24"></picture> | **Twitch** | ✅ | ✅ |
 
 
 ## Download, shape, share

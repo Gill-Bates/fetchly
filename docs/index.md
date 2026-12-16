@@ -39,7 +39,7 @@ a volume you control.
 
     ---
 
-    Video or audio from YouTube, TikTok, Instagram, and Facebook, with format and
+    Video or audio from the [supported platforms](#supported-platforms), with format and
     quality picked from menus instead of `yt-dlp` flags.
 
     [:octicons-arrow-right-24: Downloads](features/downloads.md)
@@ -152,6 +152,15 @@ docker run --rm \
 | <img src="assets/img/social/tiktok_black.svg" alt="" class="fy-platform-icon"> | **TikTok** | :material-check: | :material-check: |
 | <img src="assets/img/social/instagram_black.svg" alt="" class="fy-platform-icon"> | **Instagram** | :material-check: | :material-check: |
 | <img src="assets/img/social/facebook_black.svg" alt="" class="fy-platform-icon"> | **Facebook** | :material-check: | :material-check: |
+| <img src="assets/img/social/soundcloud_black.svg" alt="" class="fy-platform-icon"> | **SoundCloud** | — | :material-check: |
+| <img src="assets/img/social/mixcloud_black.svg" alt="" class="fy-platform-icon"> | **Mixcloud** | — | :material-check: |
+| <img src="assets/img/social/bandcamp_black.svg" alt="" class="fy-platform-icon"> | **Bandcamp** | — | :material-check: |
+| <img src="assets/img/social/applepodcasts_black.svg" alt="" class="fy-platform-icon"> | **Apple Podcasts** | — | :material-check: |
+| <img src="assets/img/social/vimeo_black.svg" alt="" class="fy-platform-icon"> | **Vimeo** | :material-check: | :material-check: |
+| <img src="assets/img/social/dailymotion_black.svg" alt="" class="fy-platform-icon"> | **Dailymotion** | :material-check: | :material-check: |
+| <img src="assets/img/social/reddit_black.svg" alt="" class="fy-platform-icon"> | **Reddit** | :material-check: | :material-check: |
+| <img src="assets/img/social/twitter_black.svg" alt="" class="fy-platform-icon"> | **X** | :material-check: | :material-check: |
+| <img src="assets/img/social/twitch_black.svg" alt="" class="fy-platform-icon"> | **Twitch** | :material-check: | :material-check: |
 
 Public URLs work without account cookies. Age- or login-gated content may work after
 importing a current signed-in session under **Settings → Integrations**; platforms can
