@@ -193,7 +193,7 @@ Every redeem failure returns the same `404` page. See
 | `POST /api/settings/watermark-logo` | 10/min | Install a logo (multipart `file`, PNG, max 2 MB) |
 | `DELETE /api/settings/watermark-logo` | 10/min | Remove it; the bundled artwork applies again |
 
-Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `enable_authentication`,
+Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `embed_video_metadata`, `enable_authentication`,
 `admin_username`, `admin_password`, `download_concurrent_fragments`, `download_output_mode`,
 `video_watermark`, `lalalaai_duration_guard`, `share_link_max_uses`,
 `public_hostname`, `disabled_platforms`, plus the runtime limits — `session_max_days`,

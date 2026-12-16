@@ -117,6 +117,38 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
                 quality=quality,
             )
 
+    def _embed_cmd(self, *, embed: bool, quality: str = "max", media_type: str = "video", **kwargs) -> list[str]:
+        with patch.object(worker, "_download_tuning", return_value=(3, "universal")):
+            return worker._build_ytdlp_cmd(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "/tmp/out.%(ext)s",
+                media_type=media_type,
+                quality=quality,
+                embed_metadata=embed,
+                **kwargs,
+            )
+
+    def test_video_embeds_metadata_only_when_the_setting_is_on(self):
+        for quality in ("max", "720"):
+            self.assertIn("--embed-metadata", self._embed_cmd(embed=True, quality=quality))
+            self.assertNotIn("--embed-metadata", self._embed_cmd(embed=False, quality=quality))
+
+    def test_audio_only_platform_keeps_embedding_regardless_of_the_setting(self):
+        cmd = worker._build_ytdlp_cmd(
+            "https://soundcloud.com/artist/track",
+            "/tmp/out.%(ext)s",
+            media_type="audio",
+            quality="max",
+            lossless_audio=True,
+            concurrent_fragments=3,
+            output_mode="universal",
+            embed_metadata=False,
+        )
+        self.assertIn("--embed-metadata", cmd)
+
+    def test_re_encode_passes_keep_metadata_and_chapters(self):
+        self.assertEqual(worker._KEEP_METADATA_ARGS, ("-map_metadata", "0", "-map_chapters", "0"))
+
     def test_universal_is_kept_by_sorting_not_by_re_encoding(self):
         cmd = self._cmd(mode="universal")
         sort = cmd[cmd.index("-S") + 1]

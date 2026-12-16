@@ -16,6 +16,7 @@ limits**.
 | Retention | Retention | `retention_days` | `0`–`365` | `0` (unlimited) |
 | Enable Job History | Retention | `enable_job_history` | on/off | on |
 | Start Download after Processing | Retention | `download_auto_start` | on/off | on |
+| Embed video metadata | Processing | `embed_video_metadata` | on/off | on |
 | Public hostname | Sharing | `public_hostname` | hostname or IP | empty |
 | Share link max uses | Sharing | `share_link_max_uses` | `0`–`10000` | `0` (unlimited) |
 

@@ -25,6 +25,7 @@ class RuntimeSettingsTests(WebAppTestCase):
         expected = {
             "enable_job_history": True,
             "download_auto_start": True,
+            "embed_video_metadata": True,
             "download_concurrent_fragments": 0,
             "download_worker_count": 0,
             "download_timeout_minutes": 60,
@@ -45,6 +46,7 @@ class RuntimeSettingsTests(WebAppTestCase):
         self.assertIn('name="enable_job_history" checked', settings_page.text)
         self.assertIn('id="downloadAutoStart"', settings_page.text)
         self.assertIn('name="download_auto_start" checked', settings_page.text)
+        self.assertIn('name="embed_video_metadata" checked', settings_page.text)
 
     def test_download_auto_start_setting_persists_and_reaches_the_dashboard(self) -> None:
         response = self._post_settings({"download_auto_start": False})
@@ -62,6 +64,18 @@ class RuntimeSettingsTests(WebAppTestCase):
 
         index_page = self.client.get("/")
         self.assertIn('data-download-auto-start="true"', index_page.text)
+
+    def test_embed_video_metadata_setting_persists_and_reaches_the_api(self) -> None:
+        response = self._post_settings({"embed_video_metadata": False})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(db.get_settings()["embed_video_metadata"])
+        self.assertFalse(self.client.get("/api/settings").json()["embed_video_metadata"])
+        self.assertNotIn('name="embed_video_metadata" checked', self.client.get("/settings").text)
+
+        response = self._post_settings({"embed_video_metadata": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(db.get_settings()["embed_video_metadata"])
+        self.assertTrue(self.client.get("/api/settings").json()["embed_video_metadata"])
 
     def test_disabled_platforms_round_trip_as_a_list(self) -> None:
         payload = self.client.get("/api/settings").json()

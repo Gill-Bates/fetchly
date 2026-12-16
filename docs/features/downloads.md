@@ -165,6 +165,14 @@ H.264/AAC in MP4 and are therefore universally playable regardless of this setti
     says so. Under **AV1** the watermark pass encodes AV1, which is correspondingly
     slow.
 
+### Video metadata
+
+**Settings → Processing → Embed video metadata** (default on) passes `--embed-metadata`
+to yt-dlp for video downloads, so the file carries the title, channel, upload date,
+description and chapters yt-dlp writes. Re-encoding and watermark passes keep that
+metadata and the chapters. Turning it off, or a source without such fields, yields a
+file without them. The setting applies to new downloads only; MP3 tags are unaffected.
+
 ### Concurrent fragments
 
 **Settings → General → Runtime limits → Parallel fragments per download** (`Automatic`

@@ -75,6 +75,7 @@ _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
         "retention_days",
         "enable_job_history",
         "download_auto_start",
+        "embed_video_metadata",
         "login_required",
         "enable_authentication",
         "session_max_days",

@@ -1294,6 +1294,19 @@ def _download_tuning() -> tuple[int, str]:
     return fragments, _output_mode(settings)
 
 
+# Explicit, so the tags and chapters yt-dlp embedded survive every re-encode.
+_KEEP_METADATA_ARGS = ("-map_metadata", "0", "-map_chapters", "0")
+
+
+def _embed_video_metadata() -> bool:
+    """Return the ``embed_video_metadata`` setting; a failing read keeps the default (on)."""
+    try:
+        return bool(get_settings().get("embed_video_metadata", True))
+    except Exception:
+        logger.warning("Could not read the metadata setting; falling back to the default", exc_info=True)
+        return True
+
+
 def _watermark_config() -> tuple[bool, str]:
     """Return ``(enabled, hostname)`` from settings.
 
@@ -1586,6 +1599,7 @@ def _finalize_video_download(
                     str(video),
                     *(["-i", str(watermark.path)] if watermark else []),
                     *video_filter_args(watermark),
+                    *_KEEP_METADATA_ARGS,
                     *video_args,
                     *audio_args,
                     "-progress",
@@ -1639,14 +1653,18 @@ def _build_ytdlp_cmd(
     lossless_audio: bool = False,
     concurrent_fragments: int | None = None,
     output_mode: str | None = None,
+    embed_metadata: bool | None = None,
 ) -> list[str]:
     """Build a yt-dlp command for the requested media type and quality.
 
     ``quality`` is ``"max"`` for best quality, otherwise a capped transcode
     path. ``lossless_audio`` downloads the source audio without re-encoding.
     ``concurrent_fragments`` and ``output_mode`` come from the caller's single
-    settings read; omitted values are read here.
+    settings read; omitted values are read here. ``embed_metadata`` adds
+    ``--embed-metadata`` to video downloads (audio-only platforms always get it).
     """
+    if embed_metadata is None:
+        embed_metadata = _embed_video_metadata()
     if concurrent_fragments is None or output_mode is None:
         tuned_fragments, tuned_mode = _download_tuning()
         concurrent_fragments = tuned_fragments if concurrent_fragments is None else concurrent_fragments
@@ -1700,6 +1718,8 @@ def _build_ytdlp_cmd(
             )
     elif quality == "max":
         cmd.extend(["-f", "bv*+ba/b"])
+        if embed_metadata:
+            cmd.append("--embed-metadata")
         if output_mode == _OUTPUT_MODE_UNIVERSAL:
             # The cheap half of the compatibility promise: sorting vcodec ahead
             # of resolution picks the 1080p H.264 rendition over a 2160p
@@ -1730,6 +1750,8 @@ def _build_ytdlp_cmd(
         # remux and the extension does not lie about what is inside.
     else:
         cmd.extend(["-f", "bv*[height<=720]+ba/b", "--merge-output-format", "mp4"])
+        if embed_metadata:
+            cmd.append("--embed-metadata")
     cmd.extend(source_args(url))
     return cmd
 
@@ -1770,6 +1792,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
     # One settings read per job: the yt-dlp format order and the finalization
     # pass must agree on the output mode even if a setting changes mid-download.
     concurrent_fragments, output_mode = _download_tuning()
+    embed_metadata = _embed_video_metadata()
     if media_type == "audio":
         audio_message = "Downloading original audio"
         _transition_worker_status_or_abort(job_id, "downloading", audio_message)
@@ -1804,6 +1827,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
             quality=quality,
             concurrent_fragments=concurrent_fragments,
             output_mode=output_mode,
+            embed_metadata=embed_metadata,
         )
         _check_cancellation(job_id)
         _run_ytdlp_download(cmd, job_id=job_id, message=max_message)
@@ -1839,6 +1863,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
             quality=quality,
             concurrent_fragments=concurrent_fragments,
             output_mode=output_mode,
+            embed_metadata=embed_metadata,
         ),
         job_id=job_id,
         message=source_message,
@@ -1876,6 +1901,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
                     str(source_video),
                     *(["-i", str(watermark.path)] if watermark else []),
                     *video_filter_args(watermark, scale=scale),
+                    *_KEEP_METADATA_ARGS,
                     "-c:v",
                     "libx264",
                     "-preset",

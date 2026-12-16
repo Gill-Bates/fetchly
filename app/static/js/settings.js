@@ -225,6 +225,7 @@ const watermarkCostEl = document.querySelector('[data-role="watermark-cost"]');
 const videoWatermarkEl = document.getElementById("videoWatermark");
 const enableJobHistoryEl = document.getElementById("enableJobHistory");
 const downloadAutoStartEl = document.getElementById("downloadAutoStart");
+const embedVideoMetadataEl = document.getElementById("embedVideoMetadata");
 const enableAuthenticationEl = document.getElementById("enableAuthentication");
 const retentionDaysEl = document.getElementById("retentionDays");
 const retentionDaysValueEl = document.getElementById("retentionDaysValue");
@@ -627,6 +628,7 @@ function validateSettings() {
             retention_days: retention,
             enable_job_history: enableJobHistoryEl ? enableJobHistoryEl.checked : true,
             download_auto_start: downloadAutoStartEl ? downloadAutoStartEl.checked : true,
+            embed_video_metadata: embedVideoMetadataEl ? embedVideoMetadataEl.checked : true,
             download_concurrent_fragments: fragments,
             share_link_max_uses: shareMaxUses,
             session_max_days: sessionMaxDays,
@@ -1428,6 +1430,10 @@ function bindSettingsInputs() {
 
     downloadAutoStartEl?.addEventListener("change", () => {
         scheduleAutoSave(0, "Auto-start setting updated");
+    });
+
+    embedVideoMetadataEl?.addEventListener("change", () => {
+        scheduleAutoSave(0, "Metadata setting updated");
     });
 
     enableAuthenticationEl?.addEventListener("change", async () => {

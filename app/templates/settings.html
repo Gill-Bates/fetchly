@@ -420,6 +420,23 @@
                                             </small>
                                         </div>
                                     </div>
+                                    <div class="settings-switch-with-hint mt-3 pt-3 border-top">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" role="switch"
+                                                id="embedVideoMetadata" name="embed_video_metadata" {{ 'checked' if
+                                                settings.embed_video_metadata | default(true) else '' }}
+                                                aria-describedby="embedVideoMetadataHint">
+                                            <label class="form-check-label" for="embedVideoMetadata">
+                                                Embed video metadata
+                                            </label>
+                                        </div>
+                                        <small class="setting-hint setting-hint--with-icon" id="embedVideoMetadataHint">
+                                            <span class="material-symbols-outlined setting-hint-icon"
+                                                aria-hidden="true">info</span>
+                                            <span>Writes title, channel, upload date, description and chapters into
+                                                downloaded video files. Applies to new downloads only.</span>
+                                        </small>
+                                    </div>
                                 </div>
                             </div>
                         </div>

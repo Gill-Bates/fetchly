@@ -371,6 +371,7 @@ async def index(request: Request) -> Response:
             "lalal_duration_guard": lalal_duration_guard,
             "auth_enabled": bool(settings.get("enable_authentication", False)),
             "download_auto_start": bool(settings.get("download_auto_start", True)),
+            "embed_video_metadata": bool(settings.get("embed_video_metadata", True)),
             "csrf_token": get_csrf_token(request),
         },
     )
@@ -1124,6 +1125,7 @@ async def api_set_settings(
     _stage_bool_setting(payload, settings_to_update, "enable_job_history")
 
     _stage_bool_setting(payload, settings_to_update, "download_auto_start")
+    _stage_bool_setting(payload, settings_to_update, "embed_video_metadata")
 
     for key, (min_value, max_value) in SETTING_INT_BOUNDS.items():
         if key in payload:
