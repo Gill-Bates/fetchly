@@ -22,6 +22,7 @@ Utilities here are imported across the app and provide a single source of truth 
 | `db.py` | Raw `sqlite3` access: schema creation, connection configuration, job/settings/share-link queries (including `list_active_jobs()`), status validation |
 | `duration.py` | Media duration parsing and rounding (`round_seconds`) |
 | `fs.py` | Filesystem helpers: `get_data_dir()` (the `DATA_DIR` env var, else `data/` under the project root, resolved from the file location rather than the working directory), `job_dir()`/`jobs_dir()`, `resolve_within_root()`, and `exclusive_file_lock()`, a non-blocking async `flock` context manager that acquires and releases on the event-loop thread (cancellation-safe; raises `BlockingIOError` when held; used by `routes/trim.py` and `routes/lalal.py`) |
+| `platform_registry.py` | The one definition of supported platforms (hosts, labels, thumbnail CDNs, optional cookie support); regenerates `static/js/platforms.js` |
 | `platform.py` | Platform quirks: YouTube, Instagram, TikTok, Facebook (format filters, cookie requirements) |
 | `youtube.py` | yt-dlp metadata lookup with a 16 MiB stdout byte cap, URL normalization and validation; raises `AuthRequiredError` for login-gated or private sources (`worker.auth_required_message()` turns it into the user text) |
 | `public_url.py` | `normalize_public_hostname()` and `build_public_base_url(request, public_hostname)` for share links |

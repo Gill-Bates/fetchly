@@ -25,6 +25,7 @@ Static files here are served by `VersionedStaticFiles` (`app/utils/assets.py`) w
 | `js/toast.js` | Toast notifications: success/error/info, auto-dismiss, manual dismiss |
 | `js/confirm.js` | Confirmation modal (`confirmModal()`). Use this for destructive actions — never `window.confirm`/`alert`/`prompt`. |
 | `js/current-job.js` | Active job state: `setCurrentJob()`, `refreshCurrentJob()`, `restoreCurrentJob()` (rebuilds the card after a reload from the `activeJobsBootstrapData` script tag) |
+| `js/platforms.js` | Generated from `app/utils/platform_registry.py`; do not edit by hand |
 | `js/cookie-paste.js` | Cookie import UI: paste field, format validation, platform detection |
 | `js/watermark-logo.js` | Client-side logo validation: `prepareLogoUpload()`, `inspectSvg()`, `inspectPng()`, `rasterizeSvg()`, `MAX_LOGO_BYTES` (2 MiB) |
 | `js/errors.js` | `reportError()` / `reportWarning()` with context |
