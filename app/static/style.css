@@ -398,7 +398,7 @@ body {
     }
 }
 
-@media (max-width: 576px) {
+@media (max-width: 575.98px) {
     .wb-footer-content {
         font-size: 0.75rem;
     }
@@ -5469,7 +5469,7 @@ td:last-child {
     color: var(--primary);
 }
 
-@media (max-width: 576px) {
+@media (max-width: 575.98px) {
     .fx-toast-container {
         left: 0;
         right: 0;
@@ -5891,14 +5891,14 @@ td:last-child {
 
 /* Tablet-only list inset. Deliberately a range and not part of the
    (max-width: 1024px) block above: phones get the tighter var(--space-3)
-   inset from the (max-width: 576px) block, which sits *earlier* in the file
+   inset from the (max-width: 575.98px) block, which sits *earlier* in the file
    and would otherwise lose to an equally specific 1024px rule. The lower
-   bound is 576.02px so it complements `max-width: 576px` exactly and leaves
-   no uncovered gap at fractional viewport widths. The coarse-pointer clause
+   bound 576px complements `max-width: 575.98px` (Bootstrap edge convention).
+   The coarse-pointer clause
    extends the same inset to touch tablets in landscape, matching the compact
    jobs surface query above. */
-@media (min-width: 576.02px) and (max-width: 1024px),
-(min-width: 576.02px) and (max-width: 1366px) and (pointer: coarse) {
+@media (min-width: 576px) and (max-width: 1024px),
+(min-width: 576px) and (max-width: 1366px) and (pointer: coarse) {
     #jobsCard .jobs-list-shell {
         padding: 0 var(--space-4) var(--space-2);
     }
@@ -6415,7 +6415,7 @@ td:last-child {
     font-size: 20px;
 }
 
-@media (max-width: 576px) {
+@media (max-width: 575.98px) {
     .lost-shell {
         gap: var(--space-4);
         padding: var(--space-5) var(--space-3);
@@ -6615,5 +6615,34 @@ td:last-child {
        template's Bootstrap mb-4 is !important, so this must be too. */
     .stats-row.settings-job-stats {
         margin-bottom: 0.5rem !important;
+    }
+}
+
+/* DC-MOTION-2: background fills vanish in forced colours, so state carriers
+   get system-colour borders and focus keeps a visible outline. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid Highlight;
+    }
+
+    .status-pill,
+    .ui-badge,
+    .badge,
+    .settings-update-badge {
+        border: 1px solid CanvasText;
+    }
+
+    .form-switch .form-check-input {
+        border: 1px solid ButtonText;
+    }
+
+    .form-switch .form-check-input:checked {
+        background-color: Highlight;
+    }
+
+    .btn:disabled,
+    .btn.disabled {
+        border-color: GrayText;
+        color: GrayText;
     }
 }

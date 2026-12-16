@@ -163,8 +163,8 @@ A change to one of these needs a new product decision (DC-PREC-3).
 
 ### 5.3 Breakpoints
 
-- **DC-BP-1** Viewport breakpoints in use, all in `style.css`: 360 px and 399.98 px (narrow-phone refinements), 576 px (`max-width: 576px` and `min-width: 576px`/`576.02px`), 767.98 px / 768 px (phone versus tablet), 992 px, 1024 px (compact jobs feed), and 1366 px combined with `pointer: coarse` (touch iPads keep the compact feed). Input-type queries: `pointer: coarse`, `hover: none`, `hover: hover` with `pointer: fine`. A new viewport breakpoint is a reusable layout decision: it is added to this list with its reason in the same change.
-- **DC-BP-2** Breakpoint edges follow Bootstrap: a `max-width` query ends at `.98` below the next `min-width` (767.98 / 768). The `max-width: 576px` queries break this (10.5).
+- **DC-BP-1** Viewport breakpoints in use, all in `style.css`: 360 px and 399.98 px (narrow-phone refinements), 575.98 px / 576 px (phone versus small tablet), 767.98 px / 768 px (phone versus tablet), 992 px, 1024 px (compact jobs feed), and 1366 px combined with `pointer: coarse` (touch iPads keep the compact feed). Input-type queries: `pointer: coarse`, `hover: none`, `hover: hover` with `pointer: fine`. A new viewport breakpoint is a reusable layout decision: it is added to this list with its reason in the same change.
+- **DC-BP-2** Breakpoint edges follow Bootstrap: a `max-width` query ends at `.98` below the next `min-width` (767.98 / 768).
 - **DC-BP-3** Touch sizing is keyed on the pointer, not on a width: navbar icon buttons and other targets grow on `pointer: coarse`.
 
 ### 5.4 Navigation
@@ -438,10 +438,9 @@ These deviate from the rules above or lack a check. Each is open until a change 
 - **Accessibility interaction (DC-MODAL-5, DC-TAB-3, DC-A11Y-7).** Verify modal and tab keyboard behaviour and 200% text resizing across the applicable pages and engines.
 - **Raw colours outside tokens (DC-TOK-2).** About 100 hex or `rgba()` literals sit outside `:root`, among them the `.status-pill-*` tones, `.badge.bg-success` text, the page gradient in `.app-root` and the table scrollbar. Move them to tokens or `color-mix()` of tokens when the rule is touched.
 - **Login token duplication (DC-TOK-1, DC-OWN-1).** `login.css` defines its own `:root` palette, and its `--focus-ring` is a `box-shadow` value while the one in `style.css` is a colour. One name with two meanings must be resolved; the login palette should derive from the shared tokens.
-- **`max-width: 576px` queries (DC-BP-2).** Three queries end at 576 px and overlap `min-width: 576px` by one pixel.
 - **Disabled-with-reason check (DC-BTN-5, DC-DASH-2, DC-LIVE-3).** No test loads `main.js`, so the Start Download blocking and the stale-preview guard are not covered.
 - **Focus ring contrast (DC-FOCUS-2).** No check measures `--focus-ring` against the surfaces.
-- **Forced colours (DC-MOTION-2).** No `forced-colors` rule exists; status pills and the update badge rely on background fills plus text.
+- **Forced colours (DC-MOTION-2).** A minimal `@media (forced-colors: active)` block in `style.css` borders status pills, badges and the update badge, keeps focus outlines, toggles and disabled buttons distinguishable. No check covers it and no Windows High Contrast run is recorded.
 - **Elevation scale.** Card, navbar, toast and dialog shadows are literals; define an elevation scale with at most three levels.
 - **`!important` count (DC-TOK-6).** 63 uses in `style.css`; review each when its rule is touched.
 - **Rule coverage (DC-STATUS-1).** Rules marked Documented in 10.1 have no check; the matrix in 10.2 has not been run.
