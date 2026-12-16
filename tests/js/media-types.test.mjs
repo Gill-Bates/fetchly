@@ -74,6 +74,16 @@ test("a missing media_types keeps video on offer", () => {
     assert.deepEqual(values(type), ["video", "audio"]);
 });
 
+test("reapplying unchanged media types preserves the selected quality", () => {
+    const { quality, controls } = setup();
+    quality.value = "medium";
+
+    controls.apply(["video", "audio"]);
+    controls.apply(["video", "audio"]);
+
+    assert.equal(quality.value, "medium");
+});
+
 test("choosing MP3 locks the quality", () => {
     const { type, quality } = setup();
     quality.value = "medium";

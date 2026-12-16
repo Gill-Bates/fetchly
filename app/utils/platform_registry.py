@@ -30,11 +30,16 @@ PLATFORM_FACEBOOK: Final = "facebook"
 PLATFORM_SOUNDCLOUD: Final = "soundcloud"
 PLATFORM_MIXCLOUD: Final = "mixcloud"
 PLATFORM_BANDCAMP: Final = "bandcamp"
+PLATFORM_APPLE_PODCASTS: Final = "applepodcasts"
 PLATFORM_VIMEO: Final = "vimeo"
 PLATFORM_DAILYMOTION: Final = "dailymotion"
 PLATFORM_REDDIT: Final = "reddit"
 PLATFORM_TWITTER: Final = "twitter"
 PLATFORM_TWITCH: Final = "twitch"
+
+TIKTOK_SHORT_HOSTS: Final = frozenset({"vm.tiktok.com", "vt.tiktok.com"})
+FACEBOOK_SHORT_HOSTS: Final = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
+SOUNDCLOUD_SHORT_HOST: Final = "on.soundcloud.com"
 
 
 @dataclass(frozen=True)
@@ -146,7 +151,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         id=PLATFORM_FACEBOOK,
         name="Facebook",
         pill_label="FB",
-        hosts=frozenset({"facebook.com", "fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"}),
+        hosts=frozenset({"facebook.com", *FACEBOOK_SHORT_HOSTS}),
         extractors=("facebook", "facebook:reel"),
         host_suffixes=(".facebook.com",),
         thumbnail_host_suffixes=(".facebook.com", ".fbcdn.net"),
@@ -163,7 +168,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         id=PLATFORM_SOUNDCLOUD,
         name="SoundCloud",
         pill_label="SC",
-        hosts=frozenset({"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"}),
+        hosts=frozenset({"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", SOUNDCLOUD_SHORT_HOST}),
         # Exact names only: "soundcloud:set", ":playlist" and ":user" must not match.
         extractors=("soundcloud",),
         thumbnail_host_suffixes=(".sndcdn.com",),
@@ -186,6 +191,15 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         extractors=("Bandcamp",),
         host_suffixes=(".bandcamp.com",),
         thumbnail_host_suffixes=(".bcbits.com",),
+        media_types=("audio",),
+    ),
+    Platform(
+        id=PLATFORM_APPLE_PODCASTS,
+        name="Apple Podcasts",
+        pill_label="AP",
+        hosts=frozenset({"podcasts.apple.com"}),
+        extractors=("apple:podcasts",),
+        thumbnail_host_suffixes=(".mzstatic.com",),
         media_types=("audio",),
     ),
     Platform(

@@ -115,3 +115,12 @@ test("describeAuthWarning flags login-required answers and ignores the rest", as
     assert.equal(describeAuthWarning({ reason: "login_required" }), null);
     assert.equal(describeAuthWarning(null), null);
 });
+
+test("describeAuthWarning links settings only for platforms with cookie support", async () => {
+    const { describeAuthWarning } = await import("../../app/static/js/utils.js");
+    const base = { reason: "login_required", message: "Sign-in required." };
+
+    assert.equal(describeAuthWarning({ ...base, platform: "vimeo" }).showSettingsLink, false);
+    assert.equal(describeAuthWarning({ ...base, platform: "youtube" }).showSettingsLink, true);
+    assert.equal(describeAuthWarning(base).showSettingsLink, true);
+});

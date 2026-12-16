@@ -23,6 +23,7 @@ Platforms**; its links are then rejected, including queued jobs and retries.
 | SoundCloud | | :material-check: | `soundcloud.com/<artist>/<track>`, `on.soundcloud.com` short links |
 | Mixcloud | | :material-check: | `mixcloud.com/<creator>/<show>` |
 | Bandcamp | | :material-check: | `<artist>.bandcamp.com/track/<track>` |
+| Apple Podcasts | | :material-check: | `podcasts.apple.com/<country>/podcast/<show>/id<n>?i=<episode>` |
 
 Vimeo and Dailymotion accept public single videos only: playlists, channels, showcases,
 albums, profile pages, and live events are rejected, and a `?playlist=` parameter is
@@ -46,6 +47,14 @@ SoundCloud, Mixcloud, and Bandcamp accept public single tracks and shows only: s
 albums, playlists, likes, and profile pages are rejected, and so are Bandcamp custom
 domains. They have no cookie import. A SoundCloud track that offers only a preview to
 signed-out visitors downloads as that 30-second preview; DRM-protected tracks fail.
+
+Apple Podcasts accepts single public episodes only: show, channel, and artist pages are
+rejected, and there is no cookie import. The audio file is served by the podcast
+publisher's own host, not by Apple. fetchly does not restrict which host that is or where
+it redirects, so a publisher can make your server request any address it can reach,
+including addresses in your private network. Disable the platform in Settings if that is
+not acceptable. Long episodes are bound by the
+[download time limit and maximum file size](../configuration/settings.md).
 
 The platform is detected from the URL and decides which cookie jar (if any) is passed
 to yt-dlp. URLs that match no known platform are rejected at submit time.

@@ -13,9 +13,8 @@ from .platform import detect_platform
 from .platform_registry import PLATFORMS, Platform, get_platform
 
 
-def disabled_platform_ids() -> frozenset[str]:
-    """Return the identifiers of the switched-off platforms."""
-    return frozenset(filter(None, get_settings()["disabled_platforms"].split(",")))
+def disabled_platform_ids(value: str) -> frozenset[str]:
+    return frozenset(filter(None, value.split(",")))
 
 
 def enabled_platforms(disabled: frozenset[str]) -> tuple[Platform, ...]:
@@ -25,6 +24,6 @@ def enabled_platforms(disabled: frozenset[str]) -> tuple[Platform, ...]:
 def disabled_platform_message(url: str) -> str | None:
     """Return the rejection text when the URL's platform is switched off."""
     platform = get_platform(detect_platform(url))
-    if platform is None or platform.id not in disabled_platform_ids():
+    if platform is None or platform.id not in disabled_platform_ids(get_settings()["disabled_platforms"]):
         return None
     return f"{platform.name} is disabled. Enable it under Settings, Integrations."

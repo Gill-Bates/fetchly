@@ -43,13 +43,16 @@ export function initMediaTypeControls(typeSelect, qualitySelect) {
     /** @param {unknown} mediaTypes `media_types` of /api/info or of a platform. */
     const apply = (mediaTypes) => {
         const next = Array.isArray(mediaTypes) && mediaTypes.includes(AUDIO_TYPE) && !mediaTypes.includes("video");
-        if (next !== audioOnly && typeSelect) {
+        const changed = next !== audioOnly;
+        if (changed && typeSelect) {
             if (next) previousType = typeSelect.value;
             audioOnly = next;
             render(typeSelect, next ? typeOptions.filter(({ value }) => value === AUDIO_TYPE) : typeOptions);
             typeSelect.value = next ? AUDIO_TYPE : previousType;
         }
-        render(qualitySelect, audioOnly ? [{ value: "max", text: "Original" }] : qualityOptions);
+        if (changed) {
+            render(qualitySelect, next ? [{ value: "max", text: "Original" }] : qualityOptions);
+        }
         syncQuality();
     };
 

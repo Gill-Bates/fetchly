@@ -726,7 +726,7 @@ export function triggerDownload(url) {
 
 /**
  * Describe the pre-download warning for a /api/info login-required answer.
- * @param {{reason?: string, message?: string, cookies_configured?: boolean} | null | undefined} info
+ * @param {{reason?: string, message?: string, cookies_configured?: boolean, platform?: string} | null | undefined} info
  * @returns {{title: string, message: string, showSettingsLink: boolean} | null}
  */
 export function describeAuthWarning(info) {
@@ -737,9 +737,10 @@ export function describeAuthWarning(info) {
         return null;
     }
     const configured = info.cookies_configured === true;
+    const platform = PLATFORMS.find((entry) => entry.id === info.platform);
     return {
         title: configured ? "Access still denied" : "Login required",
         message: String(info.message),
-        showSettingsLink: true,
+        showSettingsLink: platform ? platform.cookies !== null : true,
     };
 }

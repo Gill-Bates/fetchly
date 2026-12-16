@@ -2870,8 +2870,6 @@ html body .text-muted {
     background: rgba(255, 255, 255, 0.04);
 }
 
-/* Platform pill: an icon-only circular badge shown before the title. `color`
-   is load-bearing - the masked icon paints with currentColor. */
 .platform-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
@@ -3004,6 +3002,13 @@ html body .text-muted {
     mask-size: 18px;
 }
 
+.platform-pill__icon--applepodcasts {
+    -webkit-mask-image: url("/static/img/social/applepodcasts.svg");
+    mask-image: url("/static/img/social/applepodcasts.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
 .platform-pill__icon--bandcamp {
     -webkit-mask-image: url("/static/img/social/bandcamp.svg");
     mask-image: url("/static/img/social/bandcamp.svg");
@@ -3078,6 +3083,11 @@ html body .text-muted {
 .platform-pill--mixcloud {
     background: #5000ff;
     border-color: #5000ff;
+}
+
+.platform-pill--applepodcasts {
+    background: #7d2fb3;
+    border-color: #7d2fb3;
 }
 
 .platform-pill--bandcamp {
@@ -5802,6 +5812,12 @@ td:last-child {
         color: #d6c7ff;
         background: rgba(80, 0, 255, 0.22);
         border-color: rgba(128, 82, 255, 0.45);
+    }
+
+    .job-item .platform-pill--applepodcasts {
+        color: #e9ccfa;
+        background: rgba(152, 57, 214, 0.22);
+        border-color: rgba(152, 57, 214, 0.45);
     }
 
     .job-item .platform-pill--bandcamp {

@@ -21,8 +21,10 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 import httpx
 
 from .cookie_args import cookie_args_for_url
-from .platform import dailymotion_video_id, twitter_status_path, validate_media_url, vimeo_video_ref
+from .platform import apple_episode_ref, dailymotion_video_id, twitter_status_path, validate_media_url, vimeo_video_ref
 from .platform_registry import (
+    FACEBOOK_SHORT_HOSTS,
+    PLATFORM_APPLE_PODCASTS,
     PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
@@ -32,6 +34,8 @@ from .platform_registry import (
     PLATFORM_TWITCH,
     PLATFORM_TWITTER,
     PLATFORM_VIMEO,
+    SOUNDCLOUD_SHORT_HOST,
+    TIKTOK_SHORT_HOSTS,
     Platform,
     platform_for_host,
 )
@@ -49,10 +53,7 @@ LIVESTREAM_MESSAGE: Final = (
 # Upcoming events fail inside the extractor, before the match filter runs.
 _UPCOMING_MARKERS: Final = ("this live event will begin", "premieres in", "premiere will begin")
 
-_TIKTOK_SHORT_HOSTS: Final = frozenset({"vm.tiktok.com", "vt.tiktok.com"})
-_FACEBOOK_SHORT_HOSTS: Final = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
 _FACEBOOK_REDIRECT_PATHS: Final = ("/share/", "/stories/")
-_SOUNDCLOUD_SHORT_HOST: Final = "on.soundcloud.com"
 _MAX_REDIRECTS: Final = 5
 _RESOLVE_TIMEOUT_SECONDS: Final = 10.0
 _RESOLVE_USER_AGENT: Final = "facebookexternalhit/1.1"
@@ -87,9 +88,9 @@ def _needs_resolving(url: str) -> bool:
     host = parts.hostname or ""
     if host == "v.redd.it" or (host.endswith("reddit.com") and parts.path.startswith("/video/")):
         return True
-    if host == _SOUNDCLOUD_SHORT_HOST:
+    if host == SOUNDCLOUD_SHORT_HOST:
         return True
-    return host in _FACEBOOK_SHORT_HOSTS or parts.path.startswith(_FACEBOOK_REDIRECT_PATHS)
+    return host in FACEBOOK_SHORT_HOSTS or parts.path.startswith(_FACEBOOK_REDIRECT_PATHS)
 
 
 def _load_cookies(url: str) -> MozillaCookieJar | None:
@@ -161,7 +162,7 @@ def _canonical_url(url: str, platform: Platform) -> str:
     host = (parts.hostname or "").lower()
     path = parts.path
     if platform.id == PLATFORM_TIKTOK:
-        if host not in _TIKTOK_SHORT_HOSTS:
+        if host not in TIKTOK_SHORT_HOSTS:
             host = "www.tiktok.com"
         # TikTok serves photo posts under the same ID on the video route.
         path = path.replace("/photo/", "/video/", 1)
@@ -172,6 +173,8 @@ def _canonical_url(url: str, platform: Platform) -> str:
         video_id, video_hash = ref
         query = f"?h={video_hash}" if video_hash else ""
         return f"https://player.vimeo.com/video/{video_id}{query}"
+    elif platform.id == PLATFORM_APPLE_PODCASTS and (episode := apple_episode_ref(value)):
+        return f"https://podcasts.apple.com{episode[0]}?i={episode[1]}"
     elif platform.id == PLATFORM_DAILYMOTION and (video_id := dailymotion_video_id(value)):
         # Dropping the query keeps ?playlist= from turning the job into a playlist.
         return f"https://www.dailymotion.com/video/{video_id}"

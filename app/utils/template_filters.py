@@ -73,7 +73,6 @@ _FILESIZE_UNITS: tuple[tuple[str, int], ...] = (
 _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
     {
         "retention_days",
-        "disabled_platforms",
         "enable_job_history",
         "download_auto_start",
         "login_required",
@@ -90,6 +89,7 @@ _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
         "audio_analysis_timeout_minutes",
         "share_link_max_uses",
         "public_hostname",
+        "disabled_platforms",
         "lalalaai_email",
         "lalalaai_auth_checked_at",
         "lalalaai_auth_is_valid",
@@ -187,7 +187,7 @@ def status_contract() -> dict[str, Any]:
 
 
 def platform_pill(url: str | None) -> str:
-    """Return the short platform pill label (YT / TikTok / Insta / FB) for a URL."""
+    """Return the short platform pill label for a URL."""
     return platform_label(detect_platform(url))
 
 
@@ -201,6 +201,8 @@ def public_settings(settings: dict[str, Any]) -> dict[str, Any]:
     allowlisted keys plus a ``lalalaai_configured`` boolean, never the key.
     """
     public = {key: settings[key] for key in _PUBLIC_SETTING_KEYS if key in settings}
+    if "disabled_platforms" in public:
+        public["disabled_platforms"] = [platform for platform in public["disabled_platforms"].split(",") if platform]
     public["lalalaai_configured"] = is_lalala_configured(settings)
     return public
 

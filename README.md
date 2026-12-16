@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud &amp; Bandcamp.</b><br>
+  <b>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud, Bandcamp &amp; Apple Podcasts.</b><br>
   Paste a link, preview it, pick a format — with a live job dashboard, waveform audio trimming, BPM analysis, and Lalal.ai stem separation.
 </p>
 
@@ -70,7 +70,7 @@ finished downloads without handing your media to another service.
 
 | Feature | What you get |
 | --- | --- |
-| **Download everywhere** | Save video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch in one place. Public single tracks and shows from SoundCloud, Mixcloud, and Bandcamp download as audio. |
+| **Download everywhere** | Save video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch in one place. Public single tracks and shows from SoundCloud, Mixcloud, and Bandcamp, and Apple Podcasts episodes, download as audio. |
 | **Stay in control** | Follow every job from a live dashboard, from queued through downloading and analysis to finished, cancelled, or failed. |
 | **Choose your quality** | Pick the quality you want, then decide what the highest tier produces: H.264 for files that play everywhere, AV1 for the smallest files, or the untouched source for the best resolution. |
 | **Brand every video** | Burn the fetchly logo — or your own uploaded SVG or PNG — and your hostname, once set, into the corner of every downloaded video, or switch it off. |

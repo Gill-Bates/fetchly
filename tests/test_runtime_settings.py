@@ -63,6 +63,18 @@ class RuntimeSettingsTests(WebAppTestCase):
         index_page = self.client.get("/")
         self.assertIn('data-download-auto-start="true"', index_page.text)
 
+    def test_disabled_platforms_round_trip_as_a_list(self) -> None:
+        payload = self.client.get("/api/settings").json()
+        self.assertEqual(payload["disabled_platforms"], [])
+
+        response = self._post_settings({"disabled_platforms": ["vimeo", "reddit"]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/settings").json()["disabled_platforms"], ["vimeo", "reddit"])
+
+        response = self._post_settings({"disabled_platforms": []})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/settings").json()["disabled_platforms"], [])
+
     def test_settings_api_persists_runtime_limits(self) -> None:
         response = self._post_settings(
             {

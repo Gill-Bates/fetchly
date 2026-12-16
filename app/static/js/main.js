@@ -771,7 +771,7 @@ async function updateVideoPreview() {
     previewAbortController = controller;
 
     // YouTube: show thumbnail immediately from stable img.youtube.com URL.
-    // TikTok/Instagram: show placeholder until metadata resolves.
+    // Non-YouTube platforms show a placeholder until metadata resolves.
     const platform = detectPlatform(url);
     const videoId = platform === PLATFORM.YOUTUBE ? extractYouTubeVideoId(url) : "";
     if (videoId) {
@@ -865,8 +865,7 @@ async function updateVideoPreview() {
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        const rejectedPlatform = disabledPlatforms.includes(detectPlatform(url));
-        const rejectedUrl = rejectedPlatform || error?.status === 400;
+        const rejectedUrl = error?.status === 400;
         setText(metaSummary, rejectedUrl
             ? error.message
             : "Preview metadata is temporarily unavailable. You can still start the download.");
@@ -1717,7 +1716,9 @@ submitForm?.addEventListener("submit", async (event) => {
     try {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
-            setError(`Unsupported URL. Please enter a valid ${platformNamesText(disabledPlatforms)} link.`);
+            setError(disabledPlatforms.length === 0
+                ? `Unsupported URL. All platforms are disabled. Enable one under Settings, Integrations.`
+                : `Unsupported URL. Please enter a valid ${platformNamesText(disabledPlatforms)} link.`);
             return;
         }
 

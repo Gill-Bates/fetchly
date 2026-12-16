@@ -25,6 +25,7 @@ import httpx
 
 from app.utils import db
 from app.utils.platform import (
+    PLATFORM_APPLE_PODCASTS,
     PLATFORM_BANDCAMP,
     PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
@@ -94,6 +95,11 @@ VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
         "https://on.soundcloud.com/zm7BCOajdkkgYf1XVZ",
     ),
     PLATFORM_MIXCLOUD: ("https://www.mixcloud.com/NTSRadio/field-work-10th-december-2022/",),
+    PLATFORM_APPLE_PODCASTS: (
+        "https://podcasts.apple.com/us/podcast/the-daily/id1200361736?i=1000807621699&uo=4",
+        "https://podcasts.apple.com/podcast/the-daily/id1200361736?i=1000807621699",
+        "https://podcasts.apple.com/de/podcast/id1200361736?l=en&i=1000807408617",
+    ),
     PLATFORM_BANDCAMP: ("https://youtube-dl.bandcamp.com/track/youtube-dl-test-song",),
     PLATFORM_VIMEO: (
         "https://vimeo.com/76979871",
@@ -151,6 +157,12 @@ INVALID_WITH_MESSAGE: tuple[tuple[str, str], ...] = (
     ("https://www.mixcloud.com/NTSRadio/", "Invalid Mixcloud URL"),
     ("https://www.mixcloud.com/NTSRadio/uploads/", "Invalid Mixcloud URL"),
     ("https://www.mixcloud.com/NTSRadio/playlists/nts-berlin-atonal/", "Invalid Mixcloud URL"),
+    ("https://podcasts.apple.com/us/podcast/the-daily/id1200361736", "Invalid Apple Podcasts URL"),
+    ("https://podcasts.apple.com/us/podcast/the-daily/id1200361736?i=abc", "Invalid Apple Podcasts URL"),
+    ("https://podcasts.apple.com/us/channel/x/id6442524201?i=1", "Invalid Apple Podcasts URL"),
+    ("https://podcasts.apple.com/us/artist/x/id121664449?i=1", "Invalid Apple Podcasts URL"),
+    ("https://music.apple.com/us/album/x/id1?i=2", "Unsupported URL"),
+    ("https://embed.podcasts.apple.com/us/podcast/x/id1?i=2", "Unsupported URL"),
     ("https://youtube-dl.bandcamp.com/album/some-album", "Invalid Bandcamp URL"),
     ("https://youtube-dl.bandcamp.com/", "Invalid Bandcamp URL"),
     ("https://a.b.bandcamp.com/track/x", "Invalid Bandcamp URL"),
@@ -290,6 +302,12 @@ class YtDlpSourceRestrictionTests(unittest.TestCase):
                 self.assertEqual(args[-2:], ["--", expected])
                 self.assertIn("--use-extractors", args)
                 self.assertIn("--break-match-filters", args)
+
+
+class CanonicalUrlTests(unittest.TestCase):
+    def test_apple_episode_keeps_only_the_episode_parameter(self) -> None:
+        url = "https://podcasts.apple.com/de/podcast/x/id1?l=en&i=2&uo=4"
+        self.assertEqual(source_args(url)[-1], "https://podcasts.apple.com/de/podcast/x/id1?i=2")
 
 
 class ShortLinkResolutionTests(unittest.TestCase):

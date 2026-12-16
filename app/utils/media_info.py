@@ -199,7 +199,8 @@ def _prune_info(info: dict[str, Any] | None) -> InfoPayload | None:
     return {
         "title": info.get("title"),
         "channel": info.get("channel"),
-        "uploader": info.get("uploader"),
+        # Podcast extractors name the show only as "series".
+        "uploader": info.get("uploader") or info.get("series"),
         "duration": _non_negative_int(info.get("duration")),
         "view_count": _non_negative_int(info.get("view_count")),
         "thumbnail": info.get("thumbnail"),

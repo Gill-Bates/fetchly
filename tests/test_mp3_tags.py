@@ -387,8 +387,6 @@ def _probe(path: Path) -> dict:
     return json.loads(out.stdout)
 
 
-@pytest.mark.slow
-@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe not on PATH")
 def _audio_md5(path: Path) -> str:
     cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]
     return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout

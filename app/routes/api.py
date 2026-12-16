@@ -357,7 +357,7 @@ async def index(request: Request) -> Response:
     settings = await asyncio.to_thread(get_settings, include_secrets=True)
     lalal_enabled = is_lalala_configured(settings)
     lalal_duration_guard = bool(settings.get("lalalaai_duration_guard", True))
-    disabled = await asyncio.to_thread(disabled_platform_ids)
+    disabled = disabled_platform_ids(settings["disabled_platforms"])
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -423,7 +423,7 @@ async def settings_page(request: Request) -> Response:
             "auth_enabled": bool(settings.get("enable_authentication", False)),
             "cookie_statuses": cookie_statuses,
             "platforms": PLATFORMS,
-            "disabled_platforms": str(settings.get("disabled_platforms", "")).split(","),
+            "disabled_platforms": sorted(disabled_platform_ids(settings["disabled_platforms"])),
             "csrf_token": get_csrf_token(request),
         },
     )

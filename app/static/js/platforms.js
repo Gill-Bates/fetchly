@@ -131,6 +131,19 @@ export const PLATFORMS = Object.freeze([
         "cookies": null
     },
     {
+        "id": "applepodcasts",
+        "name": "Apple Podcasts",
+        "pillLabel": "AP",
+        "mediaTypes": [
+            "audio"
+        ],
+        "hosts": [
+            "podcasts.apple.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
         "id": "vimeo",
         "name": "Vimeo",
         "pillLabel": "VM",

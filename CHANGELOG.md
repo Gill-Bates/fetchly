@@ -1,4 +1,5 @@
 ## [2.0.0] - 202x-xx-xx
+- ``New`` Audio from single public Apple Podcasts episodes; show, channel and artist pages are rejected.
 - ``New`` Audio from public single tracks and shows on SoundCloud, Mixcloud and Bandcamp; sets, albums, playlists and profile pages are rejected.
 - ``New`` Video and audio from public single videos on Vimeo (including unlisted links) and Dailymotion; playlists, channels, showcases and live events are rejected.
 - ``New`` Video and audio from single posts on Reddit and X, and from Twitch clips and finished VODs; a post with several videos yields the first one. Reddit may refuse anonymous access.

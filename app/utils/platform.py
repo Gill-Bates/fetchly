@@ -20,6 +20,8 @@ from urllib.parse import parse_qs, urlparse
 
 from .platform_registry import (
     COOKIE_PLATFORMS,
+    FACEBOOK_SHORT_HOSTS,
+    PLATFORM_APPLE_PODCASTS,
     PLATFORM_BANDCAMP,
     PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
@@ -33,6 +35,8 @@ from .platform_registry import (
     PLATFORM_VIMEO,
     PLATFORM_YOUTUBE,
     PLATFORMS,
+    SOUNDCLOUD_SHORT_HOST,
+    TIKTOK_SHORT_HOSTS,
     platform_for_host,
 )
 from .youtube import clean_pasted_url, validate_youtube_url
@@ -46,7 +50,6 @@ PLATFORM_COOKIE_FILENAMES: Final[Mapping[str, str]] = MappingProxyType(
     {p.id: p.cookies.filename for p in sorted(COOKIE_PLATFORMS, key=lambda p: p.cookies.listing_order)}
 )
 
-_FACEBOOK_SHORT_HOSTS = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
 # ASCII digits only; username must be non-empty after "@".
 _TIKTOK_ID_RE = re.compile(r"^[0-9]{8,}$")
 _TIKTOK_USERNAME_RE = re.compile(r"^@[A-Za-z0-9._]{1,24}$")
@@ -58,7 +61,6 @@ _FACEBOOK_CODE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 # literal in a pasted URL, percent-encoded when the browser copied it.
 _FACEBOOK_STORY_RE = re.compile(r"^[A-Za-z0-9_-]+(?:=|%3[Dd]){0,2}$")
 _FACEBOOK_PAGE_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_SOUNDCLOUD_SHORT_HOST = "on.soundcloud.com"
 _SLUG_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 # First path segments that are site pages, not artists.
 _SOUNDCLOUD_PAGES = frozenset(
@@ -144,6 +146,10 @@ _TWITTER_USER_RE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 _TWITTER_ID_RE = re.compile(r"^[0-9]{1,20}$")
 _TWITCH_CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{1,25}$")
 
+_APPLE_ID_RE = re.compile(r"^id[0-9]+$")
+_APPLE_COUNTRY_RE = re.compile(r"^[a-z]{2}$")
+_APPLE_EPISODE_RE = re.compile(r"^[0-9]+$")
+
 
 def _clean_url(url: str | None) -> str:
     if not url or not isinstance(url, str):
@@ -201,7 +207,7 @@ def _validate_tiktok_url(url: str) -> tuple[bool, str]:
 
     # Share hosts: vm.tiktok.com/<code>, vt.tiktok.com/<code>
     if (
-        host in {"vm.tiktok.com", "vt.tiktok.com"}
+        host in TIKTOK_SHORT_HOSTS
         and len(segments) == 1
         and _TIKTOK_SHARE_CODE_RE.fullmatch(segments[0])
     ):
@@ -245,7 +251,7 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     error = "Invalid Facebook URL. Expected a Facebook video, reel, story, or share link."
 
     # Short share hosts: fb.watch/<code>, fb.gg/<code>
-    if host in _FACEBOOK_SHORT_HOSTS:
+    if host in FACEBOOK_SHORT_HOSTS:
         if len(segments) >= 1 and _FACEBOOK_CODE_RE.fullmatch(segments[0]):
             return True, ""
         return False, error
@@ -309,7 +315,7 @@ def _is_artist_item(segments: list[str], pages: frozenset[str], collections: fro
 def _validate_soundcloud_url(url: str) -> tuple[bool, str]:
     """A single track, or a short link whose target is checked after redirecting."""
     segments = _path_segments(url)
-    if (urlparse(url).hostname or "").lower() == _SOUNDCLOUD_SHORT_HOST:
+    if (urlparse(url).hostname or "").lower() == SOUNDCLOUD_SHORT_HOST:
         if len(segments) == 1 and _SLUG_RE.fullmatch(segments[0]):
             return True, ""
     elif _is_artist_item(segments, _SOUNDCLOUD_PAGES, _SOUNDCLOUD_COLLECTIONS):
@@ -360,6 +366,25 @@ def dailymotion_video_id(url: str) -> str | None:
         return None
     match = _DAILYMOTION_VIDEO_RE.fullmatch(segments[1])
     return match.group(1) if match else None
+
+
+def apple_episode_ref(url: str) -> tuple[str, str] | None:
+    """Return (show path, episode ID) of a single-episode link, else None."""
+    parsed = urlparse(url)
+    segments = _path_segments(url)
+    rest = segments[1:] if segments and _APPLE_COUNTRY_RE.fullmatch(segments[0]) else segments
+    episode = (parse_qs(parsed.query).get("i") or [""])[0]
+    if len(rest) not in (2, 3) or rest[0] != "podcast" or not _APPLE_ID_RE.fullmatch(rest[-1]):
+        return None
+    if not _APPLE_EPISODE_RE.fullmatch(episode):
+        return None
+    return "/" + "/".join(segments), episode
+
+
+def _validate_apple_podcasts_url(url: str) -> tuple[bool, str]:
+    if apple_episode_ref(url):
+        return True, ""
+    return False, "Invalid Apple Podcasts URL. Expected a link to a single episode (.../id<show>?i=<episode>)."
 
 
 def _validate_vimeo_url(url: str) -> tuple[bool, str]:
@@ -445,6 +470,7 @@ _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = Mappi
         PLATFORM_SOUNDCLOUD: _validate_soundcloud_url,
         PLATFORM_MIXCLOUD: _validate_mixcloud_url,
         PLATFORM_BANDCAMP: _validate_bandcamp_url,
+        PLATFORM_APPLE_PODCASTS: _validate_apple_podcasts_url,
         PLATFORM_VIMEO: _validate_vimeo_url,
         PLATFORM_DAILYMOTION: _validate_dailymotion_url,
         PLATFORM_REDDIT: _validate_reddit_url,
