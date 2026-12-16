@@ -28,8 +28,8 @@ compression efficiency and playback support.
 |---|---|---|---|
 | **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by all four platforms, but on YouTube only up to 1080p |
 | **H.265** (HEVC) | More efficient than H.264 at comparable quality | Needs HEVC support in the player and device | Selected when the platform offers an HEVC rendition |
-| **VP9** | Roughly 30–40% smaller than H.264 at similar quality | Good in browsers, poor on Apple devices, TVs and in editors | YouTube's high-resolution renditions |
-| **AV1** | Smallest, commonly cited as around 50% smaller than H.264 at similar quality | Newest; needs a recent decoder, and hardware support is still uneven | YouTube's high-resolution renditions, where available |
+| **VP9** | More efficient than H.264 at comparable quality | Good in browsers, poor on Apple devices, TVs and in editors | YouTube's high-resolution renditions |
+| **AV1** | High compression efficiency; results depend on content and encoder settings | Newest; needs a recent decoder, and hardware support is still uneven | YouTube's high-resolution renditions, where available |
 
 Two facts make this more than a matter of taste:
 

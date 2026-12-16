@@ -380,42 +380,42 @@
                                                 <tbody>
                                                     <tr data-mode="source">
                                                         <th scope="row">Source</th>
-                                                        <td>Original resolution &amp; codec</td>
+                                                        <td>Preserves source quality*</td>
                                                         <td class="settings-mode-table-divide">
                                                             <span
                                                                 class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
                                                                 aria-hidden="true">warning</span>
-                                                            Varies by source
+                                                            Source-dependent
                                                         </td>
                                                     </tr>
                                                     <tr data-mode="universal">
                                                         <th scope="row">H.264</th>
-                                                        <td>Up to 1080p · larger files</td>
+                                                        <td>Good quality · Larger files</td>
                                                         <td class="settings-mode-table-divide">
                                                             <span
                                                                 class="material-symbols-outlined settings-mode-icon settings-mode-icon--ok"
                                                                 aria-hidden="true">check_circle</span>
-                                                            Best compatibility
+                                                            Broadest compatibility
                                                         </td>
                                                     </tr>
                                                     <tr data-mode="hevc">
                                                         <th scope="row">H.265</th>
-                                                        <td>High resolution · Smaller files than H.264</td>
+                                                        <td>Efficient compression · Smaller files</td>
                                                         <td class="settings-mode-table-divide">
                                                             <span
                                                                 class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
                                                                 aria-hidden="true">warning</span>
-                                                            Requires HEVC playback support
+                                                            HEVC-capable devices
                                                         </td>
                                                     </tr>
                                                     <tr data-mode="av1">
                                                         <th scope="row">AV1</th>
-                                                        <td>Up to 4K · ~50% smaller than H.264</td>
+                                                        <td>High compression efficiency</td>
                                                         <td class="settings-mode-table-divide">
                                                             <span
                                                                 class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
                                                                 aria-hidden="true">warning</span>
-                                                            iPhone 15 Pro / Pro Max and newer AV1-capable models
+                                                            AV1-capable devices
                                                         </td>
                                                     </tr>
                                                 </tbody>
@@ -423,7 +423,9 @@
                                             <small class="setting-hint setting-hint--with-icon" id="outputModeHint">
                                                 <span class="material-symbols-outlined setting-hint-icon"
                                                     aria-hidden="true">info</span>
-                                                <span>Applies to new downloads only.</span>
+                                                <span>Applies to new Max-quality downloads only; 720p and 480p are always H.264/AAC.
+                                                    File sizes compare at similar quality.<br>* Without re-encoding unless
+                                                    watermarking is enabled.</span>
                                             </small>
                                         </div>
                                     </div>
