@@ -292,6 +292,11 @@ def render_client_module() -> str:
     ]
     body = json.dumps(entries, indent=4, ensure_ascii=False)
     return (
+        "//\n"
+        "// app/static/js/platforms.js\n"
+        "// Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates\n"
+        "//\n"
+        "\n"
         "// Generated from app/utils/platform_registry.py. Do not edit; regenerate with:\n"
         "// python -m app.utils.platform_registry > app/static/js/platforms.js\n"
         f"export const PLATFORMS = Object.freeze({body});\n"
