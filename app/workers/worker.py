@@ -37,9 +37,11 @@ from ..utils.db import (
 )
 from ..utils.duration import round_seconds
 from ..utils.fs import AUDIO_SOURCE_EXTENSIONS, jobs_dir
+from ..utils.media_info import is_auth_required_error
 from ..utils.platform import PLATFORM_COOKIE_FILENAMES, detect_platform
+from ..utils.platform_registry import get_platform
 from ..utils.watermark import VideoWatermark, build_watermark, video_filter_args
-from ..utils.youtube import is_auth_required_error, normalize_info_url
+from ..utils.youtube import normalize_info_url
 from ..utils.ytdlp import FILTERED_EXIT_CODE, LivestreamError, is_upcoming_error, source_args
 from .analysis_worker import SubmitResult, submit_analysis
 
@@ -1672,6 +1674,10 @@ def _build_ytdlp_cmd(
         if lossless_audio:
             # Best audio, no re-encode - keeps the original codec.
             cmd.extend(["-f", "ba/b", "-x"])
+            source = get_platform(detect_platform(url))
+            if source is not None and source.audio_only:
+                # Artist and title for the served MP3; a stream copy, no re-encode.
+                cmd.append("--embed-metadata")
         else:
             cmd.extend(
                 [

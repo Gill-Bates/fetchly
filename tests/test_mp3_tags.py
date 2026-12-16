@@ -389,6 +389,11 @@ def _probe(path: Path) -> dict:
 
 @pytest.mark.slow
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg/ffprobe not on PATH")
+def _audio_md5(path: Path) -> str:
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]
+    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+
+
 class Mp3CacheValidityTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_stale_cache_is_reported_invalid_but_not_deleted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -555,6 +560,26 @@ class RealFfmpegTests(unittest.TestCase):
         info = _probe(mp3)
         self.assertIn(tags.COMMENT_TEXT, self._tag(info, "comment") or "")
         self.assertEqual([s for s in info["streams"] if s["disposition"]["attached_pic"] == 1], [])
+
+    def test_mp3_source_is_copied_not_re_encoded(self) -> None:
+        source = self.dir / "Song.source.mp3"
+        _ffmpeg("-i", str(self.source), "-b:a", "64k", "-metadata", "artist=Some Artist", str(source))
+        self._add_cover()
+        self.assertTrue(media.is_internal_audio_source(source))
+
+        mp3 = asyncio.run(media.transcode_to_mp3(source, media.get_mp3_cache_path(source), fetchly_tags=True))
+        info = _probe(mp3)
+        self.assertEqual(self._tag(info, "artist"), "Some Artist")
+        self.assertEqual(_audio_md5(mp3), _audio_md5(source))
+        self.assertEqual(sum(s["disposition"]["attached_pic"] for s in info["streams"]), 1)
+
+    def test_ogg_stream_tags_reach_the_mp3(self) -> None:
+        source = self.dir / "Song.source.opus"
+        _ffmpeg("-i", str(self.source), "-metadata", "artist=Some Artist", "-metadata", "title=Song", str(source))
+
+        mp3 = asyncio.run(media.transcode_to_mp3(source, media.get_mp3_cache_path(source), fetchly_tags=True))
+        info = _probe(mp3)
+        self.assertEqual((self._tag(info, "artist"), self._tag(info, "title")), ("Some Artist", "Song"))
 
     def test_ffprobe_reads_untagged_files_as_no_bpm(self) -> None:
         plain = self.dir / "plain.mp3"

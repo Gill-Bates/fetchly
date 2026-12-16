@@ -20,13 +20,13 @@ import time
 import unittest
 import unittest.mock
 
-from app.utils import youtube
+from app.utils import media_info
 
 
 class MetadataExecutorIsolationTests(unittest.TestCase):
     def test_load_video_info_async_uses_the_dedicated_executor(self) -> None:
         # Direct proof: patch asyncio's own run_in_executor and assert it was
-        # handed youtube._METADATA_EXECUTOR, not None (the shared default
+        # handed media_info._METADATA_EXECUTOR, not None (the shared default
         # executor). The lookup call itself is stubbed out - only the
         # executor argument matters here.
         captured: list[object] = []
@@ -38,16 +38,16 @@ class MetadataExecutorIsolationTests(unittest.TestCase):
             return original(executor, func, *args)
 
         loop.run_in_executor = spy  # type: ignore[method-assign]
-        stub_patcher = unittest.mock.patch.object(youtube, "load_video_info", return_value=None)
+        stub_patcher = unittest.mock.patch.object(media_info, "load_video_info", return_value=None)
         stub_patcher.start()
         try:
-            loop.run_until_complete(youtube.load_video_info_async("https://example.com/does-not-matter"))
+            loop.run_until_complete(media_info.load_video_info_async("https://example.com/does-not-matter"))
         finally:
             stub_patcher.stop()
             loop.close()
 
         self.assertEqual(len(captured), 1)
-        self.assertIs(captured[0], youtube._METADATA_EXECUTOR)
+        self.assertIs(captured[0], media_info._METADATA_EXECUTOR)
         self.assertIsNot(captured[0], None)
 
     def test_saturating_metadata_lookups_does_not_starve_the_default_executor(self) -> None:
@@ -77,12 +77,12 @@ class MetadataExecutorIsolationTests(unittest.TestCase):
                 default_workers = loop._default_executor._max_workers
             concurrent_lookups = default_workers + 5
 
-            original = youtube.load_video_info
-            youtube.load_video_info = _slow_load_video_info  # type: ignore[assignment]
+            original = media_info.load_video_info
+            media_info.load_video_info = _slow_load_video_info  # type: ignore[assignment]
             try:
                 slow_tasks = [
                     asyncio.create_task(
-                        asyncio.wait_for(youtube.load_video_info_async("https://example.com/slow"), timeout=0.2)
+                        asyncio.wait_for(media_info.load_video_info_async("https://example.com/slow"), timeout=0.2)
                     )
                     for _ in range(concurrent_lookups)
                 ]
@@ -96,7 +96,7 @@ class MetadataExecutorIsolationTests(unittest.TestCase):
                 await asyncio.to_thread(time.sleep, 0.01)
                 return time.monotonic() - started
             finally:
-                youtube.load_video_info = original  # type: ignore[assignment]
+                media_info.load_video_info = original  # type: ignore[assignment]
                 release_slow_calls.set()
 
         elapsed = asyncio.run(_scenario())

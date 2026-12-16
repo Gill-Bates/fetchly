@@ -10,8 +10,7 @@ Shared by the Settings UI and the download path. Structural only: does the
 file parse, does it carry unexpired cookies for the platform's domain. Not a
 live check - that would need a request per file and risk abuse detection.
 
-Must not import app/utils/platform.py (that imports youtube.py, which imports
-this one); the per-platform data comes from platform_registry.py.
+The per-platform data comes from platform_registry.py.
 """
 
 from __future__ import annotations

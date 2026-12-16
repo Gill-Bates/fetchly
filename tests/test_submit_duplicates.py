@@ -10,9 +10,11 @@ duplicate check and the insert are one atomic database step."""
 import threading
 import unittest
 import uuid
+from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.utils import db
+from app.utils.platform_registry import get_platform
 from tests._support import IsolatedDbTestCase, WebAppTestCase
 
 _URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -85,6 +87,14 @@ class SubmitDuplicateRouteTests(WebAppTestCase):
             ),
             patch("app.routes.api.submit_download", return_value=queue_accepts),
         )
+
+    def test_audio_only_platform_accepts_only_original_audio(self) -> None:
+        audio_only = replace(get_platform("youtube"), media_types=("audio",))
+        first, second, third, fourth = self._patches()
+        with first, second, third, fourth, patch("app.routes.api.get_platform", return_value=audio_only):
+            self.assertEqual(self._submit(type="video").status_code, 400)
+            self.assertEqual(self._submit(quality="small").status_code, 400)
+            self.assertEqual(self._submit().status_code, 200)
 
     def test_precheck_race_still_ends_in_409(self) -> None:
         """A submit whose fast-path check saw nothing is stopped by the atomic one."""

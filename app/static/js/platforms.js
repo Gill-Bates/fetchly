@@ -5,6 +5,10 @@ export const PLATFORMS = Object.freeze([
         "id": "youtube",
         "name": "YouTube",
         "pillLabel": "YT",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
         "hosts": [
             "m.youtube.com",
             "music.youtube.com",
@@ -23,6 +27,10 @@ export const PLATFORMS = Object.freeze([
         "id": "tiktok",
         "name": "TikTok",
         "pillLabel": "TikTok",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
         "hosts": [
             "tiktok.com"
         ],
@@ -38,6 +46,10 @@ export const PLATFORMS = Object.freeze([
         "id": "instagram",
         "name": "Instagram",
         "pillLabel": "Insta",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
         "hosts": [
             "instagr.am",
             "instagram.com",
@@ -55,6 +67,10 @@ export const PLATFORMS = Object.freeze([
         "id": "facebook",
         "name": "Facebook",
         "pillLabel": "FB",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
         "hosts": [
             "facebook.com",
             "fb.gg",

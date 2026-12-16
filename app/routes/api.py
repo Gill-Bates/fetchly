@@ -67,12 +67,19 @@ from ..utils.fs import (
 from ..utils.geoip import build_requester_info
 from ..utils.host_stats import get_host_stats
 from ..utils.housekeeping import cleanup_job_directory
+from ..utils.media_info import (
+    AuthRequiredError,
+    derive_media_types,
+    empty_info_payload,
+    extract_video_meta_async,
+    load_video_info_async,
+)
 from ..utils.platform import (
     PLATFORM_COOKIE_FILENAMES,
     detect_platform,
     validate_media_url,
 )
-from ..utils.platform_registry import PLATFORMS
+from ..utils.platform_registry import PLATFORMS, get_platform
 from ..utils.public_url import normalize_public_hostname
 from ..utils.template_filters import is_lalala_configured, public_settings
 from ..utils.updates import RefreshCooldownError, get_update_status
@@ -93,13 +100,7 @@ from ..utils.watermark_logo import (
     remove_custom_logo,
     store_custom_logo,
 )
-from ..utils.youtube import (
-    AuthRequiredError,
-    empty_info_payload,
-    extract_video_meta_async,
-    load_video_info_async,
-    normalize_info_url,
-)
+from ..utils.youtube import normalize_info_url
 from ..utils.ytdlp import source_args
 from ..workers.worker import (
     auth_required_message,
@@ -526,6 +527,9 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
         raise HTTPException(status_code=400, detail=error_msg)
 
     platform = detect_platform(url)
+    source = get_platform(platform)
+    audio_only = source is not None and source.audio_only
+    media_types = list(source.media_types if source else ("video", "audio"))
     try:
         info_url = normalize_info_url(url)
         info = await asyncio.wait_for(load_video_info_async(info_url), timeout=20.0)
@@ -539,8 +543,9 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
                     payload["thumbnail"] = thumb
                     payload["platform"] = platform
                     payload["unavailable"] = False
+                    payload["media_types"] = media_types
                     return payload
-            return empty_info_payload()
+            return {**empty_info_payload(), "media_types": media_types}
 
         title = str(info.get("title") or "").strip()
         channel = str(info.get("channel") or "").strip()
@@ -565,6 +570,8 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
             height = fmt.get("height")
             abr = fmt.get("abr")
 
+            if audio_only and vcodec and vcodec != "none":
+                continue
             if vcodec and vcodec != "none":
                 label = f"{height}p" if height else "video"
             elif acodec and acodec != "none":
@@ -594,6 +601,7 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
             "view_count": views if isinstance(views, int) else None,
             "thumbnail": thumbnail or None,
             "platform": platform,
+            "media_types": media_types if audio_only else list(derive_media_types(raw_formats) or media_types),
             "formats": formats[:20],
             "formats_total": len(formats),
             "formats_truncated": len(formats) > 20,
@@ -604,6 +612,7 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
         logger.info("Video info needs authentication for URL %s", url)
         payload: dict[str, Any] = dict(empty_info_payload())
         payload["platform"] = platform
+        payload["media_types"] = media_types
         payload["reason"] = "login_required"
         payload["private"] = True
         payload["cookies_configured"] = await asyncio.to_thread(cookies_configured_for, url)
@@ -611,13 +620,13 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
         return payload
     except TimeoutError:
         logger.warning("Video info extraction timed out for URL %s", url)
-        return empty_info_payload()
+        return {**empty_info_payload(), "media_types": media_types}
     except OSError as exc:
         logger.exception("System error during video info extraction for URL %s", url)
         raise HTTPException(status_code=503, detail="Metadata extraction temporarily unavailable") from exc
     except Exception as exc:
         logger.warning("Video info extraction failed for URL %s: %s", url, exc, exc_info=True)
-        return empty_info_payload()
+        return {**empty_info_payload(), "media_types": media_types}
 
 
 _THUMBNAIL_ALLOWED_SUFFIXES: frozenset[str] = frozenset(
@@ -1267,6 +1276,13 @@ async def api_submit(
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+
+    source = get_platform(detect_platform(url))
+    if source is not None and source.audio_only:
+        if media_type != "audio":
+            raise HTTPException(status_code=400, detail=f"{source.name} offers audio only.")
+        if quality_value != "max":
+            raise HTTPException(status_code=400, detail=f"{source.name} audio is only available in original quality.")
 
     clean_url = url.strip()
 

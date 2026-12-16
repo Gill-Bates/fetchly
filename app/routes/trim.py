@@ -184,7 +184,7 @@ async def trim_audio(
     if not await path_is_file(source_path):
         return JSONResponse(status_code=404, content={"error": "Source file not found"})
 
-    if source_path.suffix.lower() not in (AUDIO_SOURCE_EXTENSIONS | {".mp3"}):
+    if source_path.suffix.lower() not in AUDIO_SOURCE_EXTENSIONS:
         return JSONResponse(status_code=400, content={"error": "Not an audio file"})
 
     output_dir = job_dir(job_id_str)

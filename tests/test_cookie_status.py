@@ -150,7 +150,7 @@ class CookieGateCallerParityTests(unittest.TestCase):
 
     def args_per_caller(self, url: str, text: str | None) -> dict[str, list[str]]:
         from app.routes import api
-        from app.utils import youtube
+        from app.utils import media_info
         from app.workers import worker
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -159,7 +159,7 @@ class CookieGateCallerParityTests(unittest.TestCase):
             if text is not None:
                 (cookie_dir / "youtube_cookies.txt").write_text(text, encoding="utf-8")
             with patch.object(cookies, "_DATA_COOKIES_DIR", cookie_dir):
-                ytdlp_cmd = youtube._build_yt_dlp_cmd(url)
+                ytdlp_cmd = media_info._build_yt_dlp_cmd(url)
                 info_args = (
                     ytdlp_cmd[ytdlp_cmd.index("--cookies") : ytdlp_cmd.index("--cookies") + 2]
                     if "--cookies" in ytdlp_cmd
@@ -196,11 +196,11 @@ class CookieGateCallerParityTests(unittest.TestCase):
 
     def test_unknown_platform_reaches_no_caller(self) -> None:
         from app.routes import api
-        from app.utils import youtube
+        from app.utils import media_info
 
         url = "https://example.com/video"
         with self.assertRaises(ValueError):
-            youtube._build_yt_dlp_cmd(url)
+            media_info._build_yt_dlp_cmd(url)
         self.assertEqual(api.cookie_args_for_url(url), [])
 
     def test_worker_still_warns_about_a_group_readable_jar(self) -> None:

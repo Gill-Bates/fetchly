@@ -59,6 +59,11 @@ class Platform:
     client_hosts: frozenset[str] | None = None
     thumbnail_host_suffixes: tuple[str, ...] = ()  # CDNs the thumbnail proxy may fetch
     cookies: CookieSupport | None = None
+    media_types: tuple[str, ...] = ("video", "audio")
+
+    @property
+    def audio_only(self) -> bool:
+        return "video" not in self.media_types
 
 
 # Order is the display order in messages and Settings.
@@ -157,6 +162,11 @@ def platform_for_host(host: str) -> Platform | None:
     return None
 
 
+def get_platform(platform_id: str | None) -> Platform | None:
+    """Return the platform with this identifier, or None."""
+    return next((p for p in PLATFORMS if p.id == platform_id), None)
+
+
 def platform_names_text() -> str:
     """Return the names as an English "or" list."""
     names = [p.name for p in PLATFORMS]
@@ -172,6 +182,7 @@ def render_client_module() -> str:
             "id": p.id,
             "name": p.name,
             "pillLabel": p.pill_label,
+            "mediaTypes": list(p.media_types),
             "hosts": sorted(p.hosts if p.client_hosts is None else p.client_hosts),
             "hostSuffixes": list(p.host_suffixes) if p.client_hosts is None else [],
             "cookies": {"siteUrl": p.cookies.site_url, "pasteExample": p.cookies.paste_example} if p.cookies else None,

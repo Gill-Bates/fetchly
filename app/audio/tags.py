@@ -83,7 +83,10 @@ def build_mp3_transcode_cmd(
     cmd += ["-map", "0:a:0"]
     if cover is not None:
         cmd += ["-map", "1:v:0"]
-    cmd += ["-codec:a", "libmp3lame", "-q:a", "0", "-map_metadata", "0"]
+    suffix = source.suffix.lower()
+    cmd += ["-codec:a", "copy"] if suffix == ".mp3" else ["-codec:a", "libmp3lame", "-q:a", "0"]
+    # Ogg containers keep their tags on the audio stream, not on the file.
+    cmd += ["-map_metadata", "0:s:a:0" if suffix in {".ogg", ".opus"} else "0"]
     if cover is not None:
         cmd += [
             # Original aspect ratio, both edges capped, never upscaled, even sides;

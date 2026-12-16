@@ -41,6 +41,7 @@ __all__ = [
 # use, not a codec guarantee (some are lossy, some are containers).
 AUDIO_SOURCE_EXTENSIONS: Final[frozenset[str]] = frozenset(
     {
+        ".mp3",
         ".opus",
         ".m4a",
         ".webm",

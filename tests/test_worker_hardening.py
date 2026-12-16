@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app.utils import youtube
+from app.utils import media_info
 from app.workers import worker
 from app.workers.worker import _redact_urls, sanitize_filename
 from tests._support import WebAppTestCase
@@ -92,14 +92,24 @@ class RedactUrlsTests(unittest.TestCase):
         self.assertNotIn("secret", output)
 
 
+class MediaTypeDerivationTests(unittest.TestCase):
+    def test_audio_only_needs_every_stream_to_rule_out_video(self):
+        audio = {"vcodec": "none", "acodec": "mp3"}
+        storyboard = {"vcodec": "none", "acodec": "none"}
+        unknown = {"vcodec": None, "acodec": None}
+        self.assertEqual(media_info.derive_media_types([audio, storyboard]), ("audio",))
+        self.assertEqual(media_info.derive_media_types([audio, unknown]), ("video", "audio"))
+        self.assertIsNone(media_info.derive_media_types([storyboard]))
+
+
 class YoutubeOutputLimitTests(unittest.TestCase):
     def test_stdout_limit_kills_process_while_draining_output(self):
         command = [sys.executable, "-c", "import os; exec('while True: os.write(1, b\\\"x\\\" * 4096)')"]
         with (
-            patch.object(youtube, "_MAX_INFO_JSON_BYTES", 1024),
+            patch.object(media_info, "_MAX_INFO_JSON_BYTES", 1024),
             subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc,
         ):
-            stdout, _stderr, returncode, too_large = youtube._read_yt_dlp_output(proc)
+            stdout, _stderr, returncode, too_large = media_info._read_yt_dlp_output(proc)
 
         self.assertTrue(too_large)
         self.assertLessEqual(len(stdout), 1025)
@@ -190,18 +200,18 @@ class InfoAuthFailureTests(WebAppTestCase):
         proc.communicate.return_value = ("", stderr)
         proc.returncode = 1
         with (
-            patch.object(youtube.subprocess, "Popen", return_value=proc) as popen,
+            patch.object(media_info.subprocess, "Popen", return_value=proc) as popen,
             patch.object(
-                youtube,
+                media_info,
                 "_read_yt_dlp_output",
                 return_value=(b"", stderr.encode(), 1, False),
             ),
-            patch.object(youtube, "_cache_bucket", return_value=object()),
+            patch.object(media_info, "_cache_bucket", return_value=object()),
         ):
             return popen, self.client.get("/api/info", params={"url": FB_URL})
 
     def test_private_video_yields_a_clear_login_required_payload(self):
-        youtube._cached_load_video_info.cache_clear()
+        media_info._cached_load_video_info.cache_clear()
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch("app.workers.worker._resolve_cookie_file", return_value=Path(tmp) / "facebook_cookies.txt"),
@@ -218,7 +228,7 @@ class InfoAuthFailureTests(WebAppTestCase):
         self.assertEqual(popen.call_count, 1)
 
     def test_configured_cookies_are_reported(self):
-        youtube._cached_load_video_info.cache_clear()
+        media_info._cached_load_video_info.cache_clear()
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch("app.workers.worker._resolve_cookie_file", return_value=Path(tmp) / "facebook_cookies.txt"),
@@ -237,13 +247,13 @@ class InfoAuthFailureTests(WebAppTestCase):
         with (
             patch.object(subprocess, "Popen", return_value=proc),
             patch.object(
-                youtube,
+                media_info,
                 "_read_yt_dlp_output",
                 return_value=(b"", b"Sign in to confirm you're not a bot", 1, False),
             ) as read_output,
-            self.assertRaises(youtube.AuthRequiredError),
+            self.assertRaises(media_info.AuthRequiredError),
         ):
-            youtube._load_video_info_uncached("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            media_info._load_video_info_uncached("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         self.assertEqual(read_output.call_count, 2)
 
 
@@ -251,7 +261,7 @@ class AuthRequiredClassifierTests(unittest.TestCase):
     def test_representative_auth_errors_are_classified(self):
         for raw in (*AUTH_ERRORS, "ERROR: [youtube] x: Sign in to confirm you're not a bot"):
             with self.subTest(raw=raw):
-                self.assertTrue(youtube.is_auth_required_error(raw))
+                self.assertTrue(media_info.is_auth_required_error(raw))
 
     def test_network_and_generic_errors_are_not_classified(self):
         for raw in (
@@ -261,7 +271,7 @@ class AuthRequiredClassifierTests(unittest.TestCase):
             "",
         ):
             with self.subTest(raw=raw):
-                self.assertFalse(youtube.is_auth_required_error(raw))
+                self.assertFalse(media_info.is_auth_required_error(raw))
 
 
 class DownloadSettingsReadOnceTests(unittest.TestCase):
