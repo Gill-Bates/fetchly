@@ -116,6 +116,21 @@ test("describeAuthWarning flags login-required answers and ignores the rest", as
     assert.equal(describeAuthWarning(null), null);
 });
 
+test("only a rejected URL blocks Start Download; an unavailable preview does not", async () => {
+    // Same shape as api.js's ApiHttpError, which is module-private.
+    const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { name: "ApiHttpError", status });
+    const { isPreviewRejection } = await import("../../app/static/js/utils.js");
+
+    assert.equal(isPreviewRejection(httpError(400)), true);
+    for (const status of [401, 404, 429, 500, 502, 503]) {
+        assert.equal(isPreviewRejection(httpError(status)), false, `HTTP ${status}`);
+    }
+    assert.equal(isPreviewRejection(new TypeError("Failed to fetch")), false);
+    assert.equal(isPreviewRejection(new DOMException("timed out", "TimeoutError")), false);
+    assert.equal(isPreviewRejection({ status: "400" }), false);
+    assert.equal(isPreviewRejection(null), false);
+});
+
 test("describeAuthWarning links settings only for platforms with cookie support", async () => {
     const { describeAuthWarning } = await import("../../app/static/js/utils.js");
     const base = { reason: "login_required", message: "Sign-in required." };

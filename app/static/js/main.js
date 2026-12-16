@@ -6,7 +6,7 @@
 import { AUDIO_TYPE, CONFIG, DOWNLOADABLE_STATUSES, RETRYABLE_STATUSES, STATUS_META, TERMINAL_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs, fetchResolvedThumbnail, fetchStats, submitJob, fetchVideoInfo, toErrorMessage } from "./api.js";
 import { reportWarning } from "./errors.js";
-import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText, platformMediaTypes } from "./utils.js";
+import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isPreviewRejection, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText, platformMediaTypes } from "./utils.js";
 import { createPlatformPill, prependJob, loadMore, applyJobUpdate, getJobById, applyStoredJobTitleFilter, formatCreatedText, isMobileJobsView, buildDesktopEmptyState, buildMobileEmptyState, hasLimitedPlayback } from "./jobs.js";
 import { refreshCurrentJob, setCurrentJob } from "./current-job.js";
 import { EVENT_NAMES, dispatchJobUpdate, getLiveUpdateEpoch, hasLiveUpdateSince, setEventStreamEnabled } from "./events.js";
@@ -865,7 +865,7 @@ async function updateVideoPreview() {
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        const rejectedUrl = error?.status === 400;
+        const rejectedUrl = isPreviewRejection(error);
         setText(metaSummary, rejectedUrl
             ? error.message
             : "Preview metadata is temporarily unavailable. You can still start the download.");

@@ -378,7 +378,8 @@ A change to one of these needs a new product decision (DC-PREC-3).
 | DC-LIVE-2 | Automated (gate) | `settingsStatusReadsUnversioned` |
 | DC-DASH-3, DC-RESP-2 | Automated (gate) | `jobs*` source contracts |
 | DC-A11Y-6, DC-LIVE-4 | Partly automated | `npm run ui-lint`; axe defaults to critical failures and CLS ignores recent-input shifts, warns above 0.1 and fails above 0.25 where supported. The CI audit is non-blocking. |
-| DC-BTN-5, DC-DASH-2, DC-LIVE-3 | Documented | none; no test module loads `main.js` |
+| DC-DASH-2 | Partly automated | `tests/js/shared-helpers.test.mjs` covers `isPreviewRejection()` (HTTP 400 blocks, any other failure does not) and `describeAuthWarning()`; the button wiring in `main.js` is not loaded by a test. |
+| DC-BTN-5, DC-LIVE-3 | Documented | none; no test module loads `main.js` |
 | DC-SET-5 | Partly automated | `tests/test_mobile_settings_layout.py` asserts CSS fragments; it does not measure rendered touch size or narrow-width reflow. |
 | DC-TOK-*, DC-FOCUS-*, DC-BP-*, DC-CARD-*, DC-TAB-*, DC-STACK-1, DC-RESP-1, DC-RESP-3, DC-MOTION-*, DC-SET-1–4 | Documented | none |
 
@@ -438,7 +439,7 @@ These deviate from the rules above or lack a check. Each is open until a change 
 - **Accessibility interaction (DC-MODAL-5, DC-TAB-3, DC-A11Y-7).** Verify modal and tab keyboard behaviour and 200% text resizing across the applicable pages and engines.
 - **Raw colours outside tokens (DC-TOK-2).** About 200 lines with hex or `rgb()`/`rgba()` literals sit outside the token block (count of 2026-12-16; the `.status-pill-*` tones are now tokens), among them `.badge.bg-success` text, decorative glow and inset shadows, the page gradient in `.app-root` and the table scrollbar. Move them to tokens or `color-mix()` of tokens when the rule is touched.
 - **Login palette (DC-TOK-1, DC-OWN-1).** `login.html` extends `base.html`, so `style.css` loads before `login.css`. `login.css` no longer redefines `--focus-ring` (its former `box-shadow` value voided the global outline on the login page) or the Roboto Flex `@font-face`; `--login-bg`, `--login-card-bg` and `--login-focus-shadow` derive from shared tokens. `--login-text` (`#f1f5f9`) and `--login-muted` (`#94a3b8`) have no shared equivalent and remain local literals.
-- **Disabled-with-reason check (DC-BTN-5, DC-DASH-2, DC-LIVE-3).** No test loads `main.js`, so the Start Download blocking and the stale-preview guard are not covered.
+- **Disabled-with-reason check (DC-BTN-5, DC-DASH-2, DC-LIVE-3).** The DC-DASH-2 blocking decision is covered by `isPreviewRejection()` and `describeAuthWarning()` tests in `tests/js/shared-helpers.test.mjs`. No test loads `main.js`, so the button wiring (`syncSubmitDisabled()`, `aria-describedby`) and the stale-preview guard remain uncovered.
 - **Focus ring contrast (DC-FOCUS-2).** No check measures `--focus-ring` against the surfaces.
 - **Forced colours (DC-MOTION-2).** A minimal `@media (forced-colors: active)` block in `style.css` borders status pills, badges and the update badge, keeps focus outlines, toggles and disabled buttons distinguishable. No check covers it and no Windows High Contrast run is recorded.
 - **Elevation scale.** Card, navbar, popover, menu, toast and dialog shadows read `--shadow-*` tokens holding their former exact values (seven tokens). Reducing them to at most three levels changes rendering and needs a design decision; the coloured glow and inset shadows are still literals.

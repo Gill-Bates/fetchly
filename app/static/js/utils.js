@@ -725,6 +725,16 @@ export function triggerDownload(url) {
 }
 
 /**
+ * Whether a failed /api/info call rejected the URL itself (HTTP 400: unsupported URL or a
+ * platform disabled in Settings), as opposed to a transient outage that must not block a download.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isPreviewRejection(error) {
+    return /** @type {{status?: unknown} | null | undefined} */ (error)?.status === 400;
+}
+
+/**
  * Describe the pre-download warning for a /api/info login-required answer.
  * @param {{reason?: string, message?: string, cookies_configured?: boolean, platform?: string} | null | undefined} info
  * @returns {{title: string, message: string, showSettingsLink: boolean} | null}
