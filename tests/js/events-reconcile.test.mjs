@@ -244,3 +244,15 @@ test("hasLiveUpdateSince flags a response requested before a live update", () =>
     assert.equal(hasLiveUpdateSince("epoch-1", epoch), true);
     assert.equal(hasLiveUpdateSince("epoch-1", getLiveUpdateEpoch()), false);
 });
+
+test("a protection mark still holds after more than 1000 other jobs updated", () => {
+    const stream = streams.at(-1);
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "evict-first", status: "done" }) });
+    for (let index = 0; index < 1000; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `evict-${index}`, status: "queued" }) });
+    }
+
+    assert.equal(hasLiveUpdateSince("evict-first", epoch), true);
+    assert.equal(hasLiveUpdateSince("evict-first", getLiveUpdateEpoch()), false);
+});

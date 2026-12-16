@@ -58,6 +58,9 @@ let needsReconciliation = false;
 // Live-update clock: a snapshot entry older than the job's last live update is stale.
 let jobUpdateEpoch = 0;
 const liveUpdateEpochs = new Map();
+const MAX_TRACKED_JOBS = 1000;
+// Newest evicted epoch: an untracked job counts as updated then, so older reads stay stale.
+let evictedEpoch = 0;
 const MAX_RECONCILE_PASSES = 3;
 
 /** @returns {number} live-update clock; pass it to {@link hasLiveUpdateSince} after a request */
@@ -73,7 +76,7 @@ export function getLiveUpdateEpoch() {
  * @returns {boolean}
  */
 export function hasLiveUpdateSince(jobId, epoch) {
-    return (liveUpdateEpochs.get(String(jobId)) ?? 0) > epoch;
+    return (liveUpdateEpochs.get(String(jobId)) ?? evictedEpoch) > epoch;
 }
 
 export function dispatchAppEvent(name, detail) {
@@ -114,10 +117,13 @@ function scheduleJobUpdate(payload) {
 
     const jobId = String(payload.id);
     jobUpdateEpoch += 1;
+    // Re-inserted so the map stays ordered from the oldest update to the newest.
+    liveUpdateEpochs.delete(jobId);
     liveUpdateEpochs.set(jobId, jobUpdateEpoch);
-    if (liveUpdateEpochs.size > 1000) {
-        liveUpdateEpochs.clear();
-        liveUpdateEpochs.set(jobId, jobUpdateEpoch);
+    if (liveUpdateEpochs.size > MAX_TRACKED_JOBS) {
+        const [oldestId, oldestEpoch] = liveUpdateEpochs.entries().next().value;
+        liveUpdateEpochs.delete(oldestId);
+        evictedEpoch = oldestEpoch;
     }
     queuedJobUpdates.set(jobId, mergeQueuedUpdate(queuedJobUpdates.get(jobId), payload));
     if (queuedJobUpdateFrame !== null) {
@@ -330,7 +336,7 @@ async function reconcileOnce() {
     // ones are prepended oldest-first so the newest still lands on top.
     const unknownJobs = [];
     for (const job of jobs) {
-        if ((liveUpdateEpochs.get(String(job?.id)) ?? 0) > startEpoch) {
+        if (hasLiveUpdateSince(job?.id, startEpoch)) {
             skipped = true;
             continue;
         }
