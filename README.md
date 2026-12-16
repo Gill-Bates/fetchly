@@ -118,6 +118,7 @@ services:
 
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
+mkdir -p data && sudo chown 1000:1000 data  # the container runs as UID 1000
 docker compose up -d
 ```
 

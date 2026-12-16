@@ -14,6 +14,15 @@ docker logs fetchly
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 ```
 
+**`not writable by uid 1000, gid 1000`** — the mounted data directory belongs to another
+user, typically `root` when Docker created a missing `./data`. The container runs as UID 1000
+and changes no ownership. Run the command the log prints on the host, for the shipped Compose
+file:
+
+```bash
+sudo chown -R 1000:1000 ./data
+```
+
 **`Wildcard trusted proxies are not allowed`** — `FORWARDED_ALLOW_IPS=*` was set. Use
 your proxy's address or CIDR instead. See [Reverse Proxy](configuration/reverse-proxy.md).
 

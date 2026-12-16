@@ -6,7 +6,6 @@
 
 set -euo pipefail
 
-# Configuration
 readonly DATA_DIR="${DATA_DIR:-/app/data}"
 # beat-this resolves checkpoint "final0" through torch.hub and downloads an
 # 81 MB .ckpt from cloud.cp.jku.at on the first BPM analysis - the one runtime
@@ -181,8 +180,6 @@ bootstrap() {
 # Validated before anything else runs: a bad DATA_DIR or WORKERS value must not
 # get as far as a started server.
 validate_config
-
-# 1. Bootstrap
 bootstrap
 
 # Escape hatch for e.g. `docker run <image> bash`: run the given command
@@ -191,7 +188,6 @@ if [[ "$#" -gt 0 ]]; then
     exec "$@"
 fi
 
-# 2. Start Gunicorn
 if ! command -v gunicorn >/dev/null 2>&1; then
     fail "gunicorn not found in PATH"
 fi

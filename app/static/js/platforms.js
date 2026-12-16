@@ -1,3 +1,8 @@
+//
+// app/static/js/platforms.js
+// Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+//
+
 // Generated from app/utils/platform_registry.py. Do not edit; regenerate with:
 // python -m app.utils.platform_registry > app/static/js/platforms.js
 export const PLATFORMS = Object.freeze([

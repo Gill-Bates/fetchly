@@ -53,7 +53,12 @@ FETCHLY_SECRET_KEY=<output of: openssl rand -base64 32>
 LOG_LEVEL=info
 ```
 
+The container runs as UID 1000 and does not change ownership itself, so create the data
+directory for it before the first start:
+
 ```bash
+mkdir -p data
+sudo chown 1000:1000 data
 docker compose up -d
 ```
 
