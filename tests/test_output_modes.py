@@ -151,9 +151,6 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
         )
         self.assertIn("--embed-metadata", cmd)
 
-    def test_re_encode_passes_keep_metadata_and_chapters(self):
-        self.assertEqual(worker._KEEP_METADATA_ARGS, ("-map_metadata", "0", "-map_chapters", "0"))
-
     def test_universal_is_kept_by_sorting_not_by_re_encoding(self):
         cmd = self._cmd(mode="universal")
         sort = cmd[cmd.index("-S") + 1]
@@ -271,6 +268,52 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         assert cmd is not None
         self.assertEqual(cmd[cmd.index("-c:v") + 1], "libx264")
         self.assertTrue(cmd[-1].endswith(".mp4"))
+
+    def test_finalize_command_carries_the_keep_metadata_args(self):
+        cmd = self._run(mode="universal", watermark=False, codecs=("av01", "aac"))
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-map_metadata") :][:4], ["-map_metadata", "0", "-map_chapters", "0"])
+        self.assertLess(cmd.index("-i"), cmd.index("-map_metadata"))
+        self.assertLess(cmd.index("-map_metadata"), cmd.index("-c:v"))
+
+    def test_quality_transcode_command_carries_the_keep_metadata_args(self):
+        captured: list[list[str]] = []
+        job_dir = Path("/tmp/job-meta")
+        source = job_dir / "Title (mediumQuality).source.mp4"
+        with (
+            patch.object(
+                type(worker.governor),
+                "transcode_semaphore_sync",
+                new_callable=PropertyMock,
+                return_value=threading.Semaphore(1),
+            ),
+            patch.object(worker, "_check_job_alive"),
+            patch.object(worker, "_check_cancellation"),
+            patch.object(worker, "_get_base_dir", return_value=job_dir.parent),
+            patch.object(worker, "_download_tuning", return_value=(3, "universal")),
+            patch.object(worker, "_embed_video_metadata", return_value=True),
+            patch.object(worker, "_build_output_stem", return_value="Title (mediumQuality)"),
+            patch.object(worker, "_transition_worker_status_or_abort"),
+            patch.object(worker, "_transition_worker_status"),
+            patch.object(worker, "_run_ytdlp_download"),
+            patch.object(worker, "_rename_thumbnail"),
+            patch.object(worker, "_find_video_source", return_value=source),
+            patch.object(worker, "_probe_media", return_value=("h264", 3000, 120.0)),
+            patch.object(worker, "_resolve_watermark", return_value=None),
+            patch.object(worker, "_run_ffmpeg_transcode", side_effect=lambda cmd, **_kw: captured.append(cmd)),
+            patch.object(Path, "mkdir"),
+            patch.object(Path, "unlink"),
+        ):
+            worker._download_media(
+                "11111111-1111-4111-8111-111111111111",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                quality="medium",
+                media_type="video",
+            )
+        self.assertEqual(len(captured), 1)
+        cmd = captured[0]
+        self.assertEqual(cmd[cmd.index("-map_metadata") :][:4], ["-map_metadata", "0", "-map_chapters", "0"])
+        self.assertLess(cmd.index("-map_metadata"), cmd.index("-c:v"))
 
     def test_an_incompatible_video_codec_is_re_encoded(self):
         cmd = self._run(mode="universal", watermark=False, codecs=("av01", "aac"))
