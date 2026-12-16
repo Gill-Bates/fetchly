@@ -68,9 +68,7 @@
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitter_white.svg"><img src=".github/img/social/twitter_black.svg" alt="X" width="24"></picture> | **X** | ✅ | ✅ |
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitch_white.svg"><img src=".github/img/social/twitch_black.svg" alt="Twitch" width="24"></picture> | **Twitch** | ✅ | ✅ |
 
-<img src=".github/img/dlp-logo.svg" alt="yt-dlp" width="60">
-
-fetchly is based on and depends on [yt-dlp](https://github.com/yt-dlp/yt-dlp). Therefore, it only supports the platforms that yt-dlp supports.
+<img src=".github/img/dlp-logo.svg" alt="yt-dlp" width="60"> fetchly is based on and depends on [yt-dlp](https://github.com/yt-dlp/yt-dlp). Therefore, it only supports the platforms that yt-dlp supports.
 
 ## Download, shape, share
 
