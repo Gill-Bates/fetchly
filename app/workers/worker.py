@@ -210,6 +210,7 @@ _AUTO_CONCURRENT_FRAGMENTS: Final = 0
 _DEFAULT_CONCURRENT_FRAGMENTS: Final = 3
 _OUTPUT_MODE_SOURCE: Final = "source"
 _OUTPUT_MODE_UNIVERSAL: Final = "universal"
+_OUTPUT_MODE_HEVC: Final = "hevc"
 _OUTPUT_MODE_AV1: Final = "av1"
 _DEFAULT_OUTPUT_MODE: Final[str] = setting_default("download_output_mode")
 _DEFAULT_VIDEO_WATERMARK: Final[bool] = setting_default("video_watermark")
@@ -237,6 +238,7 @@ _COMPATIBLE_AAC_BITRATE: Final = "192k"
 # yt-dlp's own "mp4" preset alias minus its format filter, which would fight
 # with the -f expression the caller already passes.
 _COMPATIBLE_FORMAT_SORT: Final = "vcodec:h264,lang,quality,res,fps,hdr:12,acodec:aac"
+_HEVC_FORMAT_SORT: Final = "vcodec:h265,lang,quality,res,fps,hdr:12,acodec:aac"
 # The AV1 target, same idea as above: ffprobe reports the codec as "av1", while
 # yt-dlp and RFC 6381 spell it "av01" - a file can arrive labelled either way,
 # so both count as "already AV1" and neither is re-encoded.
@@ -252,17 +254,18 @@ _AV1_FORMAT_SORT: Final = "vcodec:av01,lang,quality,res,fps,hdr:12"
 # reason - it never re-encodes anything.
 _TARGET_VIDEO_CODECS: Final[dict[str, frozenset[str]]] = {
     _OUTPUT_MODE_UNIVERSAL: _COMPATIBLE_VIDEO_CODECS,
+    _OUTPUT_MODE_HEVC: frozenset({"hevc", "h265"}),
     _OUTPUT_MODE_AV1: _AV1_VIDEO_CODECS,
 }
-# Only "universal" makes an audio promise; AV1 is a video codec, and a mode
-# that re-encoded a perfectly good Opus track alongside it would cost quality
-# for nothing.
+# AAC accompanies the two MP4 compatibility modes. AV1 keeps the original audio.
 _TARGET_AUDIO_CODECS: Final[dict[str, frozenset[str]]] = {
     _OUTPUT_MODE_UNIVERSAL: _COMPATIBLE_AUDIO_CODECS,
+    _OUTPUT_MODE_HEVC: _COMPATIBLE_AUDIO_CODECS,
 }
 # Containers the mode insists on; anything absent keeps the source container.
 _TARGET_CONTAINER_SUFFIX: Final[dict[str, str]] = {
     _OUTPUT_MODE_UNIVERSAL: ".mp4",
+    _OUTPUT_MODE_HEVC: ".mp4",
 }
 # ffprobe's codec_name is the spelling used throughout; yt-dlp and RFC 6381 use
 # "av01", and "h265" turns up in the wild for what ffmpeg calls "hevc".
@@ -1427,7 +1430,7 @@ def _watermark_x264_settings(height: int | None) -> tuple[str, str]:
 def _target_video_codec(output_mode: str, source_codec: str) -> str:
     """Which video codec the finished file must carry.
 
-    "universal" and "av1" name their target outright. "source" keeps whatever
+    "universal", "hevc" and "av1" name their target outright. "source" keeps whatever
     arrived - the watermark still forces an encode, but into the source's own
     codec, so the mode's promise survives the overlay. A codec fetchly has no
     encoder for falls back to H.264, which is also why the caller moves such a
@@ -1435,6 +1438,8 @@ def _target_video_codec(output_mode: str, source_codec: str) -> str:
     """
     if output_mode == _OUTPUT_MODE_UNIVERSAL:
         return "h264"
+    if output_mode == _OUTPUT_MODE_HEVC:
+        return "hevc"
     if output_mode == _OUTPUT_MODE_AV1:
         return "av1"
 
@@ -1476,8 +1481,8 @@ def _resolve_watermark(
     return build_watermark(video_width=size[0], video_height=size[1], hostname=hostname)
 
 
-def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
-    """``(video_codec, audio_codec)`` of the first stream of each kind.
+def _stream_format(path: Path, *, job_id: str | None = None) -> tuple[str, str, str]:
+    """Return the video codec, audio codec and video sample-entry tag.
 
     Empty strings where a stream is absent or unreadable; the callers treat
     "unknown" as "not compatible", which costs a re-encode rather than
@@ -1488,7 +1493,7 @@ def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
         "-v",
         "error",
         "-show_entries",
-        "stream=codec_type,codec_name",
+        "stream=codec_type,codec_name,codec_tag_string",
         "-of",
         "json",
         str(path),
@@ -1500,14 +1505,17 @@ def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
     # Probe failure degrades to empty codecs after cancel and shutdown are re-raised.
     except Exception as exc:  # noqa: BLE001
         logger.warning("Could not read stream codecs of %s: %s", path, exc)
-        return "", ""
+        return "", "", ""
 
     codecs = {"video": "", "audio": ""}
+    video_tag = ""
     for stream in data.get("streams", []):
         kind = stream.get("codec_type")
         if kind in codecs and not codecs[kind]:
             codecs[kind] = str(stream.get("codec_name") or "")
-    return codecs["video"], codecs["audio"]
+            if kind == "video":
+                video_tag = str(stream.get("codec_tag_string") or "")
+    return codecs["video"], codecs["audio"], video_tag
 
 
 def _finalize_video_download(
@@ -1527,6 +1535,7 @@ def _finalize_video_download(
       case: the target rendition was picked at download time, and always in
       "source" mode),
     * audio only (``-c:v copy``) when just the audio codec is off target,
+    * a stream copy when an H.265 file only needs the ``hvc1`` sample entry,
     * a video encode when the watermark has to be burned in or the video codec
       is off target - never twice, the overlay rides along in that pass.
 
@@ -1537,18 +1546,20 @@ def _finalize_video_download(
     # Probed once here and handed to the badge (which sizes itself in output
     # pixels) and the encoder ladder below.
     watermark = _resolve_watermark(video, job_id=job_id, size=size)
-    video_codec, audio_codec = _stream_codecs(video, job_id=job_id)
+    video_codec, audio_codec, video_tag = _stream_format(video, job_id=job_id)
 
     target_video_codecs = _TARGET_VIDEO_CODECS.get(output_mode, frozenset())
     target_audio_codecs = _TARGET_AUDIO_CODECS.get(output_mode, frozenset())
 
-    needs_video_encode = watermark is not None or (bool(target_video_codecs) and video_codec not in target_video_codecs)
-    # A file with no audio track needs no audio work either. Only "universal"
-    # makes a promise about audio; "av1" targets the picture and leaves the
-    # existing track alone, whatever it is.
+    needs_video_conversion = bool(target_video_codecs) and video_codec not in target_video_codecs
+    needs_video_encode = watermark is not None or needs_video_conversion
     needs_audio_encode = bool(audio_codec) and bool(target_audio_codecs) and (audio_codec not in target_audio_codecs)
-    required_conversion = (bool(target_video_codecs) and video_codec not in target_video_codecs) or needs_audio_encode
-    if not needs_video_encode and not needs_audio_encode:
+    target_suffix = _TARGET_CONTAINER_SUFFIX.get(output_mode)
+    needs_container_change = bool(target_suffix and video.suffix.lower() != target_suffix)
+    hevc_output = output_mode == _OUTPUT_MODE_HEVC
+    needs_hevc_tag = hevc_output and video_tag != "hvc1"
+    required_conversion = needs_video_conversion or needs_audio_encode or needs_container_change or needs_hevc_tag
+    if watermark is None and not required_conversion:
         return video
 
     target_codec = _target_video_codec(output_mode, video_codec)
@@ -1556,8 +1567,9 @@ def _finalize_video_download(
     messages = []
     if watermark is not None:
         messages.append("watermark")
-    if (needs_video_encode and watermark is None) or needs_audio_encode:
-        messages.append("AV1 conversion" if output_mode == _OUTPUT_MODE_AV1 else "compatibility")
+    if required_conversion:
+        conversion_labels = {_OUTPUT_MODE_HEVC: "H.265 output", _OUTPUT_MODE_AV1: "AV1 conversion"}
+        messages.append(conversion_labels.get(output_mode, "compatibility"))
     message = f"Applying {' and '.join(messages)}"
 
     duration_seconds = _probe_media(video, "video", job_id=job_id)[2]
@@ -1573,12 +1585,8 @@ def _finalize_video_download(
     video_args = _ENCODER_RECIPES[target_codec].args(height) if needs_video_encode else ["-c:v", "copy"]
     audio_args = ["-c:a", "aac", "-b:a", _COMPATIBLE_AAC_BITRATE] if needs_audio_encode else ["-c:a", "copy"]
 
-    # "universal" forces MP4, and must do so even when only the audio is
-    # re-encoded: H.264/AAC has no other valid home, and an AAC track cannot
-    # stay in a .webm. "av1" and "source" keep the source container instead -
-    # both targets are valid in the container they arrived in, so keeping it
-    # avoids rewrapping an Opus track into one that barely tolerates it.
-    suffix = _TARGET_CONTAINER_SUFFIX.get(output_mode) or video.suffix
+    # Source and AV1 keep their container so an original Opus track can stay in WebM.
+    suffix = target_suffix or video.suffix
     if output_mode == _OUTPUT_MODE_SOURCE and needs_video_encode and target_codec != _normalize_codec(video_codec):
         # The no-encoder fallback in _target_video_codec fired: this stream is
         # about to become H.264, which the original container may not accept.
@@ -1602,6 +1610,7 @@ def _finalize_video_download(
                     *_KEEP_METADATA_ARGS,
                     *video_args,
                     *audio_args,
+                    *(["-tag:v", "hvc1"] if hevc_output else []),
                     "-progress",
                     "pipe:1",
                     "-nostats",
@@ -1738,6 +1747,8 @@ def _build_ytdlp_cmd(
                     "mp4",
                 ]
             )
+        elif output_mode == _OUTPUT_MODE_HEVC:
+            cmd.extend(["-S", _HEVC_FORMAT_SORT])
         elif output_mode == _OUTPUT_MODE_AV1:
             # Same trick for the AV1 target: an existing AV1 rendition costs
             # nothing, and only a source without one reaches libsvtav1. The

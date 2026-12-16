@@ -86,12 +86,12 @@ The **Processing** tab is split into panels: **Output format** and **Watermark**
 
 | Setting | Panel | Key | Range | Default |
 |---|---|---|---|---|
-| Video output format | Output format | `download_output_mode` | `source`, `universal`, `av1` | `universal` |
+| Video output format | Output format | `download_output_mode` | `source`, `universal`, `hevc`, `av1` | `universal` |
 | Show Watermark | Watermark | `video_watermark` | on/off | off |
 | Custom logo | Watermark | *(file, not a setting)* | SVG or PNG upload | built-in logo |
 
-**Video output format** — a three-position slider that decides what `max` quality
-means. Both targeted modes are preferred at format-selection time, so a source that
+**Video output format** — a four-position slider that decides what `max` quality
+means. The target codec is preferred at format-selection time, so a source that
 already matches is downloaded and remuxed with no encoder involved.
 
 **Source** (left) — the source rendition is passed through untouched: the highest
@@ -101,13 +101,16 @@ the watermark is on (see below). Those
 files do not play on Safari, iOS or most TVs, so jobs that produce one are marked
 **Limited playback** in the job list.
 
-**H.264 (Recommended)** (middle, default; stored as `universal`) — the finished file is
+**H.264 (Recommended)** (default; stored as `universal`) — the finished file is
 guaranteed H.264/AAC in MP4.
 The promise is kept at format selection first (yt-dlp sorts `vcodec:h264` ahead of
 resolution), which costs no CPU and no quality — you only give up the resolutions that
 exist solely as VP9/AV1. A source with no H.264 rendition at all is re-encoded
 afterwards, and only as far as needed: a file whose video is already H.264 but whose
 audio is Opus gets `-c:v copy` and an AAC audio track, nothing more.
+
+**H.265 (HEVC)** (`hevc`) produces HEVC/AAC in MP4. Fetchly copies an existing HEVC
+video stream and uses `libx265` when it needs to encode the video. The player must support HEVC.
 
 **AV1** (right) — the finished video is guaranteed AV1, for the smallest file at a
 given quality. An AV1 rendition is preferred at format selection, so a source that
@@ -145,7 +148,7 @@ encode only alpha-blends a still image into the corner. On `medium`/`small` qual
 that rides along in the transcode fetchly already runs and costs nothing measurable;
 `max` quality is otherwise a pure download and remux, so it gains an encoding pass that
 a 4K download will feel. Which encoder runs follows the output format — x264 for
-**H.264**, `libsvtav1` for **AV1**, and under **Source** whichever matches the codec
+**H.264**, `libx265` for **H.265**, `libsvtav1` for **AV1**, and under **Source** whichever matches the codec
 that was downloaded. Each picks its settings from the source resolution — the CRF is the
 quality lever, and a small low-bitrate source needs a lower one than a high-bitrate 4K
 frame does, which a flat setting got visibly wrong (for x264: `medium`/CRF 16 up to

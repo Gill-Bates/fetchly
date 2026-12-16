@@ -4,7 +4,7 @@
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 
-"""The three output modes and the one pass that delivers them.
+"""The output modes and the one pass that delivers them.
 
 "source" passes the download through untouched, "universal" guarantees
 H.264/AAC in MP4 and "av1" guarantees AV1 video. Both promises are meant to
@@ -103,7 +103,12 @@ class TargetVideoCodecTests(unittest.TestCase):
     def test_the_worker_and_the_database_agree_on_the_vocabulary(self):
         self.assertEqual(
             set(DOWNLOAD_OUTPUT_MODES),
-            {worker._OUTPUT_MODE_SOURCE, worker._OUTPUT_MODE_UNIVERSAL, worker._OUTPUT_MODE_AV1},
+            {
+                worker._OUTPUT_MODE_SOURCE,
+                worker._OUTPUT_MODE_UNIVERSAL,
+                worker._OUTPUT_MODE_HEVC,
+                worker._OUTPUT_MODE_AV1,
+            },
         )
 
 
@@ -165,6 +170,12 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
         self.assertNotIn("--merge-output-format", cmd)
         self.assertNotIn("--remux-video", cmd)
 
+    def test_hevc_prefers_a_matching_rendition_before_resolution(self):
+        cmd = self._cmd(mode="hevc")
+        sort = cmd[cmd.index("-S") + 1]
+        self.assertLess(sort.index("vcodec:h265"), sort.index("res"))
+        self.assertIn("acodec:aac", sort)
+
     def test_source_forces_nothing_at_all(self):
         cmd = self._cmd(mode="source")
         self.assertNotIn("--merge-output-format", cmd)
@@ -188,7 +199,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
     def setUp(self):
         self.badge = VideoWatermark(path=Path("/tmp/badge.png"), width=179, height=67, margin=18)
 
-    def _run(self, *, mode, watermark, codecs, suffix=".mp4", failure=None):
+    def _run(self, *, mode, watermark, codecs, suffix=".mp4", video_tag="", failure=None):
         """Return the ffmpeg argv the finalize step would run, or None."""
         video = Path(f"/tmp/job/Title (maxQuality){suffix}")
         captured: list[list[str]] = []
@@ -208,7 +219,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
             ),
             patch.object(worker, "_probe_video_size", return_value=(1920, 1080)),
             patch.object(worker, "_resolve_watermark", return_value=self.badge if watermark else None),
-            patch.object(worker, "_stream_codecs", return_value=codecs),
+            patch.object(worker, "_stream_format", return_value=(*codecs, video_tag)),
             patch.object(worker, "_probe_media", return_value=("h264", 3000, 120.0)),
             patch.object(worker, "_transition_worker_status"),
             patch.object(worker, "_run_ffmpeg_transcode", side_effect=fake_transcode),
@@ -269,7 +280,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-c:a") + 1], "copy")
 
     def test_required_conversion_failure_is_reported(self):
-        for mode, codecs in (("universal", ("vp9", "opus")), ("av1", ("h264", "aac"))):
+        for mode, codecs in (("universal", ("vp9", "opus")), ("av1", ("h264", "aac")), ("hevc", ("hevc", "aac"))):
             with self.subTest(mode=mode), self.assertRaises(RuntimeError):
                 self._run(mode=mode, watermark=False, codecs=codecs, failure=RuntimeError("ffmpeg failed"))
 
@@ -326,6 +337,35 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         for codec in ("av1", "av01"):
             with self.subTest(codec=codec):
                 self.assertIsNone(self._run(mode="av1", watermark=False, codecs=(codec, "opus"), suffix=".webm"))
+
+    def test_an_already_compatible_hevc_file_is_never_touched(self):
+        self.assertIsNone(self._run(mode="hevc", watermark=False, codecs=("hevc", "aac"), video_tag="hvc1"))
+
+    def test_hevc_remuxes_matching_streams_to_apple_compatible_mp4(self):
+        for suffix, tag in ((".mkv", ""), (".mp4", "hev1")):
+            with self.subTest(suffix=suffix, tag=tag):
+                cmd = self._run(mode="hevc", watermark=False, codecs=("hevc", "aac"), suffix=suffix, video_tag=tag)
+                assert cmd is not None
+                self.assertEqual(cmd[cmd.index("-c:v") + 1], "copy")
+                self.assertEqual(cmd[cmd.index("-c:a") + 1], "copy")
+                self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+                self.assertTrue(cmd[-1].endswith(".mp4"))
+
+    def test_hevc_encodes_only_the_incompatible_audio_track(self):
+        cmd = self._run(mode="hevc", watermark=False, codecs=("hevc", "opus"), video_tag="hvc1")
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-c:v") + 1], "copy")
+        self.assertEqual(cmd[cmd.index("-c:a") + 1], "aac")
+        self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+
+    def test_hevc_encodes_incompatible_streams_in_one_pass(self):
+        cmd = self._run(mode="hevc", watermark=True, codecs=("vp9", "opus"), suffix=".webm")
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-c:v") + 1], "libx265")
+        self.assertEqual(cmd[cmd.index("-c:a") + 1], "aac")
+        self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+        self.assertIn("-filter_complex", cmd)
+        self.assertTrue(cmd[-1].endswith(".mp4"))
 
     def test_a_non_av1_source_is_encoded_with_libsvtav1(self):
         cmd = self._run(mode="av1", watermark=False, codecs=("h264", "aac"))

@@ -84,20 +84,20 @@ and carry no tags; Lalal.ai stems are encoded without Fetchly tags.
 
 ### Video output format
 
-!!! tip "Choosing between the three"
+!!! tip "Choosing a format"
     The trade-off between resolution, file size, compatibility and CPU time gets its own
     page: [Video Codecs & Output Format](video-codecs.md). This section covers the
     mechanics.
 
 **Settings → Processing → Output format → Video output format**
-(a three-position slider, default **H.264 (Recommended)**)
+(a four-position slider, default **H.264 (Recommended)**)
 
 This is the one setting that decides what `max` quality actually means: *the highest
 resolution the source has*, or *a file that plays on every device*, or *the smallest
 file*. On YouTube you cannot have the first two at once, because YouTube only encodes
 H.264 up to 1080p — 1440p and 2160p exist exclusively as VP9 or AV1.
 
-All three modes share one principle: the target is applied at **format selection**
+The target codec is applied at **format selection**
 first, so a source that already matches is downloaded and remuxed with no encoder
 involved. Only a source that offers nothing matching reaches ffmpeg.
 
@@ -126,6 +126,10 @@ that promise as cheaply as it can, in two steps:
    re-encoded afterwards, and then only as far as necessary: if just the audio codec is
    wrong the video is stream-copied (`-c:v copy`) and only the audio becomes AAC.
 
+**H.265 (HEVC)** produces HEVC/AAC in MP4. Fetchly prefers an HEVC rendition, copies
+any already-compatible streams, and encodes other video streams with `libx265`.
+The MP4 uses the `hvc1` sample entry for Apple playback on HEVC-capable devices.
+
 **AV1** — the finished video is guaranteed to be AV1, which gives the smallest file at
 a comparable quality. An AV1 rendition is preferred at format selection
 (`-S vcodec:av01,…`), so on YouTube the 1440p/2160p renditions that Source would have
@@ -135,8 +139,8 @@ much slower than H.264, so a job can spend considerably longer in `transcoding` 
 did downloading. The audio track is left exactly as it arrived — AV1 is a video codec,
 and re-encoding a perfectly good Opus track alongside it would cost quality for
 nothing — and the source container is kept, since AV1 is valid in `.webm`, `.mkv` and
-`.mp4` alike. Reach is the same caveat as Source: AV1 does not play on Safari, iOS or
-most TVs, so these jobs are marked **Limited playback** too.
+`.mp4` alike. AV1 hardware decoding on iPhone starts with iPhone 15 Pro and Pro Max.
+Playback also depends on the app and container. Jobs with AV1 are marked **Limited playback**.
 
 Note the asymmetry: **H.264** costs resolution but almost never CPU; **Source**
 costs reach but nothing else; **AV1** costs CPU whenever the source is not already AV1.
@@ -200,7 +204,7 @@ On `medium` and `small` quality it rides along in the transcode fetchly already 
 costs nothing measurable. `max` quality is otherwise a pure download and remux, so it
 gains an encoding pass that a 4K download will feel — turn the switch off to leave `max`
 downloads untouched. Which encoder runs follows the output format: H.264 (`libx264`) for
-**H.264**, `libsvtav1` for **AV1**, and under **Source** whichever encoder matches the
+**H.264**, `libx265` for **H.265**, `libsvtav1` for **AV1**, and under **Source** whichever encoder matches the
 codec that was downloaded. Each picks its speed setting and CRF from the source
 resolution — for x264 that is `medium`/CRF 16 up to 576p, `fast`/CRF 18 up to 1080p and
 `veryfast`/CRF 20 above — because a small low-bitrate source is re-quantized much more

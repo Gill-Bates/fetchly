@@ -206,11 +206,7 @@ def _validate_tiktok_url(url: str) -> tuple[bool, str]:
         return True, ""
 
     # Share hosts: vm.tiktok.com/<code>, vt.tiktok.com/<code>
-    if (
-        host in TIKTOK_SHORT_HOSTS
-        and len(segments) == 1
-        and _TIKTOK_SHARE_CODE_RE.fullmatch(segments[0])
-    ):
+    if host in TIKTOK_SHORT_HOSTS and len(segments) == 1 and _TIKTOK_SHARE_CODE_RE.fullmatch(segments[0]):
         return True, ""
 
     # Redirect/share path: /t/<code>

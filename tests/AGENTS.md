@@ -16,7 +16,7 @@
 | `test_bpm_beat_this.py`, `test_bpm_naming.py`, `test_bpm_normalization.py` | Tempo detection, the `_94bpm` tag folded into download filenames, octave/half-time normalization, and rejection of non-finite or sub-1 BPM values |
 | `test_mp3_tags.py` | MP3 ID3 tags: cover (`attached_pic`, both edges ≤ 1280 px), Fetchly comment and `TBPM`; no thumbnail, no usable tempo, tagging failure never fails serving, filename and audio hash unchanged. Real-ffmpeg tests are `@pytest.mark.slow` |
 | `test_watermark.py`, `test_watermark_logo.py` | FFmpeg compositing and uploaded-logo validation |
-| `test_output_modes.py` | The three `download_output_mode` values: format selection, the post-download pass, and the watermark interaction |
+| `test_output_modes.py` | Format selection, post-download processing, and watermark interaction for `download_output_mode` |
 | `test_db_job_statuses.py` | Job status transitions and the valid status set |
 | `test_worker_hardening.py` | Worker resilience: failure handling, cancellation, recovery, the actionable message for login-gated sources (`AuthRequiredError`), the auth-error classifier (`AuthRequiredClassifierTests`) and the `cookies_configured` report |
 | `test_active_jobs_reload.py` | A reloaded dashboard finds running jobs again (`list_active_jobs()`, including history-disabled jobs) with their last live progress |

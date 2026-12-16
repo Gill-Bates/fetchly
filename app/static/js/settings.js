@@ -249,7 +249,7 @@ const SHARE_LINK_MAX_USE_OPTIONS = [0, 1, 10, 100, 1_000, 5_000, 10_000];
 const SESSION_MAX_DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 // Mirrors DOWNLOAD_OUTPUT_MODES in app/utils/db.py, in slider order. The index is
 // what the range input carries; the mode string is what gets saved.
-const OUTPUT_MODE_OPTIONS = ["source", "universal", "av1"];
+const OUTPUT_MODE_OPTIONS = ["source", "universal", "hevc", "av1"];
 // Where the slider lands when the stored value is missing or unrecognized.
 // Mirrors _DEFAULT_OUTPUT_MODE in app/workers/worker.py: never silently "source",
 // which would quietly drop the compatibility promise.
@@ -257,6 +257,7 @@ const OUTPUT_MODE_FALLBACK_INDEX = OUTPUT_MODE_OPTIONS.indexOf("universal");
 const OUTPUT_MODE_LABELS = {
     source: "Source",
     universal: "H.264 (Recommended)",
+    hevc: "H.265 (HEVC)",
     av1: "AV1",
 };
 const RUNTIME_LIMITS = [
@@ -604,7 +605,7 @@ function validateSettings() {
 
     const outputMode = String(form.get("download_output_mode") || "");
     if (!OUTPUT_MODE_OPTIONS.includes(outputMode)) {
-        return { valid: false, error: "Video output format must be Source, H.264 or AV1" };
+        return { valid: false, error: "Video output format must be Source, H.264, H.265 or AV1" };
     }
 
     const runtimeLimits = {};
@@ -1210,8 +1211,7 @@ function bindOutputModeSlider() {
     if (!outputModeEl) {
         return;
     }
-    // Server-rendered state is the stored mode; an unknown value falls back to
-    // the middle tick rather than silently landing on "source".
+    // Unknown stored values fall back to the recommended H.264 setting.
     const storedMode = outputModeEl.dataset.outputMode || "";
     const storedIndex = OUTPUT_MODE_OPTIONS.indexOf(storedMode);
     outputModeEl.value = String(storedIndex >= 0 ? storedIndex : OUTPUT_MODE_FALLBACK_INDEX);

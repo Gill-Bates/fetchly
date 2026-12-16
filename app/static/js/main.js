@@ -1716,9 +1716,10 @@ submitForm?.addEventListener("submit", async (event) => {
     try {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
-            setError(disabledPlatforms.length === 0
-                ? `Unsupported URL. All platforms are disabled. Enable one under Settings, Integrations.`
-                : `Unsupported URL. Please enter a valid ${platformNamesText(disabledPlatforms)} link.`);
+            const enabledPlatformNames = platformNamesText(disabledPlatforms);
+            setError(enabledPlatformNames
+                ? `Unsupported URL. Please enter a valid ${enabledPlatformNames} link.`
+                : "Unsupported URL. All platforms are disabled. Enable one under Settings, Integrations.");
             return;
         }
 

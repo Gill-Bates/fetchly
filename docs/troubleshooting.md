@@ -42,9 +42,9 @@ Open the job — the message field usually names the cause. Common ones:
 
 ### A downloaded video will not play on my phone, TV or editor
 
-Check the job for a **Limited playback** marker. It means the file is VP9 or AV1, which
-Safari, iOS, most TVs and many editors cannot open. It comes from **Settings → Processing
-→ Video output format** being set to **Source** or **AV1**.
+Check the job for a **Limited playback** marker. It flags codecs and containers outside
+the H.264 MP4 compatibility target. For example, H.265 and AV1 need a player that supports
+the selected codec and container.
 
 Switch the setting to **H.264 (Recommended)** and download the video again; finished
 files are never converted retroactively. The catch is that YouTube offers H.264 only up

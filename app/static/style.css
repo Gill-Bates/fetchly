@@ -1303,40 +1303,62 @@ html body .text-muted {
     color: var(--text);
 }
 
-/* Two fixed columns (status badge, version chip) so every row lines up and a
-   state change never shifts the layout. Only one badge/status is visible. */
-.settings-version-cell {
-    --version-badge-col: 9.25rem;
-    --version-chip-col: 8.5rem;
+/* Component rows: name and version stack on the left, the status sits vertically
+   centred on the right. The dd is transparent to the grid so its children place directly. */
+.settings-info-row:has(.settings-version-cell) {
     display: grid;
-    grid-template-columns: var(--version-badge-col) var(--version-chip-col);
-    justify-content: end;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 0.125rem var(--space-3);
     align-items: center;
-    gap: var(--space-2);
+    min-height: 3.5rem;
+    align-content: center;
+}
+.settings-info-row:has(.settings-version-cell) > dt {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    min-width: 0;
+}
+.settings-version-cell {
+    display: contents;
 }
 .settings-version-cell > .settings-update-badge,
 .settings-version-cell > .settings-update-status {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: end;
     min-width: 0;
-    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 0;
+    text-align: right;
+}
+.settings-version-cell > .settings-update-badge {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.settings-version-cell > .settings-update-badge:hover,
+.settings-version-cell > .settings-update-badge:focus-visible {
+    background: none;
 }
 .settings-version-cell > .settings-version-badge {
-    box-sizing: border-box;
+    grid-column: 1;
+    grid-row: 2;
+    place-self: start;
     min-width: 0;
-    min-height: 1.5rem;
-    justify-content: center;
-    text-align: center;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+    text-align: left;
     white-space: normal;
-}
-
-@media (max-width: 575.98px) {
-    .settings-info-row:has(.settings-version-cell) {
-        flex-wrap: wrap;
-        align-items: center;
-    }
-    .settings-version-cell {
-        flex: 1 1 100%;
-        justify-content: start;
-    }
 }
 
 /* One badge geometry for every update-check state. Only the three colour
@@ -1526,6 +1548,10 @@ html body .text-muted {
    so the pair never overflows just above the mobile breakpoint. */
 .settings-grid--cols-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-grid--stacked {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .settings-grid-item--titled {
@@ -1830,17 +1856,15 @@ html body .text-muted {
     transform: translateX(50%);
 }
 
-/* Three-position sliders (output format): two gaps instead of six. */
-[data-range-positions="3"] .settings-range-ticks,
-[data-range-positions="3"] .settings-range-labels {
-    --settings-range-steps: 2;
+/* Four output formats leave three gaps between ticks. */
+[data-range-positions="4"] .settings-range-ticks,
+[data-range-positions="4"] .settings-range-labels {
+    --settings-range-steps: 3;
 }
 
-/* These labels are whole words rather than "7d"/"1y", so centring the outer two
-   on their ticks would push them past the card padding. The edge labels are
-   flush with the track instead and only the middle one is centred. */
-[data-range-positions="3"] .settings-range-labels span:first-child,
-[data-range-positions="3"] .settings-range-labels span:last-child {
+/* Keep the edge labels inside the card padding. */
+[data-range-positions="4"] .settings-range-labels span:first-child,
+[data-range-positions="4"] .settings-range-labels span:last-child {
     transform: none;
 }
 
@@ -1858,15 +1882,9 @@ html body .text-muted {
        .setting-hint would break it. */
     margin-block: 0 var(--space-3);
     border-collapse: collapse;
+    table-layout: fixed;
     font-size: 0.75rem;
     line-height: 1.3;
-}
-
-/* Fixed layout so the four columns keep the same rhythm whatever the cell text
-   is: the mode name gets the most room because it is what the eye returns to,
-   and "Re-encoding" the least because it rarely decides the choice. */
-.settings-mode-table {
-    table-layout: fixed;
 }
 
 .settings-mode-table th,
@@ -1874,6 +1892,7 @@ html body .text-muted {
     /* Generous vertical padding is the point: fewer words per cell, more air
        between rows, so the matrix scans down a column instead of being read. */
     padding: 0.7rem 0.6rem;
+    overflow-wrap: anywhere;
     text-align: left;
     vertical-align: top;
     border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 16%, transparent);
@@ -1888,18 +1907,12 @@ html body .text-muted {
     padding-block-end: 0.45rem;
 }
 
-/* Widths follow the content, not the reading order. The mode names are one
-   short word each ("Source", "H.264", "AV1"), so the first column only needs
-   enough to hold them; the two comparison columns wrap to two lines at this
-   card width; and "Re-encoding" takes the remainder because its sentences are
-   the longest in the table, even though it is the least important column. */
 .settings-mode-table th:nth-child(1) {
-    width: 15%;
+    width: 20%;
 }
 
-.settings-mode-table th:nth-child(2),
-.settings-mode-table th:nth-child(3) {
-    width: 25%;
+.settings-mode-table th:nth-child(2) {
+    width: 38%;
 }
 
 /* The vertical hairline that separates the two comparison columns from each
@@ -1910,11 +1923,7 @@ html body .text-muted {
     padding-inline-start: 0.7rem;
 }
 
-/* Undo the global `td:last-child { white-space: nowrap }` further down, which
-   exists for the jobs table's action column but is not scoped to it. Here it
-   pinned "Re-encoding" to one line, and because this table is
-   table-layout:fixed that line spilled out of the card instead of widening the
-   column - visible only below ~800px, where the column gets narrow. */
+/* The jobs table keeps its action column on one line. Compatibility text wraps. */
 .settings-mode-table td:last-child {
     white-space: normal;
 }
@@ -1928,13 +1937,6 @@ html body .text-muted {
 
 .settings-mode-table td {
     color: var(--text-muted);
-}
-
-/* Secondary by design: re-encoding is a consequence of the choice, not the
-   reason for it, so it sits a step back from the two columns that decide. */
-.settings-mode-table .settings-mode-table-minor {
-    color: var(--text-hint);
-    font-size: 0.7rem;
 }
 
 .settings-mode-table tbody tr:last-child th,
@@ -1971,31 +1973,6 @@ html body .text-muted {
 .settings-mode-icon--warn {
     color: var(--warning);
 }
-
-/* The panel keeps two columns well below tablet width, so it is the card that
-   runs out of room, not the viewport. Under roughly 900px the four columns no
-   longer fit: "COMPATIBILITY" alone needs ~99px and the column is down to
-   ~81px, so the header collided with the next one. Re-encoding is the column
-   to drop - it is a consequence of the choice rather than a reason for it -
-   which leaves the three that actually decide the setting with room to wrap.
-   The full matrix is still there from ~900px up. */
-@media (max-width: 899.98px) {
-
-    .settings-mode-table th:nth-child(1) {
-        width: 20%;
-    }
-
-    .settings-mode-table th:nth-child(2),
-    .settings-mode-table th:nth-child(3) {
-        width: 40%;
-    }
-
-    .settings-mode-table .settings-mode-table-minor {
-        display: none;
-    }
-}
-
-
 
 .settings-danger-actions {
     display: grid;

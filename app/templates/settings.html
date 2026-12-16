@@ -316,7 +316,7 @@
 
             <section class="settings-group tab-pane fade" id="settingsProcessingPanel" role="tabpanel"
                 aria-labelledby="settingsProcessingTab" tabindex="0">
-                <div class="settings-grid settings-grid--cols-2">
+                <div class="settings-grid settings-grid--stacked">
                     <div class="settings-grid-item settings-grid-item--titled">
                         <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                             <span class="material-symbols-outlined icon-inline" aria-hidden="true">movie_edit</span>
@@ -325,13 +325,14 @@
                         <div class="ui-card h-100">
                             <div>
                                 <div class="settings-section">
-                                    <div class="mb-3" data-range-positions="3">
+                                    <div class="mb-3" data-range-positions="4">
                                         <div class="settings-slider-header">
                                             <label for="outputMode" class="form-label mb-0">Video output
                                                 format</label>
                                             {% set output_mode_labels = {
                                             'source': 'Source',
                                             'universal': 'H.264 (Recommended)',
+                                            'hevc': 'H.265 (HEVC)',
                                             'av1': 'AV1',
                                             } %}
                                             <output class="ui-badge settings-slider-value" id="outputModeValue"
@@ -341,14 +342,16 @@
                                         {% set output_mode_index = {
                                         'source': 0,
                                         'universal': 1,
-                                        'av1': 2,
+                                        'hevc': 2,
+                                        'av1': 3,
                                         }.get(settings.download_output_mode | default('universal'), 1) %}
                                         <div class="settings-range-control">
                                             <input type="range" class="form-range settings-range" id="outputMode"
-                                                min="0" max="2" step="1" value="{{ output_mode_index }}"
+                                                min="0" max="3" step="1" value="{{ output_mode_index }}"
                                                 data-output-mode="{{ settings.download_output_mode | default('universal') }}"
                                                 aria-describedby="outputModeValue outputModeHint">
                                             <div class="settings-range-ticks" aria-hidden="true">
+                                                <span class="settings-range-tick"></span>
                                                 <span class="settings-range-tick"></span>
                                                 <span class="settings-range-tick"></span>
                                                 <span class="settings-range-tick"></span>
@@ -358,7 +361,8 @@
                                             value="{{ settings.download_output_mode | default('universal') }}">
                                         <div class="settings-range-labels" aria-hidden="true">
                                             <span>Source</span>
-                                            <span>H.264 (Recommended)</span>
+                                            <span>H.264</span>
+                                            <span>H.265</span>
                                             <span>AV1</span>
                                         </div>
                                         <div class="mt-3 pt-3 border-top">
@@ -371,8 +375,6 @@
                                                         <th scope="col">Quality / size</th>
                                                         <th scope="col" class="settings-mode-table-divide">
                                                             Compatibility</th>
-                                                        <th scope="col" class="settings-mode-table-minor">
-                                                            Re-encoding</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -385,7 +387,6 @@
                                                                 aria-hidden="true">warning</span>
                                                             Varies by source
                                                         </td>
-                                                        <td class="settings-mode-table-minor">Watermark only</td>
                                                     </tr>
                                                     <tr data-mode="universal">
                                                         <th scope="row">H.264</th>
@@ -396,8 +397,16 @@
                                                                 aria-hidden="true">check_circle</span>
                                                             Best compatibility
                                                         </td>
-                                                        <td class="settings-mode-table-minor">Only if source isn't
-                                                            H.264</td>
+                                                    </tr>
+                                                    <tr data-mode="hevc">
+                                                        <th scope="row">H.265</th>
+                                                        <td>High resolution · Smaller files than H.264</td>
+                                                        <td class="settings-mode-table-divide">
+                                                            <span
+                                                                class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
+                                                                aria-hidden="true">warning</span>
+                                                            Requires HEVC playback support
+                                                        </td>
                                                     </tr>
                                                     <tr data-mode="av1">
                                                         <th scope="row">AV1</th>
@@ -406,10 +415,8 @@
                                                             <span
                                                                 class="material-symbols-outlined settings-mode-icon settings-mode-icon--warn"
                                                                 aria-hidden="true">warning</span>
-                                                            Limited Apple support
+                                                            iPhone 15 Pro / Pro Max and newer AV1-capable models
                                                         </td>
-                                                        <td class="settings-mode-table-minor">Only if source isn't
-                                                            AV1</td>
                                                     </tr>
                                                 </tbody>
                                             </table>

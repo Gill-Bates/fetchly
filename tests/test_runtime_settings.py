@@ -347,7 +347,7 @@ class RuntimeSettingsTests(WebAppTestCase):
         self.assertEqual(max_bytes, db.setting_default("lalal_max_download_gib") * 1024**3)
 
     def test_the_slider_vocabulary_has_not_drifted(self) -> None:
-        self.assertEqual(db.DOWNLOAD_OUTPUT_MODES, ("source", "universal", "av1"))
+        self.assertEqual(db.DOWNLOAD_OUTPUT_MODES, ("source", "universal", "hevc", "av1"))
 
     def test_manual_fragment_count_skips_host_probe(self) -> None:
         db.set_settings({"download_concurrent_fragments": 9})

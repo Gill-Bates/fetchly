@@ -208,7 +208,7 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
   platform are refused with `400`
 - Values are parsed and range-checked server-side
 - `download_concurrent_fragments` accepts `0` for automatic host-based sizing
-- `download_output_mode` accepts `source`, `universal` or `av1`; anything else returns
+- `download_output_mode` accepts `source`, `universal`, `hevc` or `av1`; anything else returns
   `400` rather than being ignored
 - `admin_username` and `admin_password` must be sent as a **pair** — the salt is
   username-derived, so a rename re-hashes and needs the plaintext

@@ -129,7 +129,7 @@ _JOB_STATUS_SQL_VALUES: Final[str] = ", ".join(f"'{status}'" for status in sorte
 # settings slider presents them. app/workers/worker.py maps each to a format-selection
 # preference and a post-processing target; app/static/js/settings.js mirrors
 # this list for the slider ticks.
-DOWNLOAD_OUTPUT_MODES: Final[tuple[str, ...]] = ("source", "universal", "av1")
+DOWNLOAD_OUTPUT_MODES: Final[tuple[str, ...]] = ("source", "universal", "hevc", "av1")
 
 _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     # 0 means unlimited: job files are retained until explicitly removed.
@@ -174,6 +174,7 @@ _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     #   "universal" - H.264/AAC in MP4, which plays on Safari, iOS, TVs and in
     #                 editing software. Preferred at format-selection time, so
     #                 a source that already offers it is never re-encoded.
+    #   "hevc"      - H.265/AAC in MP4 with the hvc1 sample entry for Apple playback.
     #   "av1"       - AV1 video, preferred at format-selection time; a source
     #                 that already is AV1 is never re-encoded.
     # The watermark burns an overlay in, which always costs a video encode, but

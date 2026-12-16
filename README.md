@@ -72,7 +72,7 @@ finished downloads without handing your media to another service.
 | --- | --- |
 | **Download everywhere** | Save video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch in one place. Public single tracks and shows from SoundCloud, Mixcloud, and Bandcamp, and Apple Podcasts episodes, download as audio. |
 | **Stay in control** | Follow every job from a live dashboard, from queued through downloading and analysis to finished, cancelled, or failed. |
-| **Choose your quality** | Pick the quality you want, then decide what the highest tier produces: H.264 for files that play everywhere, AV1 for the smallest files, or the untouched source for the best resolution. |
+| **Choose your quality** | Pick the quality you want, then choose Source, H.264, H.265, or AV1 for the highest tier. |
 | **Brand every video** | Burn the fetchly logo — or your own uploaded SVG or PNG — and your hostname, once set, into the corner of every downloaded video, or switch it off. |
 | **Trim with precision** | Cut audio visually with an interactive waveform before you download or process it further. |
 | **Find the tempo** | Analyze BPM and beat confidence, use the result to guide audio trimming, and write the detected tempo to the downloaded MP3's `TBPM` ID3 tag. |
