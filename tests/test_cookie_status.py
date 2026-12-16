@@ -195,7 +195,13 @@ class CookieGateCallerParityTests(unittest.TestCase):
         self.assert_all_callers(self.YT_URL, None, passed=False)
 
     def test_unknown_platform_reaches_no_caller(self) -> None:
-        self.assert_all_callers("https://example.com/video", signed_in(expires=FUTURE), passed=False)
+        from app.routes import api
+        from app.utils import youtube
+
+        url = "https://example.com/video"
+        with self.assertRaises(ValueError):
+            youtube._build_yt_dlp_cmd(url)
+        self.assertEqual(api.cookie_args_for_url(url), [])
 
     def test_worker_still_warns_about_a_group_readable_jar(self) -> None:
         import os

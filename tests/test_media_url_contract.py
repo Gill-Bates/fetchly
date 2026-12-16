@@ -15,6 +15,7 @@ corpus is what guards the server contract the preflight defers to, so it must
 not change when the frontend is reduced to a cheap host/scheme check.
 """
 
+import re
 import unittest
 from pathlib import Path
 
@@ -26,8 +27,9 @@ from app.utils.platform import (
     detect_platform,
     validate_media_url,
 )
-from app.utils.platform_registry import render_client_module
+from app.utils.platform_registry import PLATFORMS, render_client_module
 from app.utils.youtube import normalize_info_url
+from app.utils.ytdlp import source_args
 
 # Known-valid URLs, grouped so a failure names the grammar at fault.
 VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
@@ -173,6 +175,30 @@ class NormalizeInfoUrlTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 self.assertEqual(normalize_info_url(url), url)
+
+
+class YtDlpSourceRestrictionTests(unittest.TestCase):
+    def test_no_platform_can_reach_the_generic_extractor(self) -> None:
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform.id):
+                self.assertTrue(platform.extractors)
+                for pattern in platform.extractors:
+                    for name in ("generic", "facebookredirecturl"):
+                        self.assertIsNone(re.fullmatch(pattern, name, re.IGNORECASE))
+                    self.assertNotIn(pattern.lstrip("-"), ("all", "default", ".*"))
+
+    def test_forms_no_extractor_matches_are_rewritten(self) -> None:
+        for url, expected in (
+            ("https://www.youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+            ("https://m.tiktok.com/@u/photo/1234567890", "https://www.tiktok.com/@u/video/1234567890"),
+            ("https://vm.tiktok.com/ZMabc123/", "https://vm.tiktok.com/ZMabc123/"),
+            ("https://instagr.am/p/Cabcdef1234/", "https://www.instagram.com/p/Cabcdef1234/"),
+        ):
+            with self.subTest(url=url):
+                args = source_args(url)
+                self.assertEqual(args[-2:], ["--", expected])
+                self.assertIn("--use-extractors", args)
+                self.assertIn("--break-match-filters", args)
 
 
 class ClientRegistryTests(unittest.TestCase):

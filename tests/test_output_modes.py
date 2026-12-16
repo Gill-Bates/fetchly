@@ -111,7 +111,7 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
     def _cmd(self, *, mode: str, quality: str = "max") -> list[str]:
         with patch.object(worker, "_download_tuning", return_value=(3, mode)):
             return worker._build_ytdlp_cmd(
-                "https://example.com/watch?v=x",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "/tmp/out.%(ext)s",
                 media_type="video",
                 quality=quality,

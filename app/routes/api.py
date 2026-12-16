@@ -100,6 +100,7 @@ from ..utils.youtube import (
     load_video_info_async,
     normalize_info_url,
 )
+from ..utils.ytdlp import source_args
 from ..workers.worker import (
     auth_required_message,
     clear_cancellation,
@@ -804,8 +805,7 @@ def _extract_thumbnail_with_ytdlp(url: str) -> tuple[bytes, str] | None:
             *cookie_args_for_url(url),
             "-o",
             out_template,
-            "--",
-            url,
+            *source_args(url),
         ]
 
         try:

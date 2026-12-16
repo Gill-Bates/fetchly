@@ -52,6 +52,8 @@ class Platform:
     name: str
     pill_label: str
     hosts: frozenset[str]
+    # yt-dlp --use-extractors regexes; never list the generic extractor.
+    extractors: tuple[str, ...]
     host_suffixes: tuple[str, ...] = ()  # each starts with "."
     # The browser preflight accepts exactly these instead of hosts and suffixes.
     client_hosts: frozenset[str] | None = None
@@ -66,6 +68,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         name="YouTube",
         pill_label="YT",
         hosts=frozenset({"youtu.be", "youtube.com"}),
+        extractors=("youtube",),
         host_suffixes=(".youtu.be", ".youtube.com"),
         client_hosts=frozenset(
             {"youtu.be", "www.youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
@@ -86,6 +89,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         name="TikTok",
         pill_label="TikTok",
         hosts=frozenset({"tiktok.com"}),
+        extractors=("tiktok", r"vm\.tiktok", "tiktok:live"),
         host_suffixes=(".tiktok.com",),
         thumbnail_host_suffixes=(
             ".tiktokcdn.com",
@@ -111,6 +115,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         name="Instagram",
         pill_label="Insta",
         hosts=frozenset({"instagram.com", "instagr.am", "www.instagr.am"}),
+        extractors=("instagram",),
         host_suffixes=(".instagram.com",),
         thumbnail_host_suffixes=(".cdninstagram.com", ".fbcdn.net"),
         cookies=CookieSupport(
@@ -127,6 +132,7 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         name="Facebook",
         pill_label="FB",
         hosts=frozenset({"facebook.com", "fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"}),
+        extractors=("facebook", "facebook:reel"),
         host_suffixes=(".facebook.com",),
         thumbnail_host_suffixes=(".facebook.com", ".fbcdn.net"),
         cookies=CookieSupport(

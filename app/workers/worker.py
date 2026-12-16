@@ -40,6 +40,7 @@ from ..utils.fs import AUDIO_SOURCE_EXTENSIONS, jobs_dir
 from ..utils.platform import PLATFORM_COOKIE_FILENAMES, detect_platform
 from ..utils.watermark import VideoWatermark, build_watermark, video_filter_args
 from ..utils.youtube import is_auth_required_error, normalize_info_url
+from ..utils.ytdlp import FILTERED_EXIT_CODE, LivestreamError, is_upcoming_error, source_args
 from .analysis_worker import SubmitResult, submit_analysis
 
 logger = logging.getLogger(__name__)
@@ -390,7 +391,14 @@ def auth_required_message(url: str, raw: str = "") -> str:
 
 def _user_facing_error(url: str, exc: Exception) -> str:
     """Turn a worker exception into an actionable user-visible message."""
+    if isinstance(exc, LivestreamError):
+        return str(exc)
     raw = str(exc)
+    if "No suitable extractor" in raw:
+        return (
+            "Job failed: this link does not lead to a supported video. "
+            "Open it in a browser and paste the address of the video itself."
+        )
     if is_auth_required_error(raw):
         return auth_required_message(url, raw)
     return f"Job failed: {raw[:300]}"
@@ -857,6 +865,8 @@ def _raise_for_failed_command(cmd: list[str], returncode: int | None, stderr_tmp
     """
     executable = cmd[0] if cmd else "command"
     stderr_tail = _stderr_tail(stderr_tmp)
+    if executable == "yt-dlp" and (returncode == FILTERED_EXIT_CODE or is_upcoming_error(stderr_tail)):
+        raise LivestreamError
     if stderr_tail:
         logger.warning(
             "%s failed with exit code %s. stderr tail: %s",
@@ -1182,14 +1192,13 @@ def _build_output_stem(job_id: str, url: str, quality: str, media_type: str) -> 
                 *_YTDLP_FAST_FAIL_ARGS,
                 *_cookies_args_for_url(url),
                 "--get-title",
-                "--",
-                url,
+                *source_args(url),
             ],
             timeout=120,
             capture_stdout=True,
             job_id=job_id,
         ).strip()
-    except JobCancelledError, ShutdownError:
+    except JobCancelledError, ShutdownError, LivestreamError:
         raise
     # Title fetch falls back after cancel and shutdown are re-raised.
     except Exception as exc:  # noqa: BLE001
@@ -1707,8 +1716,7 @@ def _build_ytdlp_cmd(
         # remux and the extension does not lie about what is inside.
     else:
         cmd.extend(["-f", "bv*[height<=720]+ba/b", "--merge-output-format", "mp4"])
-    cmd.append("--")
-    cmd.append(url)
+    cmd.extend(source_args(url))
     return cmd
 
 

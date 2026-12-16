@@ -185,10 +185,10 @@ def _build_yt_dlp_cmd(url: str, *, player_client: str | None = None) -> list[str
         cmd.extend(["--extractor-args", f"youtube:player_client={player_client}"])
     # Lazy import: cookie_args imports platform.py, which imports this module.
     from .cookie_args import cookie_args_for_url
+    from .ytdlp import source_args
 
     cmd.extend(cookie_args_for_url(url))
-    cmd.append("--")
-    cmd.append(url)
+    cmd.extend(source_args(url))
     return cmd
 
 
@@ -319,6 +319,7 @@ def _load_video_info_uncached(url: str) -> InfoPayload | None:
     all configured player clients have been tried raise :class:`AuthRequiredError`.
     """
     from .platform import detect_platform
+    from .ytdlp import FILTERED_EXIT_CODE, LivestreamError, is_upcoming_error
 
     player_clients: tuple[str | None, ...]
     if detect_platform(url) == "youtube":
@@ -356,6 +357,8 @@ def _load_video_info_uncached(url: str) -> InfoPayload | None:
                     _url_for_log(url),
                 )
                 continue
+            if returncode == FILTERED_EXIT_CODE or (returncode != 0 and is_upcoming_error(stderr_data)):
+                raise LivestreamError
             if returncode != 0:
                 stderr = stderr_data[:500] if stderr_data else None
                 logger.debug(
@@ -434,10 +437,12 @@ def extract_video_meta(url: str) -> dict[str, object]:
     Returns ``video_title``, ``video_meta_hover``, ``duration_seconds`` (the
     source's own runtime, shown until ffprobe measures the finished file).
     """
+    from .ytdlp import LivestreamError
+
     try:
         info = load_video_info(url)
-    except AuthRequiredError:
-        info = None  # best-effort caller; the worker reports the auth failure
+    except AuthRequiredError, LivestreamError:
+        info = None  # best-effort caller; the worker reports the failure
     if info is None:
         return {"video_title": None, "video_meta_hover": None, "duration_seconds": None}
 
