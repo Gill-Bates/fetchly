@@ -428,8 +428,9 @@ jobs:
           if-no-files-found: ignore
   build:
     name: Build ${{ matrix.arch }} image
-    # No image is built from code that failed lint or tests.
-    needs: [meta, lint-test, registry-snapshot]
+    # Runs parallel to lint-test: it pushes only fragment tags, which cleanup-arch-tags
+    # always removes; create-manifest, the first irreversible step, waits for both.
+    needs: [meta, registry-snapshot]
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
@@ -930,8 +931,9 @@ jobs:
 
   create-manifest:
     name: Create multi-arch manifest
-    needs: [meta, build]
-    if: needs.build.result == 'success'
+    # Nothing is published from code that failed lint or tests.
+    needs: [meta, build, lint-test]
+    if: needs.build.result == 'success' && needs.lint-test.result == 'success'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -1449,11 +1451,16 @@ jobs:
   # snapshot saw and no tag reaches any more was replaced by this run.
   prune-replaced:
     name: Delete images replaced by this run
-    needs: [meta, create-manifest, cleanup-arch-tags, cleanup-dockerhub-tags, create-release]
+    # Also after a failed gate: the parallel build already re-pointed buildcache-*,
+    # and the snapshot alone shows which cache objects that replaced.
+    needs: [meta, lint-test, build, create-manifest, cleanup-arch-tags, cleanup-dockerhub-tags, create-release]
     if: >-
       !cancelled() &&
-      needs.create-manifest.result == 'success' &&
-      needs.create-release.result == 'success'
+      ((needs.create-manifest.result == 'success' &&
+        needs.create-release.result == 'success') ||
+       (needs.lint-test.result == 'failure' &&
+        needs.build.result == 'success' &&
+        needs.cleanup-arch-tags.result == 'success'))
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
