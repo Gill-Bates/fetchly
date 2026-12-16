@@ -229,7 +229,7 @@ jobs:
       - name: Essentia is not pinned in the repository
         run: |
           test ! -e docker/essentia.ref
-          ! grep -nE "ESSENTIA_REF=[\"']?[0-9a-f]{40}" docker/build-essentia.sh docker/Dockerfile tools/docker-build.sh setup.conf
+          ! grep -nE "ESSENTIA_REF=[\"']?[0-9a-f]{40}" docker/build-essentia.sh docker/Dockerfile tools/docker-build.sh setup.conf.example
 
       # Static analysis of the same two scripts: quoting and expansion bugs
       # that `bash -n` cannot see. shellcheck ships on the runner image.
