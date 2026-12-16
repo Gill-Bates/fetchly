@@ -79,7 +79,8 @@ from ..utils.platform import (
     detect_platform,
     validate_media_url,
 )
-from ..utils.platform_registry import PLATFORMS, get_platform
+from ..utils.platform_registry import PLATFORMS, get_platform, platform_names_text
+from ..utils.platform_state import disabled_platform_ids, disabled_platform_message, enabled_platforms
 from ..utils.public_url import normalize_public_hostname
 from ..utils.template_filters import is_lalala_configured, public_settings
 from ..utils.updates import RefreshCooldownError, get_update_status
@@ -356,11 +357,14 @@ async def index(request: Request) -> Response:
     settings = await asyncio.to_thread(get_settings, include_secrets=True)
     lalal_enabled = is_lalala_configured(settings)
     lalal_duration_guard = bool(settings.get("lalalaai_duration_guard", True))
+    disabled = await asyncio.to_thread(disabled_platform_ids)
     return templates.TemplateResponse(
         request=request,
         name="index.html",
         context={
             "jobs": jobs,
+            "disabled_platforms": sorted(disabled),
+            "platform_names_text": platform_names_text(enabled_platforms(disabled)),
             "active_jobs": active_jobs,
             "stats": stats,
             "lalal_enabled": lalal_enabled,
@@ -418,6 +422,8 @@ async def settings_page(request: Request) -> Response:
             "has_admin_credentials": credentials_present,
             "auth_enabled": bool(settings.get("enable_authentication", False)),
             "cookie_statuses": cookie_statuses,
+            "platforms": PLATFORMS,
+            "disabled_platforms": str(settings.get("disabled_platforms", "")).split(","),
             "csrf_token": get_csrf_token(request),
         },
     )
@@ -525,6 +531,7 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
 
     platform = detect_platform(url)
     source = get_platform(platform)
@@ -885,6 +892,7 @@ async def api_thumbnail_resolve(
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
 
     info_url = normalize_info_url(url)
     cache_key = _thumb_cache_key(info_url)
@@ -1098,6 +1106,12 @@ async def api_set_settings(
     settings_to_update: dict[str, Any] = {}
     credentials_changed = False
 
+    if "disabled_platforms" in payload:
+        ids = payload["disabled_platforms"]
+        if not isinstance(ids, list) or not all(isinstance(i, str) and get_platform(i) for i in ids):
+            raise HTTPException(status_code=400, detail="disabled_platforms must be a list of platform ids")
+        settings_to_update["disabled_platforms"] = ",".join(ids)
+
     _stage_bool_setting(payload, settings_to_update, "enable_job_history")
 
     _stage_bool_setting(payload, settings_to_update, "download_auto_start")
@@ -1224,6 +1238,12 @@ async def _reject_queue_overflow(job_id: str, stage: str) -> NoReturn:
     raise HTTPException(status_code=503, detail=_QUEUE_FULL_DETAIL)
 
 
+async def _require_enabled_platform(url: str) -> None:
+    message = await asyncio.to_thread(disabled_platform_message, url)
+    if message:
+        raise HTTPException(status_code=400, detail=message)
+
+
 async def _require_job_headroom() -> None:
     """Reject a new job when the queue is full or memory headroom is gone.
 
@@ -1276,6 +1296,7 @@ async def api_submit(
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
 
     source = get_platform(detect_platform(url))
     if source is not None and source.audio_only:
@@ -1421,6 +1442,7 @@ async def retry_job(
             detail="Job is still being processed by a worker; try again shortly",
         )
 
+    await _require_enabled_platform(str(job["url"]))
     await _require_job_headroom()
 
     requeued = await asyncio.to_thread(

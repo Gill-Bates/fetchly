@@ -2,7 +2,7 @@
 - ``New`` Audio from public single tracks and shows on SoundCloud, Mixcloud and Bandcamp; sets, albums, playlists and profile pages are rejected.
 - ``New`` Video and audio from public single videos on Vimeo (including unlisted links) and Dailymotion; playlists, channels, showcases and live events are rejected.
 - ``New`` Video and audio from single posts on Reddit and X, and from Twitch clips and finished VODs; a post with several videos yields the first one. Reddit may refuse anonymous access.
-
+- ``New`` Settings → Integrations lists every platform with media type and cookie status and lets you disable it; links from a disabled platform are rejected, including queued jobs and retries. All platforms start enabled.
 
 <details markdown="1">
 <summary>Previous versions...</summary>

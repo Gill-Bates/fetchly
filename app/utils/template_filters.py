@@ -73,6 +73,7 @@ _FILESIZE_UNITS: tuple[tuple[str, int], ...] = (
 _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
     {
         "retention_days",
+        "disabled_platforms",
         "enable_job_history",
         "download_auto_start",
         "login_required",

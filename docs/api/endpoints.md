@@ -196,7 +196,7 @@ Every redeem failure returns the same `404` page. See
 Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `enable_authentication`,
 `admin_username`, `admin_password`, `download_concurrent_fragments`, `download_output_mode`,
 `video_watermark`, `lalalaai_duration_guard`, `share_link_max_uses`,
-`public_hostname`, plus the runtime limits — `session_max_days`,
+`public_hostname`, `disabled_platforms`, plus the runtime limits — `session_max_days`,
 `download_worker_count`, `download_timeout_minutes`,
 `transcode_timeout_minutes`, `download_max_filesize_gib`,
 `audio_analysis_max_minutes`, `audio_analysis_timeout_minutes`,
@@ -204,6 +204,8 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 [Application Settings](../configuration/settings.md).
 
 - Unknown keys are silently ignored, not rejected with an error
+- `disabled_platforms` is a list of platform ids; an unknown id returns `400`, and URLs of a listed
+  platform are refused with `400`
 - Values are parsed and range-checked server-side
 - `download_concurrent_fragments` accepts `0` for automatic host-based sizing
 - `download_output_mode` accepts `source`, `universal` or `av1`; anything else returns

@@ -249,9 +249,9 @@ def get_platform(platform_id: str | None) -> Platform | None:
     return next((p for p in PLATFORMS if p.id == platform_id), None)
 
 
-def platform_names_text() -> str:
+def platform_names_text(platforms: tuple[Platform, ...] = PLATFORMS) -> str:
     """Return the names as an English "or" list."""
-    names = [p.name for p in PLATFORMS]
+    names = [p.name for p in platforms]
     if len(names) < 3:
         return " or ".join(names)
     return f"{', '.join(names[:-1])}, or {names[-1]}"

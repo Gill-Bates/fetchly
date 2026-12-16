@@ -40,6 +40,7 @@ from ..utils.fs import AUDIO_SOURCE_EXTENSIONS, jobs_dir
 from ..utils.media_info import is_auth_required_error
 from ..utils.platform import PLATFORM_COOKIE_FILENAMES, detect_platform
 from ..utils.platform_registry import get_platform
+from ..utils.platform_state import disabled_platform_message
 from ..utils.watermark import VideoWatermark, build_watermark, video_filter_args
 from ..utils.youtube import normalize_info_url
 from ..utils.ytdlp import FILTERED_EXIT_CODE, LivestreamError, is_upcoming_error, source_args
@@ -1990,6 +1991,11 @@ def process_job(job: Job) -> None:
 
     try:
         _check_job_alive(job_id)
+        # Covers jobs queued, or replayed after a restart, before the platform was switched off.
+        disabled_message = disabled_platform_message(url)
+        if disabled_message:
+            _transition_if_processing(job_id, "error", disabled_message)
+            return
         # _download_media() owns the "downloading" transition for every path.
         out_path = _download_media(job_id, url, quality=quality, media_type=type_)
 

@@ -2872,6 +2872,55 @@ html body .text-muted {
 
 /* Platform pill: an icon-only circular badge shown before the title. `color`
    is load-bearing - the masked icon paints with currentColor. */
+.platform-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    column-gap: 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.platform-list__row {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    padding-block: 0.5rem;
+}
+
+.platform-list__row > .platform-pill {
+    grid-row: span 2;
+    justify-self: start;
+}
+
+.platform-list .platform-list__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+}
+
+.platform-list__toggle .form-check-label {
+    flex: 1;
+    padding-block: 0.625rem;
+}
+
+.platform-list .platform-list__toggle .form-check-input {
+    flex: none;
+    float: none;
+    margin: 0;
+}
+
+.platform-list__meta {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
 .platform-pill {
     display: inline-flex;
     align-items: center;

@@ -6,6 +6,9 @@ directory on your data volume.
 
 ## Supported platforms
 
+All platforms are enabled by default. Each can be disabled under **Settings → Integrations →
+Platforms**; its links are then rejected, including queued jobs and retries.
+
 | Platform | Video | Audio | Detected from |
 |---|:---:|:---:|---|
 | YouTube | :material-check: | :material-check: | `youtube.com`, `youtu.be` |

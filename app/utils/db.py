@@ -18,6 +18,7 @@ from ..auth.credentials import normalize_admin_username
 from .boolean import parse_bool_text
 from .duration import round_seconds
 from .fs import get_data_dir
+from .platform_registry import PLATFORMS
 from .public_url import normalize_public_hostname
 
 logger = logging.getLogger(__name__)
@@ -133,6 +134,8 @@ DOWNLOAD_OUTPUT_MODES: Final[tuple[str, ...]] = ("source", "universal", "av1")
 _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     # 0 means unlimited: job files are retained until explicitly removed.
     "retention_days": "0",
+    # Comma-separated ids; storing the disabled set keeps new platforms enabled.
+    "disabled_platforms": "",
     # New jobs are listed in the dashboard history unless this is disabled.
     # Each job snapshots the value at submission time, so changing it never
     # changes the visibility of an existing job.
@@ -373,8 +376,14 @@ def _bounded_int_parser(key: str) -> Callable[[object], int]:
     return lambda value: _parse_bounded_int(value, minimum=minimum, maximum=maximum)
 
 
+def _parse_disabled_platforms(value: object) -> str:
+    ids = set(str(value).split(","))
+    return ",".join(p.id for p in PLATFORMS if p.id in ids)
+
+
 _SETTINGS_TYPES: Final[dict[str, Callable[[object], Any]]] = {
     "retention_days": _bounded_int_parser("retention_days"),
+    "disabled_platforms": _parse_disabled_platforms,
     "enable_job_history": _parse_bool,
     "download_auto_start": _parse_bool,
     "statistics_reset_at": str,

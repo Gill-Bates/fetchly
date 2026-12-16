@@ -599,6 +599,8 @@ function validateSettings() {
         };
     }
 
+    const platformToggles = [...(formEl.querySelectorAll?.("[data-platform-toggle]") ?? [])];
+
     const outputMode = String(form.get("download_output_mode") || "");
     if (!OUTPUT_MODE_OPTIONS.includes(outputMode)) {
         return { valid: false, error: "Video output format must be Source, H.264 or AV1" };
@@ -630,6 +632,9 @@ function validateSettings() {
             session_max_days: sessionMaxDays,
             public_hostname: publicHostname,
             download_output_mode: outputMode,
+            ...(platformToggles.length && {
+                disabled_platforms: platformToggles.filter((toggle) => !toggle.checked).map((toggle) => toggle.value),
+            }),
             video_watermark: videoWatermarkEl ? videoWatermarkEl.checked : true,
             lalalaai_duration_guard: lalalDurationGuard ? lalalDurationGuard.checked : true,
             ...runtimeLimits,
@@ -1402,6 +1407,11 @@ function bindWatermarkLogo() {
 }
 
 function bindSettingsInputs() {
+    // The delay batches several toggles into one request under the POST rate limit.
+    formEl?.querySelectorAll("[data-platform-toggle]").forEach((toggle) => {
+        toggle.addEventListener("change", () => scheduleAutoSave(1200, "Platforms updated"));
+    });
+
     formEl?.querySelectorAll(AUTO_SAVE_INPUT_SELECTOR).forEach((input) => {
         if (input.type === "checkbox") {
             input.addEventListener("change", () => scheduleAutoSave());
@@ -1776,6 +1786,8 @@ function renderCookieStatus(platform, status) {
         els.badge.dataset.status = normalized;
         els.badge.dataset.cookieAuthenticated = String(isCookieAuthenticated(status));
         els.badge.textContent = presentation.label;
+        const listed = document.querySelector(`[data-platform-cookie="${platform}"]`);
+        if (listed) listed.textContent = `Cookies: ${presentation.label}`;
     }
     if (els.summary) {
         els.summary.textContent = presentation.summary;

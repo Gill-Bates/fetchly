@@ -564,10 +564,12 @@ export function platformPillLabel(platform) {
 
 /**
  * Supported platform names as an English "or" list, for user-facing messages.
+ * @param {string[]} [disabled] platform ids switched off in Settings
  * @returns {string}
  */
-export function platformNamesText() {
-    return new Intl.ListFormat("en", { type: "disjunction" }).format(PLATFORMS.map((entry) => entry.name));
+export function platformNamesText(disabled = []) {
+    const names = PLATFORMS.filter((entry) => !disabled.includes(entry.id)).map((entry) => entry.name);
+    return new Intl.ListFormat("en", { type: "disjunction" }).format(names);
 }
 
 /**

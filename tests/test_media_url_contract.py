@@ -17,11 +17,13 @@ not change when the frontend is reduced to a cheap host/scheme check.
 
 import re
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 
+from app.utils import db
 from app.utils.platform import (
     PLATFORM_BANDCAMP,
     PLATFORM_DAILYMOTION,
@@ -41,6 +43,8 @@ from app.utils.platform import (
 from app.utils.platform_registry import PLATFORMS, render_client_module
 from app.utils.youtube import normalize_info_url
 from app.utils.ytdlp import source_args
+from app.workers import worker
+from tests._support import WebAppTestCase
 
 # Known-valid URLs, grouped so a failure names the grammar at fault.
 VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
@@ -353,6 +357,43 @@ class ClientRegistryTests(unittest.TestCase):
     def test_browser_module_matches_the_registry(self) -> None:
         module = Path(__file__).resolve().parents[1] / "app/static/js/platforms.js"
         self.assertEqual(module.read_text(encoding="utf-8"), render_client_module())
+
+
+class DisabledPlatformTests(WebAppTestCase):
+    """A platform switched off in Settings is refused on every URL-accepting path."""
+
+    URL = "https://vimeo.com/76979871"
+
+    def setUp(self) -> None:
+        super().setUp()
+        response = self._post_settings({"disabled_platforms": ["vimeo"]})
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def _assert_refused(self, response) -> None:
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertIn("Vimeo is disabled", response.json()["detail"])
+
+    def test_info_thumbnail_submit_and_retry_are_refused(self) -> None:
+        self._assert_refused(self.client.get("/api/info", params={"url": self.URL}))
+        self._assert_refused(self.client.get("/api/thumbnail/resolve", params={"url": self.URL}))
+        headers = {"X-CSRF-Token": self._csrf()}
+        self._assert_refused(
+            self.client.post("/api/submit", data={"url": self.URL, "type": "video", "quality": "max"}, headers=headers)
+        )
+        job_id = str(uuid.uuid4())
+        db.insert_job(job_id, self.URL, "video", "max", "error")
+        self._assert_refused(self.client.post(f"/api/jobs/{job_id}/retry", headers=headers))
+
+    def test_queued_job_fails_at_pickup_without_downloading(self) -> None:
+        job_id = str(uuid.uuid4())
+        db.insert_job(job_id, self.URL, "video", "max", "processing")
+        with patch.object(worker, "_download_media") as download:
+            worker.process_job((job_id, self.URL, "video", "max"))
+        download.assert_not_called()
+        self.assertIn("Vimeo is disabled", db.get_job(job_id)["message"])
+
+    def test_unknown_platform_id_is_rejected(self) -> None:
+        self.assertEqual(self._post_settings({"disabled_platforms": ["nope"]}).status_code, 400)
 
 
 if __name__ == "__main__":

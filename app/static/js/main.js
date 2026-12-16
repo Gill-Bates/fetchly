@@ -17,6 +17,7 @@ import { initTrim } from "./trim.js";
 import { initMediaTypeControls } from "./media-types.js";
 
 const submitForm = document.getElementById("submitForm");
+const disabledPlatforms = (submitForm?.dataset?.disabledPlatforms || "").split(",");
 const urlInput = document.getElementById("urlInput");
 const typeSelect = document.getElementById("typeSelect");
 const qualitySelect = document.getElementById("qualitySelect");
@@ -838,7 +839,10 @@ async function updateVideoPreview() {
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        setText(metaSummary, `Enter a valid public ${platformNamesText()} URL to load preview metadata.`);
+        // A switched-off platform needs the server's reason, not the generic hint.
+        setText(metaSummary, disabledPlatforms.includes(detectPlatform(url))
+            ? error.message
+            : `Enter a valid public ${platformNamesText(disabledPlatforms)} URL to load preview metadata.`);
         setText(metaFormats, EMPTY_VALUE);
     } finally {
         if (previewAbortController === controller) {
@@ -1683,7 +1687,7 @@ submitForm?.addEventListener("submit", async (event) => {
     try {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
-            setError(`Unsupported URL. Please enter a valid ${platformNamesText()} link.`);
+            setError(`Unsupported URL. Please enter a valid ${platformNamesText(disabledPlatforms)} link.`);
             return;
         }
 

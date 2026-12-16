@@ -27,13 +27,15 @@
     <div class="ui-card mb-4" id="submitCard">
         <div>
             <form id="submitForm" method="POST" action="/api/submit"
-                data-download-auto-start="{{ download_auto_start | default(true) | tojson | forceescape }}">
+                data-download-auto-start="{{ download_auto_start | default(true) | tojson | forceescape }}"
+                data-disabled-platforms="{{ disabled_platforms | default([]) | join(',') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
                 <div class="row g-3 align-items-end">
                     <div class="col-12">
-                        <label class="form-label fw-medium" for="urlInput">Paste a {{ platform_names_text }} link</label>
+                        <label class="form-label fw-medium" for="urlInput">{% if platform_names_text %}Paste a {{
+                            platform_names_text }} link{% else %}All platforms are disabled in Settings{% endif %}</label>
                         <input class="form-control form-control-lg ui-input" id="urlInput" name="url"
-                            placeholder="https://www.youtube.com/watch?v=..." required aria-describedby="formError">
+                            placeholder="{{ 'https://...' if 'youtube' in (disabled_platforms | default([])) else 'https://www.youtube.com/watch?v=...' }}" required aria-describedby="formError">
 
                         <div class="video-preview-grid d-none" id="videoPreviewGrid">
                             <div id="thumbnailPreview" class="video-thumb"></div>
