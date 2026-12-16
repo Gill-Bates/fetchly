@@ -10,7 +10,7 @@
  * parallel from one in-memory job list.
  */
 
-import { CONFIG, PROGRESS_STATUSES, TERMINAL_STATUSES } from "./config.js";
+import { AUDIO_TYPE, CONFIG, PROGRESS_STATUSES, TERMINAL_STATUSES } from "./config.js";
 import { reportError } from "./errors.js";
 import {
     createStatusElement,
@@ -32,10 +32,6 @@ const FALLBACK_JOBS_TABLE_COLUMN_COUNT = 5;
 // search/status filter placeholder main.js mounts.
 const EMPTY_STATE_SELECTOR = "#emptyRow, #jobsEmptyState, #jobsFilterEmptyRow, #jobsFilterEmptyState";
 const HARD_MAX_ROWS = CONFIG.MAX_ROWS * 2;
-
-const JOB_TYPE = Object.freeze({
-    AUDIO: "audio",
-});
 
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
     day: "2-digit",
@@ -102,7 +98,7 @@ function getTitleText(job) {
 }
 
 function getQualityLabel(job) {
-    if (job?.type === JOB_TYPE.AUDIO) {
+    if (job?.type === AUDIO_TYPE) {
         // Audio is always best-quality; there is no tier worth naming.
         return EMPTY_VALUE;
     }
@@ -164,14 +160,7 @@ export function formatCreatedText(isoOrFormatted) {
         return text;
     }
 
-    return `${dt.toLocaleDateString(undefined, {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    })} ${dt.toLocaleTimeString(undefined, {
-        hour: "2-digit",
-        minute: "2-digit",
-    })}`;
+    return `${DATE_FORMATTER.format(dt)} ${TIME_FORMATTER.format(dt)}`;
 }
 
 function normalizeNumberField(value) {
@@ -613,12 +602,13 @@ function renderJobActions(job, { mobile = false } = {}) {
     return container;
 }
 
+function isDoneStatus(status) {
+    return status === "done" || status === "analysis_done";
+}
+
 /** @param {HTMLElement} element @param {string} status */
 function applyRowStatusClasses(element, status) {
-    element.classList.toggle(
-        "row-done",
-        status === "done" || status === "analysis_done",
-    );
+    element.classList.toggle("row-done", isDoneStatus(status));
     element.classList.toggle("row-error", status === "error");
     element.classList.toggle("row-cancelled", status === "cancelled");
     element.classList.toggle("row-pending", status !== "" && !TERMINAL_STATUSES.has(String(status || "")));
@@ -752,6 +742,9 @@ function buildMobileJob(job) {
     const actionWrap = document.createElement("div");
     actionWrap.className = "job-item__primary-action";
     actionWrap.dataset.label = "Action";
+    const action = resolveJobAction(job);
+    actionWrap.dataset.actionCategory = action.category;
+    actionWrap.dataset.actionKey = action.actionKey;
     actionWrap.append(createPrimaryActionButton(job));
 
     article.append(body, actionWrap);
@@ -1097,7 +1090,7 @@ export function applyStoredJobTitleFilter(query, statusFilter = "all") {
         const searchableText = [getTitleText(job), job?.url || ""].join(" ").toLowerCase();
         const status = String(job?.status || "").toLowerCase();
         const matchesStatus = normalizedStatusFilter === "all"
-            || (normalizedStatusFilter === "done" && (status === "done" || status === "analysis_done"))
+            || (normalizedStatusFilter === "done" && isDoneStatus(status))
             || (normalizedStatusFilter === "error" && status === "error");
         const matchesQuery = normalizedQuery === "" || searchableText.includes(normalizedQuery);
         const shouldHide = !(matchesStatus && matchesQuery);
@@ -1361,7 +1354,6 @@ function init() {
     });
 
     state.initialized = true;
-    window.removeEventListener("jobs-reload", resetPagingState);
     window.addEventListener("jobs-reload", resetPagingState);
 }
 

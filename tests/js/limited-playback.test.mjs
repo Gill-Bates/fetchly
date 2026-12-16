@@ -29,7 +29,7 @@ globalThis.document = {
 };
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() { } }) };
 
-const { hasLimitedPlayback } = await import("../../app/static/js/jobs.js");
+const { buildJobCard, hasLimitedPlayback, patchJobCard } = await import("../../app/static/js/jobs.js");
 
 test("H.264 in MP4 plays everywhere", () => {
     assert.equal(
@@ -98,4 +98,35 @@ test("audio jobs are never flagged", () => {
 test("a job without a finished file yet is not flagged", () => {
     assert.equal(hasLimitedPlayback({ type: "video", codec: "", filename: "" }), false);
     assert.equal(hasLimitedPlayback({ type: "video" }), false);
+});
+
+test("the first live update keeps the mounted primary action", () => {
+    class Node {
+        dataset = {};
+        className = "";
+        classList = { add() { }, remove() { }, toggle() { }, contains: () => false };
+        children = [];
+        setAttribute() { }
+        addEventListener() { }
+        append(...nodes) { this.children.push(...nodes); }
+        appendChild(node) { this.children.push(node); return node; }
+        replaceChildren(...nodes) { this.children = nodes; }
+        querySelector() { return null; }
+    }
+    globalThis.HTMLElement = Node;
+    Object.assign(globalThis.document, {
+        createElement: () => new Node(),
+        createDocumentFragment: () => new Node(),
+        createTextNode: () => new Node(),
+    });
+
+    const job = { id: "j1", type: "video", status: "downloading" };
+    const card = buildJobCard(job);
+    const wrap = card.children.find((child) => child.className === "job-item__primary-action");
+    const button = wrap.children[0];
+    card.querySelector = (selector) => (selector === ".job-item__primary-action" ? wrap : null);
+
+    patchJobCard(card, { ...job, progress: 10 });
+
+    assert.equal(wrap.children[0], button);
 });

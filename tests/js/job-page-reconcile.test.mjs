@@ -60,8 +60,10 @@ globalThis.document = {
     getElementById: (id) => elements.get(id) ?? null,
     querySelector: () => null,
 };
+const timers = [];
 globalThis.window = {
     addEventListener() { },
+    setTimeout: (callback) => timers.push(callback),
     location: { replace() { } },
 };
 
@@ -91,15 +93,29 @@ test("a snapshot with no live update in between is applied", async () => {
     assert.equal(statusText(), "Preparing");
 });
 
+test("a stream closed by an error response is reopened", async () => {
+    const stream = streams.at(-1);
+    stream.close();
+    stream.onerror();
+    assert.equal(snapshots.length, 2);
+
+    answer(snapshots[1], { id: "job-9", status: "processing" });
+    await settle();
+    assert.equal(timers.length, 1);
+    timers[0]();
+
+    assert.equal(streams.length, 2);
+});
+
 test("a snapshot requested before a live terminal update does not revert it", async () => {
     const stream = streams.at(-1);
     stream.onopen();
-    assert.equal(snapshots.length, 2);
+    assert.equal(snapshots.length, 3);
 
     stream.onmessage({ data: JSON.stringify({ id: "job-9", status: "done" }) });
     assert.equal(statusText(), "Done");
 
-    answer(snapshots[1], { id: "job-9", status: "processing" });
+    answer(snapshots[2], { id: "job-9", status: "processing" });
     await settle();
 
     assert.equal(statusText(), "Done");

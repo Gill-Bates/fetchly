@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
-import { DOWNLOADABLE_STATUSES, TERMINAL_STATUSES } from "./config.js";
+import { CONFIG, DOWNLOADABLE_STATUSES, TERMINAL_STATUSES } from "./config.js";
 import { getStatusPillClass, getStatusText, toProgressPercent } from "./ui.js";
 import { fetchJob } from "./api.js";
 import { formatNumber, localizeValues } from "./utils.js";
@@ -146,6 +146,24 @@ function handleMessage(event) {
     applyPayload(payload);
 }
 
+// A non-200 answer closes the EventSource for good, so the browser never retries it.
+async function recoverClosedStream() {
+    try {
+        await fetchJob(jobId, { cache: "no-store" });
+    } catch (error) {
+        if (error?.status === 401 || error?.status === 403) {
+            shouldReconnect = false;
+            window.location.replace("/login");
+            return;
+        }
+        if (error?.status === 404) {
+            shouldReconnect = false;
+            return;
+        }
+    }
+    window.setTimeout(connect, CONFIG.SSE_RECONNECT_MS);
+}
+
 function connect() {
     if (!shouldReconnect || (stream && stream.readyState !== EventSource.CLOSED)) {
         return;
@@ -166,6 +184,9 @@ function connect() {
         const reconnectSuffix = " · RECONNECTING";
         if (!statusText.textContent.endsWith(reconnectSuffix)) {
             statusText.textContent = `${statusText.textContent}${reconnectSuffix}`;
+        }
+        if (stream.readyState === EventSource.CLOSED) {
+            void recoverClosedStream();
         }
     };
 }
