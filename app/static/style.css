@@ -150,6 +150,25 @@
     --danger: #ef4444;
     --warning: #f59e0b;
 
+    /* Status pill tones (6.1): text colour plus a 16% tint of its hue. */
+    --status-primary-text: #93c5fd;
+    --status-primary-bg: rgb(59 130 246 / 0.16);
+    --status-success-text: #bbf7d0;
+    --status-success-bg: rgb(34 197 94 / 0.16);
+    --status-neutral-text: #cbd5e1;
+    --status-neutral-bg: rgb(148 163 184 / 0.16);
+    --status-danger-text: #fca5a5;
+    --status-danger-bg: rgb(239 68 68 / 0.16);
+
+    /* Elevation: exact former literals; merging them into fewer levels changes rendering. */
+    --shadow-navbar: 0 6px 18px rgb(0 0 0 / 0.22);
+    --shadow-card: 0 6px 18px rgb(0 0 0 / 0.4);
+    --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.4);
+    --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.5);
+    --shadow-toast: 0 4px 24px rgb(0 0 0 / 0.3);
+    --shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.48);
+    --shadow-dialog-lost: 0 22px 60px rgb(0 0 0 / 0.55);
+
     --bg-gradient: radial-gradient(circle at 20% 20%, #20384f 0%, #0f172a 50%, #0b1222 100%);
     --border: rgb(255 255 255 / 0.08);
     /* Two heavier border weights. They were previously written inline as
@@ -441,7 +460,7 @@ body {
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
     border-bottom: 1px solid var(--border);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
+    box-shadow: var(--shadow-navbar);
 }
 
 /* The blur is what makes the 70% background work: it smears the content
@@ -1155,7 +1174,7 @@ html body .text-muted {
     overflow: hidden;
     /* Solid background instead of backdrop-filter for performance */
     background: var(--surface-solid);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-card);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     transition: border-color 0.2s ease, transform 0.2s ease;
@@ -2225,7 +2244,7 @@ html body .text-muted {
     overflow: hidden;
     background: var(--surface-solid);
     border-color: color-mix(in srgb, var(--cookie-accent) 22%, var(--border));
-    box-shadow: 0 24px 80px rgb(0 0 0 / 0.48);
+    box-shadow: var(--shadow-dialog);
 }
 
 .cookie-connect-content::before {
@@ -3322,7 +3341,7 @@ td[data-label="Title"] {
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: 0.8rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-popover);
     opacity: 0;
     visibility: hidden;
     left: 0;
@@ -4523,23 +4542,23 @@ td[data-label="Title"] {
 }
 
 .status-pill-primary {
-    color: #93c5fd;
-    background: rgba(59, 130, 246, 0.16);
+    color: var(--status-primary-text);
+    background: var(--status-primary-bg);
 }
 
 .status-pill-success {
-    color: #bbf7d0;
-    background: rgba(34, 197, 94, 0.16);
+    color: var(--status-success-text);
+    background: var(--status-success-bg);
 }
 
 .status-pill-secondary {
-    color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.16);
+    color: var(--status-neutral-text);
+    background: var(--status-neutral-bg);
 }
 
 .status-pill-danger {
-    color: #fca5a5;
-    background: rgba(239, 68, 68, 0.16);
+    color: var(--status-danger-text);
+    background: var(--status-danger-bg);
 }
 
 /* Improved badges (replace bootstrap feel) */
@@ -4638,7 +4657,7 @@ td[data-label="Title"] {
     background: var(--surface-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-menu);
     min-width: 11rem;
     z-index: var(--z-popover);
 }
@@ -5385,7 +5404,7 @@ td:last-child {
     border: 1px solid var(--border);
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
-    box-shadow: 0 4px 24px rgb(0 0 0 / 0.3);
+    box-shadow: var(--shadow-toast);
     color: var(--text);
     font-size: 0.875rem;
     pointer-events: auto;
@@ -6354,7 +6373,7 @@ td:last-child {
     background: color-mix(in srgb, var(--surface-elevated) 82%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+    box-shadow: var(--shadow-dialog-lost);
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
 }
