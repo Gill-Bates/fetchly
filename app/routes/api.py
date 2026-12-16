@@ -102,7 +102,7 @@ from ..utils.watermark_logo import (
     store_custom_logo,
 )
 from ..utils.youtube import normalize_info_url
-from ..utils.ytdlp import source_args
+from ..utils.ytdlp import LivestreamError, source_args
 from ..workers.worker import (
     auth_required_message,
     clear_cancellation,
@@ -625,6 +625,15 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
         payload["cookies_configured"] = await asyncio.to_thread(cookies_configured_for, url)
         payload["message"] = await asyncio.to_thread(auth_required_message, url, str(exc))
         return payload
+    except LivestreamError as exc:
+        logger.info("Video info refused a livestream for URL %s", url)
+        return {
+            **empty_info_payload(),
+            "platform": platform,
+            "media_types": media_types,
+            "reason": "livestream",
+            "message": str(exc),
+        }
     except TimeoutError:
         logger.warning("Video info extraction timed out for URL %s", url)
         return {**empty_info_payload(), "media_types": media_types}

@@ -730,6 +730,9 @@ export function triggerDownload(url) {
  * @returns {{title: string, message: string, showSettingsLink: boolean} | null}
  */
 export function describeAuthWarning(info) {
+    if (info?.reason === "livestream" && info.message) {
+        return { title: "Livestream", message: String(info.message), showSettingsLink: false };
+    }
     if (info?.reason !== "login_required" || !info.message) {
         return null;
     }

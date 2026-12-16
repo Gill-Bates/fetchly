@@ -18,6 +18,7 @@ A new platform also needs a path validator in ``platform.py`` and its
 from __future__ import annotations
 
 import json
+import re
 import sys
 from dataclasses import dataclass
 from typing import Final
@@ -233,11 +234,15 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
     ),
 )
 
+_HOSTNAME_RE: Final = re.compile(r"[a-z0-9._-]+")
 COOKIE_PLATFORMS: Final[tuple[Platform, ...]] = tuple(p for p in PLATFORMS if p.cookies)
 
 
 def platform_for_host(host: str) -> Platform | None:
     """Return the platform owning a lowercase hostname, or None."""
+    # urlsplit keeps "\\" and similar in a hostname, which would pass the suffix match.
+    if not _HOSTNAME_RE.fullmatch(host):
+        return None
     for platform in PLATFORMS:
         if host in platform.hosts or host.endswith(platform.host_suffixes):
             return platform

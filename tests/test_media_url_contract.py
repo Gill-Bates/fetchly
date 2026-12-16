@@ -42,7 +42,7 @@ from app.utils.platform import (
 )
 from app.utils.platform_registry import PLATFORMS, render_client_module
 from app.utils.youtube import normalize_info_url
-from app.utils.ytdlp import source_args
+from app.utils.ytdlp import LIVESTREAM_MESSAGE, LivestreamError, source_args
 from app.workers import worker
 from tests._support import WebAppTestCase
 
@@ -310,6 +310,39 @@ class ShortLinkResolutionTests(unittest.TestCase):
                 self.assertEqual(self._resolve(location), "https://on.soundcloud.com/abc123")
 
 
+class FacebookResolutionTests(unittest.TestCase):
+    URL = "https://fb.watch/abc123/"
+
+    def _resolve(self, location: str) -> str:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "fb.watch":
+                return httpx.Response(302, headers={"location": location})
+            return httpx.Response(200)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        with patch("app.utils.ytdlp.httpx.Client", return_value=client):
+            return source_args(self.URL)[-1]
+
+    def test_target_is_followed_to_a_single_video(self) -> None:
+        for target in (
+            "https://www.facebook.com/watch/?v=1234567890",
+            "https://www.facebook.com/watch/live/?v=1234567890",
+            "https://www.facebook.com/page/videos/slug/1234567890/",
+            "https://www.facebook.com/reel/1234567890",
+        ):
+            with self.subTest(target=target):
+                self.assertEqual(self._resolve(target), target)
+
+    def test_off_platform_and_invalid_targets_are_refused(self) -> None:
+        for location in (
+            "https://example.com/reel/1234567890",
+            "https://evil.example\\.facebook.com/reel/1234567890",
+            "https://www.facebook.com/groups/g/posts/1234567890",
+        ):
+            with self.subTest(location=location):
+                self.assertEqual(self._resolve(location), self.URL)
+
+
 class CanonicalVideoLinkTests(unittest.TestCase):
     def test_extractor_receives_the_single_video_form(self) -> None:
         cases = {
@@ -351,6 +384,22 @@ class RedditResolutionTests(unittest.TestCase):
         for location in ("https://youtube.com/watch?v=dQw4w9WgXcQ", "https://www.reddit.com/r/videos/"):
             with self.subTest(location=location):
                 self.assertEqual(self._resolve(location), "https://v.redd.it/zv89llsvexdz")
+
+
+class HostnameCharacterTests(unittest.TestCase):
+    def test_host_with_illegal_characters_has_no_platform(self) -> None:
+        url = "https://evil.example\\.facebook.com/reel/1234567890"
+        self.assertIsNone(detect_platform(url))
+        self.assertFalse(validate_media_url(url)[0])
+
+
+class LivestreamInfoTests(WebAppTestCase):
+    def test_info_names_the_livestream_reason(self) -> None:
+        with patch("app.routes.api.load_video_info_async", side_effect=LivestreamError):
+            response = self.client.get("/api/info", params={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["reason"], "livestream")
+        self.assertEqual(response.json()["message"], LIVESTREAM_MESSAGE)
 
 
 class ClientRegistryTests(unittest.TestCase):

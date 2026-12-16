@@ -144,12 +144,9 @@ def _resolve_link(url: str, owner: Platform) -> str:
                 if platform is None or platform.id != owner.id:
                     logger.warning("%s link redirected outside the platform; not following", owner.name)
                     break
-                # A SoundCloud short link may point at a set, which must not reach yt-dlp.
-                if owner.id == PLATFORM_SOUNDCLOUD and not validate_media_url(target)[0]:
-                    logger.warning("SoundCloud short link does not lead to a single track")
-                    break
-                if owner.id == PLATFORM_REDDIT and not validate_media_url(target)[0]:
-                    logger.warning("Reddit link does not lead to a single post")
+                # A link may point at a set or group post; only further redirect hops skip this.
+                if not _needs_resolving(target) and not validate_media_url(target)[0]:
+                    logger.warning("%s link does not lead to a single media item", owner.name)
                     break
                 current = target
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:

@@ -106,6 +106,11 @@ test("describeAuthWarning flags login-required answers and ignores the rest", as
         showSettingsLink: true,
     });
     assert.equal(describeAuthWarning({ ...base, cookies_configured: true }).title, "Access still denied");
+    assert.deepEqual(describeAuthWarning({ reason: "livestream", message: "No live." }), {
+        title: "Livestream",
+        message: "No live.",
+        showSettingsLink: false,
+    });
     assert.equal(describeAuthWarning({ title: "ok" }), null);
     assert.equal(describeAuthWarning({ reason: "login_required" }), null);
     assert.equal(describeAuthWarning(null), null);
