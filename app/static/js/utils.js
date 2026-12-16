@@ -189,6 +189,18 @@ export function releaseLalalRun(runs, stem, runId) {
     return true;
 }
 
+/**
+ * Latest-wins guard for overlapping reads: each call supersedes the earlier ones.
+ * @returns {() => () => boolean} start() returns an isLatest() check for that read
+ */
+export function createLatestGuard() {
+    let generation = 0;
+    return () => {
+        const mine = ++generation;
+        return () => mine === generation;
+    };
+}
+
 export function buildTrimId(start, end) {
     const s = Math.round(start * 1000);
     const e = Math.round(end * 1000);

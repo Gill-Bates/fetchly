@@ -21,7 +21,7 @@ globalThis.document = {
 };
 
 const { toErrorMessage } = await import("../../app/static/js/api.js");
-const { isSameTrimSelection, releaseLalalRun, resetLalalLabel, parseUtcTimestamp, splitSize, statParts } = await import("../../app/static/js/utils.js");
+const { createLatestGuard, isSameTrimSelection, releaseLalalRun, resetLalalLabel, parseUtcTimestamp, splitSize, statParts } = await import("../../app/static/js/utils.js");
 
 test("toErrorMessage reads every error shape the backend produces", () => {
     assert.equal(toErrorMessage({ detail: "Bad input" }), "Bad input");
@@ -138,4 +138,32 @@ test("describeAuthWarning links settings only for platforms with cookie support"
     assert.equal(describeAuthWarning({ ...base, platform: "vimeo" }).showSettingsLink, false);
     assert.equal(describeAuthWarning({ ...base, platform: "youtube" }).showSettingsLink, true);
     assert.equal(describeAuthWarning(base).showSettingsLink, true);
+});
+
+test("createLatestGuard lets only the newest read render when responses arrive in reverse order", async () => {
+    const startRead = createLatestGuard();
+    const rendered = [];
+    const pending = [];
+    const read = async (label) => {
+        const isLatest = startRead();
+        const value = await new Promise((resolve) => pending.push(() => resolve(label)));
+        if (isLatest()) rendered.push(value);
+    };
+
+    const first = read("first");
+    const second = read("second");
+    pending[1]();
+    await second;
+    pending[0]();
+    await first;
+
+    assert.deepEqual(rendered, ["second"]);
+});
+
+test("createLatestGuard keeps a read current until a newer one starts", () => {
+    const startRead = createLatestGuard();
+    const isLatest = startRead();
+    assert.equal(isLatest(), true);
+    startRead();
+    assert.equal(isLatest(), false);
 });

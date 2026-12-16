@@ -17,6 +17,9 @@ export const EVENT_NAMES = Object.freeze({
 
 const queuedJobUpdates = new Map();
 const latestSequences = new Map();
+// The server's seq is global, increasing and delivered in order, so a job whose mark
+// was evicted can only legitimately send a seq above every evicted one.
+let sequenceFloor = 0;
 
 /** @type {number | null} */
 let queuedJobUpdateFrame = null;
@@ -158,7 +161,7 @@ function isNewerUpdate(payload) {
     }
 
     const id = String(payload.id);
-    const previousSeq = latestSequences.get(id) || 0;
+    const previousSeq = latestSequences.get(id) ?? sequenceFloor;
     if (seq <= previousSeq) {
         return false;
     }
@@ -167,7 +170,9 @@ function isNewerUpdate(payload) {
     latestSequences.delete(id);
     latestSequences.set(id, seq);
     if (latestSequences.size > MAX_TRACKED_JOBS) {
-        latestSequences.delete(latestSequences.keys().next().value);
+        const [evictedId, evictedSeq] = latestSequences.entries().next().value;
+        latestSequences.delete(evictedId);
+        sequenceFloor = Math.max(sequenceFloor, evictedSeq);
     }
     return true;
 }
@@ -360,6 +365,7 @@ async function reconcileOnce() {
 
 function resetEventSequenceState() {
     latestSequences.clear();
+    sequenceFloor = 0;
     queuedJobUpdates.clear();
     if (queuedJobUpdateFrame !== null) {
         window.cancelAnimationFrame(queuedJobUpdateFrame);

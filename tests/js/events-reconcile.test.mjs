@@ -267,3 +267,29 @@ test("a replayed sequence of a recent job is still rejected once the sequence ma
 
     assert.equal(getLiveUpdateEpoch(), epoch);
 });
+
+test("an update older than every evicted mark is dropped while a newer one is accepted", () => {
+    fetchHandler = () => respond([]);
+    // A reopened stream clears the sequence state, so each test starts from seq 1.
+    const stream = hideAndReturn();
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "queued", seq: 1 }) });
+    for (let index = 0; index < 1000; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `busy-${index}`, status: "queued", seq: index + 2 }) });
+    }
+
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "done", seq: 1 }) });
+    assert.equal(getLiveUpdateEpoch(), epoch, "replay behind the evicted floor must be dropped");
+
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "done", seq: 5000 }) });
+    assert.equal(getLiveUpdateEpoch(), epoch + 1, "a newer update of the idle job must be accepted");
+});
+
+test("a reopened stream resets the sequence floor so a restarted server is not ignored", () => {
+    fetchHandler = () => respond([]);
+    const stream = hideAndReturn();
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "after-restart", status: "queued", seq: 1 }) });
+
+    assert.equal(getLiveUpdateEpoch(), epoch + 1);
+});

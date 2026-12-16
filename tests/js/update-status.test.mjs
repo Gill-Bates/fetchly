@@ -166,3 +166,15 @@ test("the fetchly update card has one status message, plain version values and a
     assert.match(card, /data-app-update-link[^>]*\bhidden\b/);
     assert.match(css, /\.settings-update-card-header button \{[^}]*width: var\(--control-height\);[^}]*height: var\(--control-height\)/s);
 });
+
+test("only the loading and checking states animate; the update-available icon never rotates", () => {
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    const animated = rules
+        .filter(([, , body]) => /animation\s*:\s*(?!none)[^;]*settings-app-update-spin/.test(body))
+        .flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
+    assert.ok(animated.length > 0, "spin rule not found");
+    for (const selector of animated) {
+        assert.match(selector, /\[data-state="(checking|loading)"\]/, selector);
+        assert.doesNotMatch(selector, /\[data-state="available"\]|settings-update-badge/, selector);
+    }
+});

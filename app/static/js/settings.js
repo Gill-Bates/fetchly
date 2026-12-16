@@ -7,7 +7,7 @@ import { showToast } from "./toast.js";
 import { confirmModal } from "./confirm.js";
 import { openCookiePasteDialog } from "./cookie-paste.js";
 import { fetchStats, toErrorMessage } from "./api.js";
-import { EMPTY_VALUE, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
+import { EMPTY_VALUE, createLatestGuard, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
 import { UPDATE_STATE_VIEW, applyUpdateBadge, renderUpdateState } from "./update-status.js";
 import { MAX_LOGO_BYTES, logoFileKind, prepareLogoUpload } from "./watermark-logo.js";
 
@@ -296,7 +296,7 @@ let isRemovingAllJobs = false;
 let lalalStatusGeneration = 0;
 let logoStatusGeneration = 0;
 let cookieStatusGeneration = 0;
-let jobStatsGeneration = 0;
+const startJobStatsRead = createLatestGuard();
 // Uploading and removing the logo both write the same server-side slot, and the
 // dropzone stays clickable while a request is in flight, so the writes need
 // serialising as well as versioning.
@@ -2301,7 +2301,7 @@ async function refreshJobStats() {
     // style.css owns the breakpoint: it hides this row wherever the dashboard shows the tiles.
     if (!row || window.getComputedStyle(row).display === "none") return;
 
-    const generation = ++jobStatsGeneration;
+    const isLatest = startJobStatsRead();
     let stats;
     try {
         stats = await fetchStats();
@@ -2310,7 +2310,7 @@ async function refreshJobStats() {
         return;
     }
     // A newer refresh started while this read was in flight; only the latest may render.
-    if (generation !== jobStatsGeneration) return;
+    if (!isLatest()) return;
 
     row.querySelectorAll(".stat-card[data-stat-key]").forEach((card) => {
         const rendered = statParts(card.dataset.statKey, stats?.[card.dataset.statKey]);
