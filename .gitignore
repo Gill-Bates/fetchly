@@ -84,6 +84,3 @@ site/
 .cache/
 docs/changelog.md
 docs/license.md
-
-# Local setup recipe (holds secrets); copy setup.conf.example
-setup.conf
