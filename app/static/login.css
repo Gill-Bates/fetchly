@@ -1,20 +1,10 @@
 :root {
-    --login-bg: #0f172a;
-    --login-card-bg: rgba(17, 24, 39, 0.78);
+    /* style.css loads first (base.html); --focus-ring stays its colour token. */
+    --login-bg: var(--base);
+    --login-card-bg: color-mix(in srgb, var(--surface-elevated) 78%, transparent);
     --login-text: #f1f5f9;
     --login-muted: #94a3b8;
-    --focus-ring: 0 0 0 3px rgba(129, 140, 248, 0.4);
-    --focus-border: #818cf8;
-}
-
-/* Roboto Flex Font */
-@font-face {
-    font-family: "Roboto Flex";
-    src: url("/static/fonts/roboto-flex.woff2") format("woff2");
-    font-style: normal;
-    font-weight: 100 1000;
-    font-stretch: 25% 151%;
-    font-display: swap;
+    --login-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 40%, transparent);
 }
 
 /* Logo: login page always has a dark background; fetchly_logo.svg ships white */
@@ -212,8 +202,8 @@ body::after {
 
 .login-card .form-control:focus {
     background: rgba(15, 23, 42, 0.9);
-    border-color: var(--focus-border);
-    box-shadow: var(--focus-ring);
+    border-color: var(--focus-ring);
+    box-shadow: var(--login-focus-shadow);
     color: var(--login-text);
 }
 
@@ -224,7 +214,7 @@ body::after {
 /* Focus state for card */
 .login-card:focus-within {
     transform: none;
-    border-color: var(--focus-border);
+    border-color: var(--focus-ring);
 }
 
 .login-card .btn-primary {
