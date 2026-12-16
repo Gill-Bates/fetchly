@@ -2234,31 +2234,12 @@ html body .text-muted {
     overflow-wrap: anywhere;
 }
 
-/* Cookie paste dialog (app/static/js/cookie-paste.js). All four providers use
-   this component; the data attribute supplies the brand accent while the
-   controls, layout and interaction remain identical. */
+/* Cookie paste dialog (app/static/js/cookie-paste.js). Every provider uses
+   one neutral scheme, like the platform icons; no per-platform brand accent. */
 .cookie-connect-modal {
-    --cookie-accent: var(--primary);
-    --cookie-on-accent: var(--text-on-accent);
+    --cookie-accent: var(--text-muted);
+    --cookie-on-accent: var(--base);
 }
-
-.cookie-connect-modal[data-cookie-platform="youtube"] {
-    --cookie-accent: #dc002a;
-}
-
-.cookie-connect-modal[data-cookie-platform="tiktok"] {
-    --cookie-accent: #25f4ee;
-    --cookie-on-accent: #071018;
-}
-
-.cookie-connect-modal[data-cookie-platform="instagram"] {
-    --cookie-accent: #dc2743;
-}
-
-.cookie-connect-modal[data-cookie-platform="facebook"] {
-    --cookie-accent: #0866ff;
-}
-
 .cookie-connect-modal .modal-dialog {
     max-width: 900px;
 }
@@ -6485,8 +6466,11 @@ td:last-child {
 /* DC-MOTION-2: background fills vanish in forced colours, so state carriers
    get system-colour borders and focus keeps a visible outline. */
 @media (forced-colors: active) {
-    :focus-visible {
+    /* Bootstrap's component rules (.btn, .nav-link, .form-control) set outline: 0 with equal or higher specificity. */
+    :focus-visible,
+    :is(a, button, input, select, textarea, summary, [tabindex], .btn, .nav-link, .form-control, .form-select, .form-check-input):focus-visible {
         outline: 2px solid Highlight;
+        outline-offset: 2px;
     }
 
     .status-pill,
