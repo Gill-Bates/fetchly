@@ -29,6 +29,8 @@ PLATFORM_FACEBOOK: Final = "facebook"
 PLATFORM_SOUNDCLOUD: Final = "soundcloud"
 PLATFORM_MIXCLOUD: Final = "mixcloud"
 PLATFORM_BANDCAMP: Final = "bandcamp"
+PLATFORM_VIMEO: Final = "vimeo"
+PLATFORM_DAILYMOTION: Final = "dailymotion"
 
 
 @dataclass(frozen=True)
@@ -180,6 +182,23 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
         host_suffixes=(".bandcamp.com",),
         thumbnail_host_suffixes=(".bcbits.com",),
         media_types=("audio",),
+    ),
+    Platform(
+        id=PLATFORM_VIMEO,
+        name="Vimeo",
+        pill_label="VM",
+        hosts=frozenset({"vimeo.com", "www.vimeo.com", "player.vimeo.com"}),
+        # Exact name only: ":album", ":channel", ":user" and ":event" must not match.
+        extractors=("vimeo",),
+        thumbnail_host_suffixes=(".vimeocdn.com",),
+    ),
+    Platform(
+        id=PLATFORM_DAILYMOTION,
+        name="Dailymotion",
+        pill_label="DM",
+        hosts=frozenset({"dailymotion.com", "www.dailymotion.com", "dai.ly"}),
+        extractors=("dailymotion",),
+        thumbnail_host_suffixes=(".dmcdn.net",),
     ),
 )
 

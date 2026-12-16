@@ -21,11 +21,13 @@ from urllib.parse import parse_qs, urlparse
 from .platform_registry import (
     COOKIE_PLATFORMS,
     PLATFORM_BANDCAMP,
+    PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
     PLATFORM_MIXCLOUD,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_VIMEO,
     PLATFORM_YOUTUBE,
     PLATFORMS,
     platform_for_host,
@@ -128,6 +130,11 @@ _MIXCLOUD_COLLECTIONS = frozenset(
     }
 )
 _BANDCAMP_HOST_RE = re.compile(r"^(?!www\.)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.bandcamp\.com$")
+_VIMEO_ID_RE = re.compile(r"^[0-9]{1,12}$")
+_VIMEO_HASH_RE = re.compile(r"^[0-9a-f]{6,32}$")
+# A title slug may follow the ID after an underscore.
+_DAILYMOTION_VIDEO_RE = re.compile(r"^(x[a-z0-9]{1,15})(?:_[^/]*)?$")
+_DAILYMOTION_SHORT_ID_RE = re.compile(r"^x[a-z0-9]{1,15}$")
 
 
 def _clean_url(url: str | None) -> str:
@@ -320,6 +327,45 @@ def _validate_bandcamp_url(url: str) -> tuple[bool, str]:
     return False, "Invalid Bandcamp URL. Expected an artist.bandcamp.com/track/ link."
 
 
+def vimeo_video_ref(url: str) -> tuple[str, str | None] | None:
+    """Return (video ID, unlisted hash or None) of a single-video link, else None."""
+    parsed = urlparse(url)
+    segments = _path_segments(url)
+    if (parsed.hostname or "").lower() == "player.vimeo.com":
+        if len(segments) != 2 or segments[0] != "video":
+            return None
+        segments = segments[1:]
+    if len(segments) not in (1, 2) or not _VIMEO_ID_RE.fullmatch(segments[0]):
+        return None
+    video_hash = segments[1] if len(segments) == 2 else (parse_qs(parsed.query).get("h") or [None])[0]
+    if video_hash is not None and not _VIMEO_HASH_RE.fullmatch(video_hash):
+        return None
+    return segments[0], video_hash
+
+
+def dailymotion_video_id(url: str) -> str | None:
+    """Return the video ID of a single-video link, else None."""
+    segments = _path_segments(url)
+    if (urlparse(url).hostname or "").lower() == "dai.ly":
+        return segments[0] if len(segments) == 1 and _DAILYMOTION_SHORT_ID_RE.fullmatch(segments[0]) else None
+    if len(segments) != 2 or segments[0] != "video":
+        return None
+    match = _DAILYMOTION_VIDEO_RE.fullmatch(segments[1])
+    return match.group(1) if match else None
+
+
+def _validate_vimeo_url(url: str) -> tuple[bool, str]:
+    if vimeo_video_ref(url):
+        return True, ""
+    return False, "Invalid Vimeo URL. Expected a link to a single video."
+
+
+def _validate_dailymotion_url(url: str) -> tuple[bool, str]:
+    if dailymotion_video_id(url):
+        return True, ""
+    return False, "Invalid Dailymotion URL. Expected a dailymotion.com/video/ or dai.ly link."
+
+
 _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = MappingProxyType(
     {
         PLATFORM_YOUTUBE: validate_youtube_url,
@@ -329,6 +375,8 @@ _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = Mappi
         PLATFORM_SOUNDCLOUD: _validate_soundcloud_url,
         PLATFORM_MIXCLOUD: _validate_mixcloud_url,
         PLATFORM_BANDCAMP: _validate_bandcamp_url,
+        PLATFORM_VIMEO: _validate_vimeo_url,
+        PLATFORM_DAILYMOTION: _validate_dailymotion_url,
     }
 )
 # A registered host without a path grammar must never reach yt-dlp.

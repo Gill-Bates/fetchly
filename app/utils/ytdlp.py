@@ -21,12 +21,14 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 import httpx
 
 from .cookie_args import cookie_args_for_url
-from .platform import validate_media_url
+from .platform import dailymotion_video_id, validate_media_url, vimeo_video_ref
 from .platform_registry import (
+    PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_VIMEO,
     Platform,
     platform_for_host,
 )
@@ -159,6 +161,14 @@ def _canonical_url(url: str, platform: Platform) -> str:
         path = path.replace("/photo/", "/video/", 1)
     elif platform.id == PLATFORM_INSTAGRAM:
         host = "www.instagram.com"
+    elif platform.id == PLATFORM_VIMEO and (ref := vimeo_video_ref(value)):
+        # vimeo.com pages demand a login from yt-dlp; the player serves public videos without one.
+        video_id, video_hash = ref
+        query = f"?h={video_hash}" if video_hash else ""
+        return f"https://player.vimeo.com/video/{video_id}{query}"
+    elif platform.id == PLATFORM_DAILYMOTION and (video_id := dailymotion_video_id(value)):
+        # Dropping the query keeps ?playlist= from turning the job into a playlist.
+        return f"https://www.dailymotion.com/video/{video_id}"
     elif platform.id in {PLATFORM_FACEBOOK, PLATFORM_SOUNDCLOUD} and _needs_resolving(value):
         return _resolve_link(value, platform)
     else:

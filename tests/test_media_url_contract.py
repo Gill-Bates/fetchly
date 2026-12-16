@@ -24,11 +24,13 @@ import httpx
 
 from app.utils.platform import (
     PLATFORM_BANDCAMP,
+    PLATFORM_DAILYMOTION,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
     PLATFORM_MIXCLOUD,
     PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
+    PLATFORM_VIMEO,
     PLATFORM_YOUTUBE,
     detect_platform,
     validate_media_url,
@@ -86,6 +88,17 @@ VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
     ),
     PLATFORM_MIXCLOUD: ("https://www.mixcloud.com/NTSRadio/field-work-10th-december-2022/",),
     PLATFORM_BANDCAMP: ("https://youtube-dl.bandcamp.com/track/youtube-dl-test-song",),
+    PLATFORM_VIMEO: (
+        "https://vimeo.com/76979871",
+        "https://player.vimeo.com/video/76979871",
+        "https://vimeo.com/160743502/abd0e13fb4",
+        "https://vimeo.com/160743502?h=abd0e13fb4",
+    ),
+    PLATFORM_DAILYMOTION: (
+        "https://www.dailymotion.com/video/x5kesuj",
+        "https://dai.ly/x5kesuj",
+        "https://www.dailymotion.com/video/x5kesuj?playlist=x3ecp3",
+    ),
 }
 
 # Known-invalid URLs paired with a fragment of the authoritative error message.
@@ -121,6 +134,19 @@ INVALID_WITH_MESSAGE: tuple[tuple[str, str], ...] = (
     ("https://www.bandcamp.com/track/x", "Invalid Bandcamp URL"),
     ("https://bandcamp.com/track/x", "Unsupported URL"),
     ("https://music.example.com/track/x", "Unsupported URL"),
+    ("https://vimeo.com/album/2632481", "Invalid Vimeo URL"),
+    ("https://vimeo.com/showcase/2632481", "Invalid Vimeo URL"),
+    ("https://vimeo.com/channels/staffpicks", "Invalid Vimeo URL"),
+    ("https://vimeo.com/channels/staffpicks/76979871", "Invalid Vimeo URL"),
+    ("https://vimeo.com/someuser", "Invalid Vimeo URL"),
+    ("https://vimeo.com/event/123456", "Invalid Vimeo URL"),
+    ("https://vimeo.com/76979871/videos", "Invalid Vimeo URL"),
+    ("https://player.vimeo.com/76979871", "Invalid Vimeo URL"),
+    ("https://live.vimeo.com/76979871", "Unsupported URL"),
+    ("https://www.dailymotion.com/playlist/x3ecp3", "Invalid Dailymotion URL"),
+    ("https://www.dailymotion.com/someuser", "Invalid Dailymotion URL"),
+    ("https://www.dailymotion.com/video/x5kesuj/playlist", "Invalid Dailymotion URL"),
+    ("https://dai.ly/playlist/x3ecp3", "Invalid Dailymotion URL"),
 )
 
 
@@ -246,6 +272,20 @@ class ShortLinkResolutionTests(unittest.TestCase):
         for location in ("https://soundcloud.com/forss/sets/soulhack", "https://example.com/a/b"):
             with self.subTest(location=location):
                 self.assertEqual(self._resolve(location), "https://on.soundcloud.com/abc123")
+
+
+class CanonicalVideoLinkTests(unittest.TestCase):
+    def test_extractor_receives_the_single_video_form(self) -> None:
+        cases = {
+            "https://vimeo.com/76979871": "https://player.vimeo.com/video/76979871",
+            "https://vimeo.com/160743502/abd0e13fb4": "https://player.vimeo.com/video/160743502?h=abd0e13fb4",
+            "https://vimeo.com/160743502?h=abd0e13fb4": "https://player.vimeo.com/video/160743502?h=abd0e13fb4",
+            "https://dai.ly/x5kesuj": "https://www.dailymotion.com/video/x5kesuj",
+            "https://www.dailymotion.com/video/x5kesuj?playlist=x3ecp3": "https://www.dailymotion.com/video/x5kesuj",
+        }
+        for url, expected in cases.items():
+            with self.subTest(url=url):
+                self.assertEqual(source_args(url)[-1], expected)
 
 
 class ClientRegistryTests(unittest.TestCase):

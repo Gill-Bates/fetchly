@@ -12,9 +12,17 @@ directory on your data volume.
 | TikTok | :material-check: | :material-check: | `tiktok.com` |
 | Instagram | :material-check: | :material-check: | `instagram.com` |
 | Facebook | :material-check: | :material-check: | `facebook.com`, `fb.watch` (videos, reels, stories, share links) |
+| Vimeo | :material-check: | :material-check: | `vimeo.com/<id>`, `player.vimeo.com/video/<id>`, unlisted links with their hash |
+| Dailymotion | :material-check: | :material-check: | `dailymotion.com/video/<id>`, `dai.ly/<id>` |
 | SoundCloud | | :material-check: | `soundcloud.com/<artist>/<track>`, `on.soundcloud.com` short links |
 | Mixcloud | | :material-check: | `mixcloud.com/<creator>/<show>` |
 | Bandcamp | | :material-check: | `<artist>.bandcamp.com/track/<track>` |
+
+Vimeo and Dailymotion accept public single videos only: playlists, channels, showcases,
+albums, profile pages, and live events are rejected, and a `?playlist=` parameter is
+ignored. They have no cookie import. Vimeo videos are fetched through Vimeo's embed
+player, so private and password-protected videos fail, and so do videos whose owner
+disallows embedding. Videos that Vimeo serves DRM-protected fail at download.
 
 SoundCloud, Mixcloud, and Bandcamp accept public single tracks and shows only: sets,
 albums, playlists, likes, and profile pages are rejected, and so are Bandcamp custom

@@ -9,7 +9,7 @@ hide:
 </p>
 
 <p align="center">
-  <strong>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, SoundCloud, Mixcloud &amp; Bandcamp</strong>
+  <strong>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, SoundCloud, Mixcloud &amp; Bandcamp</strong>
 </p>
 
 <p align="center">

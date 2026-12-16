@@ -71,6 +71,9 @@ _AUTH_REQUIRED_MARKERS: Final[tuple[str, ...]] = (
     "content is not available",
     "requires authentication",
     "members-only",
+    # Vimeo: password-protected, or private / embedding restricted.
+    "protected by a password",
+    "privacy settings, this video cannot be played",
 )
 
 

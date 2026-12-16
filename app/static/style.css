@@ -2962,6 +2962,20 @@ html body .text-muted {
     mask-size: 17px;
 }
 
+.platform-pill__icon--vimeo {
+    -webkit-mask-image: url("/static/img/social/vimeo.svg");
+    mask-image: url("/static/img/social/vimeo.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
+.platform-pill__icon--dailymotion {
+    -webkit-mask-image: url("/static/img/social/dailymotion.svg");
+    mask-image: url("/static/img/social/dailymotion.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
 .platform-pill--youtube {
     /* Dark enough for white YT text to meet AA contrast on the badge. */
     background: #dc002a;
@@ -2999,6 +3013,16 @@ html body .text-muted {
 .platform-pill--bandcamp {
     background: #147389;
     border-color: #147389;
+}
+
+.platform-pill--vimeo {
+    background: #0a6c94;
+    border-color: #0a6c94;
+}
+
+.platform-pill--dailymotion {
+    background: #1f2a5c;
+    border-color: #1f2a5c;
 }
 
 .video-meta.is-loading .video-meta__title,
@@ -5699,6 +5723,18 @@ td:last-child {
         color: #bce8f3;
         background: rgba(29, 160, 195, 0.18);
         border-color: rgba(29, 160, 195, 0.38);
+    }
+
+    .job-item .platform-pill--vimeo {
+        color: #bfe9fb;
+        background: rgba(26, 183, 234, 0.18);
+        border-color: rgba(26, 183, 234, 0.38);
+    }
+
+    .job-item .platform-pill--dailymotion {
+        color: #d3dbff;
+        background: rgba(91, 112, 214, 0.22);
+        border-color: rgba(91, 112, 214, 0.45);
     }
 
     .job-item__status .status-pill {

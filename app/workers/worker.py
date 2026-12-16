@@ -376,7 +376,10 @@ def auth_required_message(url: str, raw: str = "") -> str:
     """Actionable text for a login-gated or private source, cookie-aware."""
     platform = detect_platform(url)
     if not platform or not PLATFORM_COOKIE_FILENAMES.get(platform):
-        return f"Platform requires authentication: {raw[:200]}".rstrip(": ")
+        source = get_platform(platform)
+        name = source.name if source else "This platform"
+        reason = "password-protected" if "password" in raw.lower() else "private or restricted by its owner"
+        return f"{name} does not allow this download: the media is {reason}, and fetchly has no {name} sign-in."
     label = platform.capitalize()
     cookie_path = _resolve_cookie_file(platform)
     if cookie_file_is_usable(cookie_path, platform):

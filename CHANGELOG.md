@@ -1,5 +1,6 @@
 ## [2.0.0] - 202x-xx-xx
 - ``New`` Audio from public single tracks and shows on SoundCloud, Mixcloud and Bandcamp; sets, albums, playlists and profile pages are rejected.
+- ``New`` Video and audio from public single videos on Vimeo (including unlisted links) and Dailymotion; playlists, channels, showcases and live events are rejected.
 
 
 <details markdown="1">

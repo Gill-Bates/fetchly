@@ -129,5 +129,37 @@ export const PLATFORMS = Object.freeze([
             ".bandcamp.com"
         ],
         "cookies": null
+    },
+    {
+        "id": "vimeo",
+        "name": "Vimeo",
+        "pillLabel": "VM",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
+        "hosts": [
+            "player.vimeo.com",
+            "vimeo.com",
+            "www.vimeo.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
+        "id": "dailymotion",
+        "name": "Dailymotion",
+        "pillLabel": "DM",
+        "mediaTypes": [
+            "video",
+            "audio"
+        ],
+        "hosts": [
+            "dai.ly",
+            "dailymotion.com",
+            "www.dailymotion.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
     }
 ]);
