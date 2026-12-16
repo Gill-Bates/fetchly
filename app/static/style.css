@@ -2356,7 +2356,7 @@ html body .text-muted {
     width: 44px;
     height: 44px;
     flex: 0 0 auto;
-    margin: 0 !important;
+    margin: 0;
     padding: 0;
     border-radius: var(--radius-sm);
     background-position: center;
@@ -2688,7 +2688,7 @@ html body .text-muted {
 /* Visibility is controlled exclusively through Bootstrap's d-none utility. */
 #videoPreviewGrid.d-none {
     display: none !important;
-    margin-top: 0 !important;
+    margin-top: 0;
 }
 
 /* Submit Form Card */
@@ -5327,7 +5327,7 @@ td:last-child {
     }
 
     .settings-actions-bar {
-        justify-content: stretch !important;
+        justify-content: stretch;
     }
 
     .settings-grid {
@@ -5336,11 +5336,11 @@ td:last-child {
     }
 
     .settings-grid>* {
-        margin: 0 !important;
+        margin: 0;
     }
 
     .settings-grid .ui-card {
-        margin: 0 !important;
+        margin: 0;
     }
 
     .settings-grid .btn {
@@ -5373,13 +5373,13 @@ td:last-child {
     }
 
     .settings-grid .settings-section {
-        margin-top: 0 !important;
-        padding-top: 0 !important;
-        border-top: none !important;
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
     }
 
     .settings-grid .settings-section+.settings-section {
-        margin-top: var(--space-3) !important;
+        margin-top: var(--space-3);
     }
 
     .settings-actions-bar .btn,
@@ -5775,7 +5775,6 @@ td:last-child {
     }
 
     .jobs-card-header {
-        align-items: center !important;
         flex-wrap: wrap;
     }
 

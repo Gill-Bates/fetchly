@@ -163,10 +163,11 @@ function isNewerUpdate(payload) {
         return false;
     }
 
+    // Re-inserted so the map stays ordered from the least to the most recently updated job.
+    latestSequences.delete(id);
     latestSequences.set(id, seq);
-    if (latestSequences.size > 1000) {
-        latestSequences.clear();
-        latestSequences.set(id, seq);
+    if (latestSequences.size > MAX_TRACKED_JOBS) {
+        latestSequences.delete(latestSequences.keys().next().value);
     }
     return true;
 }

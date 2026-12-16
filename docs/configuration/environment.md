@@ -58,7 +58,6 @@ for compatibility with images that set them.
 | `TIMEOUT` | `60` | Gunicorn worker timeout (container) |
 | `GRACEFUL_TIMEOUT` | `15` | Shutdown budget before SIGKILL (container) |
 | `ACCESS_LOG_FORMAT` | `[%(t)s] %(h)s "%(r)s" %(s)s %(b)s` | Gunicorn access-log format (container) |
-| `APP_USER` | `appuser` | Unprivileged account the entrypoint drops to (container) |
 | `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` | `10` | Graceful shutdown budget in seconds for `python run.py` |
 
 !!! danger "`WORKERS` must stay at 1"

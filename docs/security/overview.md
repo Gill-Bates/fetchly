@@ -117,9 +117,10 @@ decision. The download connects directly and ignores `HTTPS_PROXY`.
 - Application code is copied **root-owned** and normalized to `a+rX`; only `/app/data`
   is writable, so a compromised process cannot rewrite its own modules, templates, or
   the JavaScript served to browsers
-- The entrypoint starts as root only long enough to fix volume ownership, then drops to
-  `appuser` (UID 1000) via `gosu`
-- `no-new-privileges:true` is set in the shipped Compose file
+- The container runs as `appuser` (UID 1000) from its first process; it never starts as
+  root, ships no `gosu`, and the entrypoint changes no ownership
+- The shipped Compose file sets `cap_drop: [ALL]` with no capability added back, and
+  `no-new-privileges:true`
 - No CDN: Bootstrap and wavesurfer.js are vendored, which is what lets the example
   Caddy CSP use `script-src 'self'`
 

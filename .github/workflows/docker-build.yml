@@ -547,9 +547,9 @@ jobs:
             -f docker/Dockerfile \
             .
 
-      # The container starts as root, bootstraps /app/data and drops to appuser
-      # via gosu before exec'ing Gunicorn (docker/entrypoint.sh). Both env vars
-      # are hard requirements - app/main.py raises at import time without them.
+      # The image runs as appuser (USER) from the first process; the entrypoint
+      # only checks /app/data and exec's Gunicorn. Both env vars are hard
+      # requirements - app/main.py raises at import time without them.
       - name: Start container and wait for /health
         run: |
           set -euo pipefail
@@ -592,10 +592,10 @@ jobs:
 
       # A healthy /health only proves FastAPI came up. These two checks cover
       # what this image actually exists to provide and what a build can get
-      # silently wrong: the privilege drop, and an external toolchain that
+      # silently wrong: the unprivileged user, and an external toolchain that
       # resolves from the running container's PATH rather than merely from the
       # build stage that installed it.
-      - name: Verify privilege drop
+      - name: Verify unprivileged user
         run: |
           set -euo pipefail
           owner_uid="$(docker exec "${{ matrix.container_name }}" stat -c '%u' /proc/1)"
@@ -604,7 +604,7 @@ jobs:
             docker logs "${{ matrix.container_name }}" 2>&1 | tail -50 || true
             exit 1
           fi
-          echo "✓ Gunicorn runs as appuser (uid 1000)"
+          echo "✓ Container runs as appuser (uid 1000)"
 
       # Build tooling and essentia's build leftovers belong to the essentia and
       # builder stages only. A stray COPY --from or apt package would otherwise
@@ -662,7 +662,7 @@ jobs:
           # `docker exec` starts a fresh process attached to the container's
           # namespaces, not a child of PID 1, so it does not inherit
           # WAVESURFER_VERSION - entrypoint.sh exports that only into its own
-          # process tree (PID 1 -> gosu -> gunicorn), and it is deliberately not
+          # process tree (PID 1 -> gunicorn), and it is deliberately not
           # an image-level ENV (see docker/AGENTS.md, "Vendoring WaveSurfer").
           # Reading it back out of /proc/1/environ is not an option either:
           # Docker's default AppArmor profile denies the PTRACE_MODE_READ that

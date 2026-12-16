@@ -383,7 +383,6 @@ COPY docker/apt-no-distro-media.pref /etc/apt/preferences.d/no-distro-media
 
 RUN echo "APT cache: ${APT_CACHE_DATE}" && \
     apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    gosu \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -455,7 +454,7 @@ RUN useradd -u 1000 -m --no-log-init appuser
 # both trees into a second layer - ~6 MB per architecture re-shipped on every
 # push and pull for metadata alone. The symbolic form keeps the
 # old semantics exactly: regular files stay non-executable, directories stay
-# traversable, and appuser (the uid the entrypoint drops to) can read
+# traversable, and appuser (the uid the container runs as) can read
 # everything even when the local build context carried tighter umask modes.
 #
 # Symbolic --chmod needs Dockerfile frontend 1.14 or newer, which is why the
@@ -496,6 +495,8 @@ RUN bash -n /entrypoint.sh && \
 RUN mkdir -p /app/data/jobs /app/data/cookies && \
     chown -R appuser:appuser /app/data
 
+# Unprivileged from the first process on: the entrypoint changes no ownership.
+USER appuser
 ENV DATA_DIR=/app/data \
     HOST=0.0.0.0 \
     PORT=8000 \

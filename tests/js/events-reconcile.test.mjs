@@ -256,3 +256,14 @@ test("a protection mark still holds after more than 1000 other jobs updated", ()
     assert.equal(hasLiveUpdateSince("evict-first", epoch), true);
     assert.equal(hasLiveUpdateSince("evict-first", getLiveUpdateEpoch()), false);
 });
+
+test("a replayed sequence of a recent job is still rejected once the sequence map overflows", () => {
+    const stream = streams.at(-1);
+    for (let index = 0; index < 1001; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `seq-${index}`, status: "queued", seq: 5 }) });
+    }
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "seq-1000", status: "queued", seq: 5 }) });
+
+    assert.equal(getLiveUpdateEpoch(), epoch);
+});

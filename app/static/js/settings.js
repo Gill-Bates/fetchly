@@ -296,6 +296,7 @@ let isRemovingAllJobs = false;
 let lalalStatusGeneration = 0;
 let logoStatusGeneration = 0;
 let cookieStatusGeneration = 0;
+let jobStatsGeneration = 0;
 // Uploading and removing the logo both write the same server-side slot, and the
 // dropzone stays clickable while a request is in flight, so the writes need
 // serialising as well as versioning.
@@ -2300,6 +2301,7 @@ async function refreshJobStats() {
     // style.css owns the breakpoint: it hides this row wherever the dashboard shows the tiles.
     if (!row || window.getComputedStyle(row).display === "none") return;
 
+    const generation = ++jobStatsGeneration;
     let stats;
     try {
         stats = await fetchStats();
@@ -2307,6 +2309,8 @@ async function refreshJobStats() {
         // Best-effort: the server-rendered numbers stay on screen.
         return;
     }
+    // A newer refresh started while this read was in flight; only the latest may render.
+    if (generation !== jobStatsGeneration) return;
 
     row.querySelectorAll(".stat-card[data-stat-key]").forEach((card) => {
         const rendered = statParts(card.dataset.statKey, stats?.[card.dataset.statKey]);

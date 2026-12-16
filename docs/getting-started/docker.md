@@ -13,11 +13,21 @@ The image is built in stages so the runtime layer carries only what the app need
 | `builder` | The Python virtualenv and the vendored wavesurfer.js bundle |
 | `runtime` | The final image |
 
-Application code is copied **root-owned and read-only**. The container starts as root
-so the entrypoint can fix ownership of a mounted `/app/data`, then drops to the
-unprivileged `appuser` (UID 1000) via `gosu` before exec'ing Gunicorn. A compromised
-application process cannot rewrite its own Python modules, templates, or JavaScript —
-only `/app/data` is writable.
+Application code is copied **root-owned and read-only**. The container runs as the
+unprivileged `appuser` (UID 1000) from its first process on; it never starts as root and
+changes no ownership. A compromised application process cannot rewrite its own Python
+modules, templates, or JavaScript — only `/app/data` is writable.
+
+The mounted `/app/data` must therefore be writable by UID 1000. Docker creates a missing
+`./data` bind-mount directory as `root:root`, so on a first start the container exits
+with the exact command to run on the host:
+
+```bash
+sudo chown -R 1000:1000 ./data
+```
+
+A named volume needs no such step: a new, empty volume inherits the image's UID 1000
+ownership of `/app/data`.
 
 ## Volume layout
 
@@ -56,7 +66,6 @@ reason:
 | `TIMEOUT` | `60` | Gunicorn worker timeout |
 | `GRACEFUL_TIMEOUT` | `15` | Shutdown budget before SIGKILL |
 | `ACCESS_LOG_FORMAT` | `[%(t)s] %(h)s "%(r)s" %(s)s %(b)s` | Gunicorn access-log format |
-| `APP_USER` | `appuser` | Unprivileged account the entrypoint drops to |
 | `TORCH_HOME` | `${DATA_DIR}/.cache/torch` | Keeps the model checkpoint on the volume |
 
 `UVICORN_HOST`, `UVICORN_PORT`, and `UVICORN_WORKERS` are accepted as fallbacks for

@@ -14,11 +14,9 @@ readonly DATA_DIR="${DATA_DIR:-/app/data}"
 # which lives in the container's writable layer and is lost on every recreate,
 # re-downloading those 81 MB each time. Pin it onto DATA_DIR so it persists
 # with the volume. Honoured if the operator already set TORCH_HOME - in which
-# case bootstrap() still has to create and chown it, since it is then outside
-# the tree DATA_DIR's own ownership handling covers. It is validated like
-# DATA_DIR before that happens (see validate_managed_dir).
+# case bootstrap() still has to create it, since it is then outside the tree
+# DATA_DIR covers. It is validated like DATA_DIR (see validate_managed_dir).
 readonly TORCH_HOME="${TORCH_HOME:-${DATA_DIR}/.cache/torch}"
-readonly APP_USER="${APP_USER:-appuser}"
 readonly HOST="${HOST:-${UVICORN_HOST:-0.0.0.0}}"
 readonly PORT="${PORT:-${UVICORN_PORT:-8000}}"
 # Fixed at 1, and enforced below rather than merely defaulted: the job queue
@@ -48,17 +46,9 @@ readonly LOG_LEVEL
 readonly FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}"
 readonly ACCESS_LOG_FORMAT="${ACCESS_LOG_FORMAT:-[%(t)s] %(h)s \"%(r)s\" %(s)s %(b)s}"
 
-# Directories the application must be able to write after the privilege drop.
-# Handled explicitly in bootstrap(): TORCH_HOME is created fresh on an upgrade
-# of an existing volume, where DATA_DIR already carries the right owner and the
-# recursive chown below therefore never fires.
-#
-# TORCH_HOME's *parent* is deliberately not in this list. `mkdir -p` creates it
-# anyway, and torch only ever writes below TORCH_HOME itself, so owning the
-# parent buys nothing - while every entry here is chown'ed and chmod'ed as root:
-# with TORCH_HOME=/etc/torch the parent entry would have handed /etc to appuser
-# and stripped group/other permissions from it, and TORCH_HOME=/torch would have
-# done the same to /.
+# Directories the application must be able to write. bootstrap() creates the
+# missing ones and fails when one is not writable; it never changes ownership.
+# TORCH_HOME's parent is deliberately absent: torch only writes below TORCH_HOME.
 readonly -a REQUIRED_DIRS=(
     "${DATA_DIR}"
     "${DATA_DIR}/jobs"
@@ -98,11 +88,9 @@ validate_positive_int() {
     fi
 }
 
-# DATA_DIR and TORCH_HOME are operator-supplied and both reach a chown/chmod
-# that runs as root - DATA_DIR a recursive one - so a value like DATA_DIR=/ or
-# TORCH_HOME=/etc would rewrite ownership and permissions across the container,
-# and across the host for a bind mount. Resolve symlinks and reject system
-# directories and their descendants before that can happen.
+# DATA_DIR and TORCH_HOME are operator-supplied and receive writes, so a value
+# like DATA_DIR=/ or TORCH_HOME=/etc must not point at system directories.
+# Resolve symlinks and reject them and their descendants.
 validate_managed_dir() {
     local name="$1"
     local path="$2"
@@ -119,15 +107,14 @@ validate_managed_dir() {
         /bin/*|/boot/*|/dev/*|/etc/*|/home/*|/lib/*|/opt/*|/proc/*|/root/*|/run/*|/sbin/*|/sys/*|/usr/*|/venv/*|\
         /var/log|/var/log/*|/var/cache|/var/cache/*|/var/spool|/var/spool/*|/var/lib|/var/lib/*|\
         /app/app|/app/app/*|/app/middleware|/app/middleware/*)
-            fail "refusing to use ${resolved} as ${name}: chown/chmod would damage the system"
+            fail "refusing to use ${resolved} as ${name}: it is a system directory"
             ;;
     esac
 }
 
 validate_config() {
     validate_managed_dir "DATA_DIR" "${DATA_DIR}"
-    # Not covered by DATA_DIR's check when an operator points it elsewhere, and
-    # it reaches the same privileged chown/chmod in bootstrap().
+    # Not covered by DATA_DIR's check when an operator points it elsewhere.
     validate_managed_dir "TORCH_HOME" "${TORCH_HOME}"
     validate_managed_dir "jobs" "${DATA_DIR}/jobs"
     validate_managed_dir "cookies" "${DATA_DIR}/cookies"
@@ -153,95 +140,53 @@ validate_config() {
     esac
 }
 
-bootstrap() {
-    local app_uid
-    if [[ "$(id -u)" -eq 0 ]]; then
-        if ! id "${APP_USER}" >/dev/null 2>&1; then
-            fail "User ${APP_USER} does not exist"
-        fi
-        app_uid="$(id -u "${APP_USER}")"
-        [[ "${app_uid}" != 0 ]] || fail "APP_USER must not be root"
-    fi
+# The container runs unprivileged from the start and changes no ownership or
+# mode. An unwritable directory is the operator's to fix on the host.
+report_unwritable() {
+    local uid gid
+    uid="$(id -u)"
+    gid="$(id -g)"
+    log "ERROR: not writable by uid ${uid}, gid ${gid}:"
+    local dir
+    for dir in "$@"; do
+        log "ERROR:   ${dir} ($(stat -c '%U:%G %a' -- "${dir}" 2>/dev/null || echo 'missing'))"
+    done
+    log "ERROR: Fix the permissions on the Docker host, then start the container again."
+    log "ERROR: Run this on the host, with the host path that is mounted at ${DATA_DIR}:"
+    log "ERROR:   sudo chown -R ${uid}:${gid} <host path of ${DATA_DIR}>"
+    log "ERROR: With the shipped Compose file that path is ./data next to docker-compose.yml:"
+    log "ERROR:   sudo chown -R ${uid}:${gid} ./data"
+    exit 1
+}
 
+bootstrap() {
     log "Initializing ${DATA_DIR} ..."
 
     local dir
+    local -a unwritable=()
     for dir in "${REQUIRED_DIRS[@]}"; do
-        mkdir -p -- "${dir}" || fail "cannot create ${dir}"
+        mkdir -p -- "${dir}" 2>/dev/null || true
+        if [[ ! -d "${dir}" || ! -w "${dir}" || ! -x "${dir}" ]]; then
+            unwritable+=("${dir}")
+        fi
     done
 
-    if [[ "$(id -u)" -eq 0 ]]; then
-        # Recursive pass first: cheapest way to cover a fresh volume in one
-        # shot. Skipped once DATA_DIR and its jobs tree already carry the right
-        # owner, so an existing, possibly large jobs tree is not walked on
-        # every restart.
-        if [[ "$(stat -c %u "${DATA_DIR}")" != "${app_uid}" ]] || [[ "$(stat -c %u "${DATA_DIR}/jobs")" != "${app_uid}" ]]; then
-            local chown_err
-            if ! chown_err="$(chown -R -- "${APP_USER}:${APP_USER}" "${DATA_DIR}" 2>&1)"; then
-                log "WARNING: chown of ${DATA_DIR} failed: ${chown_err}"
-            fi
-        fi
-
-        # Non-recursive per-directory pass: catches any REQUIRED_DIRS entry
-        # that appeared after the recursive pass above already ran on an older
-        # volume (e.g. TORCH_HOME's cache directory showing up for the first
-        # time), and any entry that sits outside DATA_DIR entirely (an
-        # operator-set TORCH_HOME).
-        for dir in "${REQUIRED_DIRS[@]}"; do
-            if [[ "$(stat -c %u "${dir}")" != "${app_uid}" ]]; then
-                chown -- "${APP_USER}:${APP_USER}" "${dir}" 2>/dev/null \
-                    || log "WARNING: chown of ${dir} failed"
-            fi
-        done
+    if [[ "${#unwritable[@]}" -gt 0 ]]; then
+        report_unwritable "${unwritable[@]}"
     fi
-
-    chmod u=rwX,go-rwx -- "${REQUIRED_DIRS[@]}" 2>/dev/null || true
-
-    for dir in "${REQUIRED_DIRS[@]}"; do
-        if [[ ! -w "${dir}" ]]; then
-            ls -ld -- "${dir}" 2>/dev/null || true
-            fail "${dir} is not writable by $(id -u):$(id -g)"
-        fi
-    done
 
     log "Bootstrap complete."
 }
 
-# Validated before anything else runs, in both the root branch and the
-# already-non-root branch below - a bad DATA_DIR or WORKERS value must not
-# get as far as a recursive chown or a started server.
+# Validated before anything else runs: a bad DATA_DIR or WORKERS value must not
+# get as far as a started server.
 validate_config
 
 # 1. Bootstrap
-# Gated on UID alone. It used to also require "$1 != --run", but argv is
-# caller-controlled - `docker run <image> --run` satisfied that check as
-# root and skipped straight to Gunicorn without ever dropping to appuser.
-# After gosu drops privileges below, UID is genuinely non-zero, so this
-# block naturally only runs once regardless of what "--run" appears in argv.
-if [[ "$(id -u)" -eq 0 ]]; then
-    bootstrap
-
-    if ! command -v gosu >/dev/null 2>&1; then
-        fail "gosu not found in PATH"
-    fi
-
-    log "Switching to user ${APP_USER} ..."
-
-    if [[ "$#" -gt 0 ]]; then
-        exec gosu "${APP_USER}" "$@"
-    fi
-
-    exec gosu "${APP_USER}" "$0" --run
-fi
-
 bootstrap
 
-if [[ "${1:-}" == "--run" ]]; then
-    shift
-fi
-
-# Escape hatch for e.g. `docker run <image> bash`: run the given command as
-# appuser instead of continuing to the Gunicorn startup below.
+# Escape hatch for e.g. `docker run <image> bash`: run the given command
+# instead of continuing to the Gunicorn startup below.
 if [[ "$#" -gt 0 ]]; then
     exec "$@"
 fi
