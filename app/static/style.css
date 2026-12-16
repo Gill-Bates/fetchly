@@ -6461,6 +6461,15 @@ td:last-child {
     color: var(--text);
 }
 
+@media (max-width: 767.98px) {
+    /* On phones the collapsed tile shows everything down to "Previous
+       versions"; the fixed cap above applies again once the disclosure opens. */
+    .changelog-content:not(:has(details[open])) {
+        max-height: none;
+        overflow-y: visible;
+    }
+}
+
 .changelog-content::-webkit-scrollbar {
     width: 8px;
 }
