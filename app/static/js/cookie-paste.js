@@ -46,6 +46,9 @@ let busy = false;
 // resolving, so dismissing mid-request and reopening cannot let the first
 // response close the second dialog.
 let openGeneration = 0;
+// Bootstrap ignores show() while hiding, so a reopen is replayed afterwards.
+let closing = false;
+let reopen = false;
 
 function settle(saved) {
     const resolve = pendingResolve;
@@ -292,7 +295,19 @@ function buildModal() {
 
     // Escape / backdrop / close / Cancel all land here; resolve "not saved" so
     // the caller's promise never dangles.
+    root.addEventListener("hide.bs.modal", () => {
+        closing = true;
+    });
     root.addEventListener("hidden.bs.modal", () => {
+        closing = false;
+        if (reopen) {
+            reopen = false;
+            modalInstance?.show();
+            return;
+        }
+        // The paste holds session cookies; do not keep it in the hidden DOM.
+        textarea.value = "";
+        submitHandler = null;
         settle(false);
         restoreFocus();
     });
@@ -349,14 +364,13 @@ async function submit() {
 function renderSteps(list, label, siteUrl) {
     list.textContent = "";
     const site = siteUrl.replace(/^https:\/\//, "");
-    // The page request is the wrong target: served from a SW/cache, its dev
-    // tools headers are "provisional" with no cookies. A Fetch/XHR request
-    // always crosses the network.
+    // Only a request sent with a Cookie header is usable; one served by a
+    // service worker or cache shows "provisional" headers without it.
     const steps = [
         `Open ${site} in a tab where you are signed in.`,
         "Press F12, open the Network tab and click the Fetch/XHR filter.",
         "Reload the page and wait for the list to fill.",
-        `Right-click any entry from ${site} and choose Copy \u203a Copy as cURL.`,
+        `Right-click an entry from ${site} that sends a Cookie header and choose Copy \u203a Copy as cURL.`,
         "Paste it below - the cookies are taken out of it.",
     ];
     for (const step of steps) {
@@ -403,10 +417,12 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
     showError("");
     setBusy(false);
 
-    lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !els.root.contains(active)) lastFocused = active;
 
     return new Promise((resolve) => {
         pendingResolve = resolve;
-        modalInstance.show();
+        if (closing) reopen = true;
+        else modalInstance.show();
     });
 }

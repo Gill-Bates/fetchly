@@ -143,3 +143,15 @@ test("refuses to load when a status group is missing", async () => {
         /"terminal" group/,
     );
 });
+
+// boot-flags.js is a render-blocking classic script and cannot import main.js's constants.
+test("boot-flags.js and main.js agree on the persisted job-history flag", async () => {
+    const read = (name) => readFile(new URL(`../../app/static/js/${name}`, import.meta.url), "utf8");
+    const boot = await read("boot-flags.js");
+    const main = await read("main.js");
+    for (const constant of ["MOBILE_JOB_HISTORY_STORAGE_KEY", "MOBILE_JOB_HISTORY_CLASS"]) {
+        const value = main.match(new RegExp(`const ${constant} = "([^"]+)";`))?.[1];
+        assert.ok(value, `${constant} not found in main.js`);
+        assert.ok(boot.includes(`"${value}"`), `boot-flags.js does not use ${value}`);
+    }
+});

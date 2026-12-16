@@ -1839,12 +1839,13 @@ async function pasteCookies(platform) {
 
     const label = cookieTileLabel(els, platform);
     setCookieTileBusy(els, true);
+    let request;
     try {
         await openCookiePasteDialog({
             platform,
             label,
             // Rejecting keeps the dialog open with the paste intact.
-            onSubmit: async (text) => {
+            onSubmit: (text) => (request = (async () => {
                 const { res, payload } = await fetchWithTimeout(
                     `/api/cookies/${encodeURIComponent(platform)}/paste`,
                     {
@@ -1864,12 +1865,14 @@ async function pasteCookies(platform) {
                 cookieStatusGeneration += 1;
                 renderCookieStatus(platform, payload);
                 showToast(`${label} cookies stored`, "success");
-            },
+            })()),
         });
     } catch (err) {
         const message = describeRequestError(err);
         showToast(`Error: ${message || "Could not store these cookies"}`, "danger");
     } finally {
+        // A dismissed dialog resolves early; the dialog itself reports a late failure.
+        await request?.catch(() => {});
         setCookieTileBusy(els, false);
     }
 }

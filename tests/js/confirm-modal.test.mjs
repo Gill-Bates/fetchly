@@ -154,24 +154,18 @@ test("close and cancel are wired to Bootstrap's dismiss, not to a handler", asyn
     assert.equal(await pending, false);
 });
 
-test("falls back to a native prompt when Bootstrap is unavailable", async () => {
+test("without Bootstrap nothing is confirmed and the failure is shown", async () => {
     const savedBootstrap = globalThis.bootstrap;
-    // Restored rather than reassigned to a fresh stub: leaving a different
-    // window.confirm behind than the one installFakeDom() set makes this
-    // suite's cleanup depend on being the last test in the file.
-    const savedConfirm = globalThis.window.confirm;
     delete globalThis.bootstrap;
-    const seen = [];
-    globalThis.window.confirm = (msg) => {
-        seen.push(msg);
-        return false;
-    };
+    globalThis.requestAnimationFrame = (callback) => callback();
+    globalThis.window.setTimeout = () => 0;
 
     try {
         assert.equal(await confirmModal({ message: "No bootstrap here" }), false);
-        assert.deepEqual(seen, ["No bootstrap here"]);
+        assert.match(findByClass(body, "fx-toast__message").textContent, /unavailable/);
     } finally {
         globalThis.bootstrap = savedBootstrap;
-        globalThis.window.confirm = savedConfirm;
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.window.setTimeout;
     }
 });

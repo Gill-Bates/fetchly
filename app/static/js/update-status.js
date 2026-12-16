@@ -19,7 +19,6 @@ export const UPDATE_STATE_VIEW = {
     prerelease: { icon: "science", text: "Pre-release" },
     unknown: { icon: "help", text: "Check unavailable" },
 };
-const STATUS_VIEW = UPDATE_STATE_VIEW;
 
 const UNKNOWN_HINTS = {
     installed_unknown: "The installed version could not be determined",
@@ -56,8 +55,8 @@ export function renderUpdateState(cell, state, info = null) {
     if (badge) badge.hidden = true;
     if (!status) return;
 
-    const view = STATUS_VIEW[state] || STATUS_VIEW.unknown;
-    status.dataset.state = STATUS_VIEW[state] ? state : "unknown";
+    const view = UPDATE_STATE_VIEW[state] || UPDATE_STATE_VIEW.unknown;
+    status.dataset.state = UPDATE_STATE_VIEW[state] ? state : "unknown";
     const icon = status.querySelector("[data-update-status-icon]");
     const text = status.querySelector("[data-update-status-text]");
     if (icon) icon.textContent = view.icon;

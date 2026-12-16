@@ -1337,7 +1337,7 @@ export async function openTrimModal(jobId, options = {}) {
             cspNonce: waveSurferCspNonce(),
             waveColor: "rgba(226, 232, 240, 0.45)",
             progressColor: "rgba(255, 255, 255, 0.7)",
-            cursorColor: "#f59e0b",
+            cursorColor: getComputedStyle(document.documentElement).getPropertyValue("--warning").trim(),
             cursorWidth: 2,
             height: 100,
             barWidth: 2,

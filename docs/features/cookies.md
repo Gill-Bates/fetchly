@@ -13,7 +13,7 @@ The reliable path is a *Copy as cURL* from your browser's dev tools:
 2. Press ++f12++ to open the dev tools
 3. Go to the **Network** tab and select the **Fetch/XHR** filter
 4. **Reload** the page
-5. Right-click any request to that platform → **Copy** → **Copy as cURL**
+5. Right-click a request to that platform that sends a `Cookie` header → **Copy** → **Copy as cURL**
 6. Paste it into the platform's tile in fetchly
 
 ## Accepted formats
