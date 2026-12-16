@@ -4,6 +4,7 @@
     "type": "module",
     "scripts": {
         "audit": "node run-ui-lint.mjs",
+        "contracts": "node run-browser-contracts.mjs",
         "install:browsers": "playwright install chromium webkit firefox"
     },
     "dependencies": {

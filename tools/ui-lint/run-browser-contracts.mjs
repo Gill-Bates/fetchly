@@ -9,6 +9,7 @@
 // unsupported with its reason; it is never counted as passed.
 //
 //   UI_LINT_BASE_URL, UI_LINT_USERNAME, UI_LINT_PASSWORD  as run-ui-lint.mjs
+//   UI_LINT_LOGIN_BASE_URL  server with authentication on, for the login page
 //   UI_LINT_JOB_ID    job page fixture (a finished job)
 //   UI_LINT_BROWSERS  comma list of chromium, firefox, webkit
 //   UI_LINT_OUTPUT_DIR  where results.json is written
@@ -51,7 +52,7 @@ export const CONTRACT_MATRIX = Object.freeze([
  * Runs the scenarios of one matrix row.
  * @param {import('playwright').Browser} browser
  * @param {typeof CONTRACT_MATRIX[number]} row
- * @param {{ baseUrl: string, username?: string, password?: string, jobId?: string }} env
+ * @param {{ baseUrl: string, loginBaseUrl: string, username?: string, password?: string, jobId?: string }} env
  */
 export async function runMatrixRow(browser, row, env) {
     const results = [];
@@ -70,6 +71,7 @@ export async function runMatrixRow(browser, row, env) {
 
     const options = { ...createContextOptions(row.device), ...(row.forcedColors ? { forcedColors: 'active' } : {}) };
     const context = await browser.newContext(options);
+    context.setDefaultTimeout(10000);
     try {
         const probeForced = async (page, pageName) => {
             const forced = await checkForcedColorsBorders(page);
@@ -85,7 +87,7 @@ export async function runMatrixRow(browser, row, env) {
         );
 
         await scenario('login', context, async (page) => {
-            await page.goto(`${env.baseUrl}/login`, { waitUntil: 'domcontentloaded' });
+            await page.goto(`${env.loginBaseUrl}/login`, { waitUntil: 'domcontentloaded' });
             await page.waitForSelector('#login-form');
             add('login', cssCapabilityFailures(await probeCssCapabilities(page, ['has']), row.engine)
                 .map((detail) => record('capabilities.has', false, detail)));
@@ -97,10 +99,12 @@ export async function runMatrixRow(browser, row, env) {
 
         await scenario('login', context, async (page) => {
             if (!env.username || !env.password) {
-                add('login', [record('login.credentials', false, 'UI_LINT_USERNAME and UI_LINT_PASSWORD are required')]);
+                unsupported.push({ row: row.name, page: 'login-submit', reason: 'no credentials given; the app under test has authentication off' });
                 return;
             }
             await page.goto(`${env.baseUrl}/login`, { waitUntil: 'domcontentloaded' });
+            // The login form rejects a submit younger than one second (hidden captcha).
+            await page.waitForTimeout(1500);
             await page.fill('#username', env.username);
             await page.fill('#password', env.password);
             await Promise.all([
@@ -124,9 +128,10 @@ export async function runMatrixRow(browser, row, env) {
         await scenario('settings', context, async (page) => {
             await page.goto(`${env.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
             await page.waitForSelector('[role="tab"][aria-selected="true"]');
-            if (!row.forcedColors) add('settings', await checkSettingsTabKeys(page));
-            else await probeForced(page, 'settings');
+            // Focus first: the arrow-key check moves the sequential focus start point.
+            if (row.forcedColors) await probeForced(page, 'settings');
             add('settings', await focus(page, 'settings', 10));
+            if (!row.forcedColors) add('settings', await checkSettingsTabKeys(page));
         });
         if (env.jobId) {
             await scenario('job', context, async (page) => {
@@ -151,6 +156,7 @@ async function main() {
         password: process.env.UI_LINT_PASSWORD,
         jobId: process.env.UI_LINT_JOB_ID,
     };
+    env.loginBaseUrl = process.env.UI_LINT_LOGIN_BASE_URL || env.baseUrl;
     const outputDir = process.env.UI_LINT_OUTPUT_DIR || `/tmp/fetchly-browser-contracts-${Date.now()}`;
     const engines = (process.env.UI_LINT_BROWSERS || Object.keys(LAUNCHERS).join(','))
         .split(',').map((name) => name.trim()).filter(Boolean);

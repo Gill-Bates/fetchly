@@ -12,6 +12,7 @@
         "lint:contracts": "node tools/ui-lint/check-source-contracts.mjs",
         "lint:fix": "eslint --config tools/eslint.config.mjs . --fix && stylelint --config tools/stylelint.config.mjs --config-basedir . \"app/static/**/*.css\" --fix",
         "ui-lint": "npm --prefix tools/ui-lint run audit",
+        "ui-lint:contracts": "npm --prefix tools/ui-lint run contracts",
         "ui-lint:install": "npm --prefix tools/ui-lint install && npm --prefix tools/ui-lint run install:browsers"
     },
     "devDependencies": {

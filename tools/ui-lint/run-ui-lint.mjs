@@ -4879,6 +4879,7 @@ async function runView(browser, storageState, view, replacements = {}) {
         const warnings = [];
         const { sameOriginFailures, externalWarnings } = splitNetworkFindings(traffic);
         failures.push(...trimAudit.failures);
+        failures.push(...cssCapabilityFailures(cssCapabilities, deviceProfile(view.device).engine));
         warnings.push(...trimAudit.warnings);
 
         if (metrics.duplicateIds.length) failures.push(`duplicate ids: ${metrics.duplicateIds.join(', ')}`);

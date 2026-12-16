@@ -249,6 +249,7 @@ export async function checkModalTransitions(page) {
 export async function checkKeyboardFocus(page, { label, maxTabs, expectSkipLinkFirst = true, forcedColors = false }) {
     await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
     const ring = await page.evaluate(() => {
+        if (!getComputedStyle(document.documentElement).getPropertyValue('--focus-ring').trim()) return null;
         const probe = document.createElement('i');
         probe.style.color = 'var(--focus-ring)';
         document.body.appendChild(probe);
@@ -279,12 +280,13 @@ export async function checkKeyboardFocus(page, { label, maxTabs, expectSkipLinkF
     const bad = stops.filter((stop) => {
         const outline = stop.outlineStyle !== 'none' && stop.outlineWidth >= 2;
         const shadow = !forcedColors && stop.boxShadow !== 'none';
-        const colorOk = forcedColors || !outline || stop.outlineColor === ring;
+        const colorOk = forcedColors || ring === null || !outline || stop.outlineColor === ring;
         return !stop.focusVisible || !(outline || shadow) || !colorOk;
     });
     const out = [
         record(`focus.${label}.reaches-controls`, stops.length >= 2, `${stops.length} stops`),
-        record(`focus.${label}.indicator-on-every-stop`, bad.length === 0, bad.length ? `missing: ${bad.map((stop) => stop.label).join(', ')}` : `${stops.length} stops`),
+        record(`focus.${label}.focus-ring-token-defined`, ring !== null, ring === null ? '--focus-ring is undefined on this page (style.css not loaded?)' : ring),
+        record(`focus.${label}.indicator-on-every-stop`, bad.length === 0, bad.length ? `missing: ${bad.map((stop) => `${stop.label} (outline ${stop.outlineStyle} ${stop.outlineWidth}px, shadow ${stop.boxShadow === 'none' ? 'none' : 'set'})`).join('; ')}` : `${stops.length} stops`),
     ];
     if (expectSkipLinkFirst) {
         out.push(record(`focus.${label}.skip-link-first`, stops[0]?.skipLink === true, stops[0]?.label ?? 'no stop'));
@@ -298,6 +300,8 @@ export async function checkKeyboardFocus(page, { label, maxTabs, expectSkipLinkF
  * @param {import('playwright').Page} page
  */
 export async function checkFocusRingContrast(page) {
+    const defined = await page.evaluate(() => Boolean(getComputedStyle(document.documentElement).getPropertyValue('--focus-ring').trim()));
+    if (!defined) return [record('focus.ring-contrast', false, '--focus-ring is undefined on this page, nothing to measure')];
     const colors = await page.evaluate((tokens) => {
         const read = (token) => {
             const probe = document.createElement('i');
