@@ -22,7 +22,14 @@ import httpx
 
 from .cookie_args import cookie_args_for_url
 from .platform import validate_media_url
-from .platform_registry import PLATFORM_FACEBOOK, PLATFORM_INSTAGRAM, PLATFORM_TIKTOK, Platform, platform_for_host
+from .platform_registry import (
+    PLATFORM_FACEBOOK,
+    PLATFORM_INSTAGRAM,
+    PLATFORM_SOUNDCLOUD,
+    PLATFORM_TIKTOK,
+    Platform,
+    platform_for_host,
+)
 from .youtube import clean_pasted_url, normalize_info_url
 
 logger = logging.getLogger(__name__)
@@ -40,6 +47,7 @@ _UPCOMING_MARKERS: Final = ("this live event will begin", "premieres in", "premi
 _TIKTOK_SHORT_HOSTS: Final = frozenset({"vm.tiktok.com", "vt.tiktok.com"})
 _FACEBOOK_SHORT_HOSTS: Final = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
 _FACEBOOK_REDIRECT_PATHS: Final = ("/share/", "/stories/")
+_SOUNDCLOUD_SHORT_HOST: Final = "on.soundcloud.com"
 _MAX_REDIRECTS: Final = 5
 _RESOLVE_TIMEOUT_SECONDS: Final = 10.0
 _RESOLVE_USER_AGENT: Final = "facebookexternalhit/1.1"
@@ -71,7 +79,10 @@ def _platform_of(url: str) -> Platform | None:
 
 def _needs_resolving(url: str) -> bool:
     parts = urlsplit(url)
-    return (parts.hostname or "") in _FACEBOOK_SHORT_HOSTS or parts.path.startswith(_FACEBOOK_REDIRECT_PATHS)
+    host = parts.hostname or ""
+    if host == _SOUNDCLOUD_SHORT_HOST:
+        return True
+    return host in _FACEBOOK_SHORT_HOSTS or parts.path.startswith(_FACEBOOK_REDIRECT_PATHS)
 
 
 def _load_cookies(url: str) -> MozillaCookieJar | None:
@@ -100,11 +111,11 @@ def _redirect_target(current: str, location: str) -> str:
     return target
 
 
-def _resolve_facebook_link(url: str) -> str:
-    """Follow redirects that stay on Facebook until the link names the video.
+def _resolve_link(url: str, owner: Platform) -> str:
+    """Follow redirects that stay on the platform until the link names the media.
 
     Best-effort: returns the last on-platform URL, which yt-dlp then rejects
-    if no Facebook extractor matches it.
+    if none of the platform's extractors matches it.
     """
     current = url
     try:
@@ -122,12 +133,16 @@ def _resolve_facebook_link(url: str) -> str:
                     break
                 target = _redirect_target(current, location)
                 platform = _platform_of(target)
-                if platform is None or platform.id != PLATFORM_FACEBOOK:
-                    logger.warning("Facebook link redirected outside the platform; not following")
+                if platform is None or platform.id != owner.id:
+                    logger.warning("%s link redirected outside the platform; not following", owner.name)
+                    break
+                # A SoundCloud short link may point at a set, which must not reach yt-dlp.
+                if owner.id == PLATFORM_SOUNDCLOUD and not validate_media_url(target)[0]:
+                    logger.warning("SoundCloud short link does not lead to a single track")
                     break
                 current = target
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
-        logger.warning("Could not resolve Facebook link: %s", exc)
+        logger.warning("Could not resolve %s link: %s", owner.name, exc)
     return current
 
 
@@ -144,8 +159,8 @@ def _canonical_url(url: str, platform: Platform) -> str:
         path = path.replace("/photo/", "/video/", 1)
     elif platform.id == PLATFORM_INSTAGRAM:
         host = "www.instagram.com"
-    elif platform.id == PLATFORM_FACEBOOK and _needs_resolving(value):
-        return _resolve_facebook_link(value)
+    elif platform.id in {PLATFORM_FACEBOOK, PLATFORM_SOUNDCLOUD} and _needs_resolving(value):
+        return _resolve_link(value, platform)
     else:
         return value
     return urlunsplit(("https", host, path, parts.query, parts.fragment))

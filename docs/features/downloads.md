@@ -12,6 +12,14 @@ directory on your data volume.
 | TikTok | :material-check: | :material-check: | `tiktok.com` |
 | Instagram | :material-check: | :material-check: | `instagram.com` |
 | Facebook | :material-check: | :material-check: | `facebook.com`, `fb.watch` (videos, reels, stories, share links) |
+| SoundCloud | | :material-check: | `soundcloud.com/<artist>/<track>`, `on.soundcloud.com` short links |
+| Mixcloud | | :material-check: | `mixcloud.com/<creator>/<show>` |
+| Bandcamp | | :material-check: | `<artist>.bandcamp.com/track/<track>` |
+
+SoundCloud, Mixcloud, and Bandcamp accept public single tracks and shows only: sets,
+albums, playlists, likes, and profile pages are rejected, and so are Bandcamp custom
+domains. They have no cookie import. A SoundCloud track that offers only a preview to
+signed-out visitors downloads as that 30-second preview; DRM-protected tracks fail.
 
 The platform is detected from the URL and decides which cookie jar (if any) is passed
 to yt-dlp. URLs that match no known platform are rejected at submit time.
@@ -31,7 +39,7 @@ The MP3 you download is encoded from the stored source and carries ID3v2.3 tags:
 
 | Tag | Content |
 |---|---|
-| Cover (`APIC`, front cover) | The source's thumbnail (YouTube, TikTok, Instagram, Facebook), as JPEG with the original aspect ratio, longest edge capped at 1280 px |
+| Cover (`APIC`, front cover) | The source's thumbnail (any supported platform), as JPEG with the original aspect ratio, longest edge capped at 1280 px |
 | Comment (`COMM`) | `Downloaded with Fetchly - https://github.com/Gill-Bates/fetchly` |
 | BPM (`TBPM`) | The detected tempo, see [BPM Analysis](bpm.md#id3-tag-tbpm) |
 

@@ -26,6 +26,9 @@ PLATFORM_YOUTUBE: Final = "youtube"
 PLATFORM_TIKTOK: Final = "tiktok"
 PLATFORM_INSTAGRAM: Final = "instagram"
 PLATFORM_FACEBOOK: Final = "facebook"
+PLATFORM_SOUNDCLOUD: Final = "soundcloud"
+PLATFORM_MIXCLOUD: Final = "mixcloud"
+PLATFORM_BANDCAMP: Final = "bandcamp"
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,35 @@ PLATFORMS: Final[tuple[Platform, ...]] = (
             paste_example="curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'",
             listing_order=3,
         ),
+    ),
+    Platform(
+        id=PLATFORM_SOUNDCLOUD,
+        name="SoundCloud",
+        pill_label="SC",
+        hosts=frozenset({"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"}),
+        # Exact names only: "soundcloud:set", ":playlist" and ":user" must not match.
+        extractors=("soundcloud",),
+        thumbnail_host_suffixes=(".sndcdn.com",),
+        media_types=("audio",),
+    ),
+    Platform(
+        id=PLATFORM_MIXCLOUD,
+        name="Mixcloud",
+        pill_label="MC",
+        hosts=frozenset({"mixcloud.com", "www.mixcloud.com", "m.mixcloud.com"}),
+        extractors=("mixcloud",),
+        thumbnail_host_suffixes=(".thumbnailer.mixcloud.com",),
+        media_types=("audio",),
+    ),
+    Platform(
+        id=PLATFORM_BANDCAMP,
+        name="Bandcamp",
+        pill_label="BC",
+        hosts=frozenset(),
+        extractors=("Bandcamp",),
+        host_suffixes=(".bandcamp.com",),
+        thumbnail_host_suffixes=(".bcbits.com",),
+        media_types=("audio",),
     ),
 )
 

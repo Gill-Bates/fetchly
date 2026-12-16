@@ -2941,6 +2941,27 @@ html body .text-muted {
     mask-size: 15px;
 }
 
+.platform-pill__icon--soundcloud {
+    -webkit-mask-image: url("/static/img/social/soundcloud.svg");
+    mask-image: url("/static/img/social/soundcloud.svg");
+    -webkit-mask-size: 18px;
+    mask-size: 18px;
+}
+
+.platform-pill__icon--mixcloud {
+    -webkit-mask-image: url("/static/img/social/mixcloud.svg");
+    mask-image: url("/static/img/social/mixcloud.svg");
+    -webkit-mask-size: 18px;
+    mask-size: 18px;
+}
+
+.platform-pill__icon--bandcamp {
+    -webkit-mask-image: url("/static/img/social/bandcamp.svg");
+    mask-image: url("/static/img/social/bandcamp.svg");
+    -webkit-mask-size: 17px;
+    mask-size: 17px;
+}
+
 .platform-pill--youtube {
     /* Dark enough for white YT text to meet AA contrast on the badge. */
     background: #dc002a;
@@ -2962,6 +2983,22 @@ html body .text-muted {
     /* Facebook brand blue; dark enough for white pill text to meet AA. */
     background: #0866ff;
     border-color: #0866ff;
+}
+
+/* Brand hues darkened or kept so the white glyph stays above AA contrast. */
+.platform-pill--soundcloud {
+    background: #c24100;
+    border-color: #c24100;
+}
+
+.platform-pill--mixcloud {
+    background: #5000ff;
+    border-color: #5000ff;
+}
+
+.platform-pill--bandcamp {
+    background: #147389;
+    border-color: #147389;
 }
 
 .video-meta.is-loading .video-meta__title,
@@ -5644,6 +5681,24 @@ td:last-child {
         color: #bfd8ff;
         background: rgba(8, 102, 255, 0.18);
         border-color: rgba(8, 102, 255, 0.38);
+    }
+
+    .job-item .platform-pill--soundcloud {
+        color: #ffd2b8;
+        background: rgba(255, 85, 0, 0.18);
+        border-color: rgba(255, 85, 0, 0.38);
+    }
+
+    .job-item .platform-pill--mixcloud {
+        color: #d6c7ff;
+        background: rgba(80, 0, 255, 0.22);
+        border-color: rgba(128, 82, 255, 0.45);
+    }
+
+    .job-item .platform-pill--bandcamp {
+        color: #bce8f3;
+        background: rgba(29, 160, 195, 0.18);
+        border-color: rgba(29, 160, 195, 0.38);
     }
 
     .job-item__status .status-pill {

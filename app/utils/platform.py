@@ -20,8 +20,11 @@ from urllib.parse import parse_qs, urlparse
 
 from .platform_registry import (
     COOKIE_PLATFORMS,
+    PLATFORM_BANDCAMP,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
+    PLATFORM_MIXCLOUD,
+    PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
     PLATFORM_YOUTUBE,
     PLATFORMS,
@@ -50,6 +53,81 @@ _FACEBOOK_CODE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 # literal in a pasted URL, percent-encoded when the browser copied it.
 _FACEBOOK_STORY_RE = re.compile(r"^[A-Za-z0-9_-]+(?:=|%3[Dd]){0,2}$")
 _FACEBOOK_PAGE_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_SOUNDCLOUD_SHORT_HOST = "on.soundcloud.com"
+_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# First path segments that are site pages, not artists.
+_SOUNDCLOUD_PAGES = frozenset(
+    {
+        "charts",
+        "discover",
+        "feed",
+        "imprint",
+        "jobs",
+        "library",
+        "logout",
+        "messages",
+        "mobile",
+        "notifications",
+        "pages",
+        "people",
+        "popular",
+        "search",
+        "settings",
+        "signin",
+        "stations",
+        "stream",
+        "tags",
+        "terms-of-use",
+        "upload",
+        "you",
+    }
+)
+# Second segments that are an artist's collections, not a track.
+_SOUNDCLOUD_COLLECTIONS = frozenset(
+    {
+        "albums",
+        "comments",
+        "followers",
+        "following",
+        "likes",
+        "playlists",
+        "popular-tracks",
+        "reposts",
+        "sets",
+        "spotlight",
+        "toptracks",
+        "tracks",
+    }
+)
+_MIXCLOUD_PAGES = frozenset(
+    {
+        "categories",
+        "dashboard",
+        "discover",
+        "genres",
+        "live",
+        "search",
+        "select",
+        "settings",
+        "tag",
+        "upload",
+    }
+)
+_MIXCLOUD_COLLECTIONS = frozenset(
+    {
+        "favorites",
+        "followers",
+        "following",
+        "listens",
+        "playlists",
+        "posts",
+        "reposts",
+        "select",
+        "stream",
+        "uploads",
+    }
+)
+_BANDCAMP_HOST_RE = re.compile(r"^(?!www\.)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.bandcamp\.com$")
 
 
 def _clean_url(url: str | None) -> str:
@@ -199,12 +277,58 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     return False, error
 
 
+def _path_segments(url: str) -> list[str]:
+    return [seg for seg in (urlparse(url).path or "").strip("/").split("/") if seg]
+
+
+def _is_artist_item(segments: list[str], pages: frozenset[str], collections: frozenset[str]) -> bool:
+    """True for ``/<artist>/<slug>`` outside the reserved names."""
+    return (
+        len(segments) == 2
+        and all(_SLUG_RE.fullmatch(seg) for seg in segments)
+        and segments[0].lower() not in pages
+        and segments[1].lower() not in collections
+    )
+
+
+def _validate_soundcloud_url(url: str) -> tuple[bool, str]:
+    """A single track, or a short link whose target is checked after redirecting."""
+    segments = _path_segments(url)
+    if (urlparse(url).hostname or "").lower() == _SOUNDCLOUD_SHORT_HOST:
+        if len(segments) == 1 and _SLUG_RE.fullmatch(segments[0]):
+            return True, ""
+    elif _is_artist_item(segments, _SOUNDCLOUD_PAGES, _SOUNDCLOUD_COLLECTIONS):
+        return True, ""
+    return False, "Invalid SoundCloud URL. Expected a link to a single public track."
+
+
+def _validate_mixcloud_url(url: str) -> tuple[bool, str]:
+    if _is_artist_item(_path_segments(url), _MIXCLOUD_PAGES, _MIXCLOUD_COLLECTIONS):
+        return True, ""
+    return False, "Invalid Mixcloud URL. Expected a link to a single show."
+
+
+def _validate_bandcamp_url(url: str) -> tuple[bool, str]:
+    segments = _path_segments(url)
+    if (
+        _BANDCAMP_HOST_RE.fullmatch((urlparse(url).hostname or "").lower())
+        and len(segments) == 2
+        and segments[0] == "track"
+        and _SLUG_RE.fullmatch(segments[1])
+    ):
+        return True, ""
+    return False, "Invalid Bandcamp URL. Expected an artist.bandcamp.com/track/ link."
+
+
 _PATH_VALIDATORS: Final[Mapping[str, Callable[[str], tuple[bool, str]]]] = MappingProxyType(
     {
         PLATFORM_YOUTUBE: validate_youtube_url,
         PLATFORM_TIKTOK: _validate_tiktok_url,
         PLATFORM_INSTAGRAM: _validate_instagram_url,
         PLATFORM_FACEBOOK: _validate_facebook_url,
+        PLATFORM_SOUNDCLOUD: _validate_soundcloud_url,
+        PLATFORM_MIXCLOUD: _validate_mixcloud_url,
+        PLATFORM_BANDCAMP: _validate_bandcamp_url,
     }
 )
 # A registered host without a path grammar must never reach yt-dlp.

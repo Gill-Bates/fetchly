@@ -23,7 +23,7 @@ Once enabled, every page and every API route requires a session. See
 
 On the dashboard:
 
-1. **Paste a URL** from YouTube, TikTok, Instagram, or Facebook
+1. **Paste a URL** from YouTube, TikTok, Instagram, or Facebook, or a single track or show from SoundCloud, Mixcloud, or Bandcamp
 2. fetchly resolves the **title, thumbnail, and duration** as a preview
 3. Choose the **type** and **quality**:
 

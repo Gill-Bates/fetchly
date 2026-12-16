@@ -4,7 +4,7 @@
 
 **Purpose:** Root-level coordination guide for the fetchly self-hosted media downloader (FastAPI backend, server-rendered Jinja2 frontend). `pyproject.toml` carries the current version.
 
-fetchly is a full-stack application that enables users to download, analyze, trim, and share media from YouTube, TikTok, Instagram, and Facebook. The backend is FastAPI (Python 3.14) with a single-process job queue, yt-dlp media handling, BPM analysis, and Lalal.ai stem separation. The frontend is server-rendered Jinja2 plus hand-written ES modules — there is no build step and no frontend framework beyond vendored Bootstrap 5.
+fetchly is a full-stack application that enables users to download, analyze, trim, and share media from YouTube, TikTok, Instagram, and Facebook, plus audio from SoundCloud, Mixcloud, and Bandcamp. The backend is FastAPI (Python 3.14) with a single-process job queue, yt-dlp media handling, BPM analysis, and Lalal.ai stem separation. The frontend is server-rendered Jinja2 plus hand-written ES modules — there is no build step and no frontend framework beyond vendored Bootstrap 5.
 
 ## Project Structure
 

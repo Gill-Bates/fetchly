@@ -23,7 +23,7 @@ Utilities here are imported across the app and provide a single source of truth 
 | `duration.py` | Media duration parsing and rounding (`round_seconds`) |
 | `fs.py` | Filesystem helpers: `get_data_dir()` (the `DATA_DIR` env var, else `data/` under the project root, resolved from the file location rather than the working directory), `job_dir()`/`jobs_dir()`, `resolve_within_root()`, and `exclusive_file_lock()`, a non-blocking async `flock` context manager that acquires and releases on the event-loop thread (cancellation-safe; raises `BlockingIOError` when held; used by `routes/trim.py` and `routes/lalal.py`) |
 | `platform_registry.py` | The one definition of supported platforms (hosts, labels, thumbnail CDNs, yt-dlp extractors, optional cookie support); regenerates `static/js/platforms.js` |
-| `platform.py` | Platform quirks: YouTube, Instagram, TikTok, Facebook (format filters, cookie requirements) |
+| `platform.py` | URL detection and one path validator per registered platform |
 | `ytdlp.py` | Closing arguments of every yt-dlp call on a user URL: platform-only extractors, livestream rejection, rewriting or resolving links only the generic extractor understood |
 | `media_info.py` | Platform-neutral yt-dlp metadata lookup with a 16 MiB stdout byte cap; derives `media_types` from the formats; raises `AuthRequiredError` for login-gated or private sources (`worker.auth_required_message()` turns it into the user text) |
 | `youtube.py` | YouTube URL validation and normalization |

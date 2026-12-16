@@ -85,5 +85,49 @@ export const PLATFORMS = Object.freeze([
             "siteUrl": "https://www.facebook.com",
             "pasteExample": "curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'"
         }
+    },
+    {
+        "id": "soundcloud",
+        "name": "SoundCloud",
+        "pillLabel": "SC",
+        "mediaTypes": [
+            "audio"
+        ],
+        "hosts": [
+            "m.soundcloud.com",
+            "on.soundcloud.com",
+            "soundcloud.com",
+            "www.soundcloud.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
+        "id": "mixcloud",
+        "name": "Mixcloud",
+        "pillLabel": "MC",
+        "mediaTypes": [
+            "audio"
+        ],
+        "hosts": [
+            "m.mixcloud.com",
+            "mixcloud.com",
+            "www.mixcloud.com"
+        ],
+        "hostSuffixes": [],
+        "cookies": null
+    },
+    {
+        "id": "bandcamp",
+        "name": "Bandcamp",
+        "pillLabel": "BC",
+        "mediaTypes": [
+            "audio"
+        ],
+        "hosts": [],
+        "hostSuffixes": [
+            ".bandcamp.com"
+        ],
+        "cookies": null
     }
 ]);

@@ -191,7 +191,7 @@ def platform_pill(url: str | None) -> str:
 
 
 def platform_id(url: str | None) -> str:
-    """Return the platform id (youtube / tiktok / instagram / facebook) for a URL."""
+    """Return the platform id for a URL."""
     return detect_platform(url) or ""
 
 

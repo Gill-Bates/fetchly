@@ -45,7 +45,7 @@ Form-encoded, CSRF-protected. 10/minute. Like every other mutating route under
 
 | Field | Values |
 |---|---|
-| `url` | A YouTube, TikTok, Instagram, or Facebook URL |
+| `url` | A [supported platform](../features/downloads.md#supported-platforms) URL |
 | `type` | `audio`, `video` |
 | `quality` | `max`, `medium`, `small` |
 | `confirm_duplicate` | `true` to accept a duplicate |

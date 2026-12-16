@@ -18,10 +18,16 @@ not change when the frontend is reduced to a cheap host/scheme check.
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import httpx
 
 from app.utils.platform import (
+    PLATFORM_BANDCAMP,
     PLATFORM_FACEBOOK,
     PLATFORM_INSTAGRAM,
+    PLATFORM_MIXCLOUD,
+    PLATFORM_SOUNDCLOUD,
     PLATFORM_TIKTOK,
     PLATFORM_YOUTUBE,
     detect_platform,
@@ -73,6 +79,13 @@ VALID_BY_PLATFORM: dict[str, tuple[str, ...]] = {
         "https://www.facebook.com/somepage/videos/1234567890",
         "https://www.facebook.com/somepage/videos/some-slug/1234567890",
     ),
+    PLATFORM_SOUNDCLOUD: (
+        "https://soundcloud.com/forss/flickermood",
+        "https://m.soundcloud.com/forss/flickermood?in=forss/sets/soulhack",
+        "https://on.soundcloud.com/zm7BCOajdkkgYf1XVZ",
+    ),
+    PLATFORM_MIXCLOUD: ("https://www.mixcloud.com/NTSRadio/field-work-10th-december-2022/",),
+    PLATFORM_BANDCAMP: ("https://youtube-dl.bandcamp.com/track/youtube-dl-test-song",),
 }
 
 # Known-invalid URLs paired with a fragment of the authoritative error message.
@@ -92,6 +105,22 @@ INVALID_WITH_MESSAGE: tuple[tuple[str, str], ...] = (
     ("https://www.instagram.com/someuser", "Invalid Instagram URL"),
     ("https://www.facebook.com/watch?v=abc", "Invalid Facebook URL"),
     ("https://www.facebook.com/stories/not-a-set-id", "Invalid Facebook URL"),
+    ("https://soundcloud.com/forss", "Invalid SoundCloud URL"),
+    ("https://soundcloud.com/forss/sets/soulhack", "Invalid SoundCloud URL"),
+    ("https://soundcloud.com/forss/likes", "Invalid SoundCloud URL"),
+    ("https://soundcloud.com/forss/albums", "Invalid SoundCloud URL"),
+    ("https://soundcloud.com/discover/sets", "Invalid SoundCloud URL"),
+    ("https://on.soundcloud.com/a/b", "Invalid SoundCloud URL"),
+    ("https://api.soundcloud.com/forss/flickermood", "Unsupported URL"),
+    ("https://www.mixcloud.com/NTSRadio/", "Invalid Mixcloud URL"),
+    ("https://www.mixcloud.com/NTSRadio/uploads/", "Invalid Mixcloud URL"),
+    ("https://www.mixcloud.com/NTSRadio/playlists/nts-berlin-atonal/", "Invalid Mixcloud URL"),
+    ("https://youtube-dl.bandcamp.com/album/some-album", "Invalid Bandcamp URL"),
+    ("https://youtube-dl.bandcamp.com/", "Invalid Bandcamp URL"),
+    ("https://a.b.bandcamp.com/track/x", "Invalid Bandcamp URL"),
+    ("https://www.bandcamp.com/track/x", "Invalid Bandcamp URL"),
+    ("https://bandcamp.com/track/x", "Unsupported URL"),
+    ("https://music.example.com/track/x", "Unsupported URL"),
 )
 
 
@@ -199,6 +228,24 @@ class YtDlpSourceRestrictionTests(unittest.TestCase):
                 self.assertEqual(args[-2:], ["--", expected])
                 self.assertIn("--use-extractors", args)
                 self.assertIn("--break-match-filters", args)
+
+
+class ShortLinkResolutionTests(unittest.TestCase):
+    def _resolve(self, location: str) -> str:
+        def client(**kwargs: object) -> httpx.Client:
+            redirect = httpx.MockTransport(lambda _: httpx.Response(302, headers={"location": location}))
+            return real_client(transport=redirect)
+
+        real_client = httpx.Client
+        with patch("app.utils.ytdlp.httpx.Client", client):
+            return source_args("https://on.soundcloud.com/abc123")[-1]
+
+    def test_short_link_resolves_only_to_a_single_track(self) -> None:
+        track = "https://soundcloud.com/forss/flickermood"
+        self.assertEqual(self._resolve(track), track)
+        for location in ("https://soundcloud.com/forss/sets/soulhack", "https://example.com/a/b"):
+            with self.subTest(location=location):
+                self.assertEqual(self._resolve(location), "https://on.soundcloud.com/abc123")
 
 
 class ClientRegistryTests(unittest.TestCase):
