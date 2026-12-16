@@ -7,8 +7,8 @@
 """Platform detection and URL validation for supported video sources.
 
 The platform is derived *exclusively* from the URL — there are no UI toggles.
-Supported platforms: YouTube, TikTok, Instagram, Facebook (all extracted
-via yt-dlp).
+Which platforms exist is defined in ``platform_registry.py``; this module adds
+each one's path grammar. All are extracted via yt-dlp.
 """
 
 from __future__ import annotations
@@ -23,33 +23,13 @@ from .youtube import clean_pasted_url, validate_youtube_url
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-PLATFORM_YOUTUBE = "youtube"
-PLATFORM_TIKTOK = "tiktok"
-PLATFORM_INSTAGRAM = "instagram"
-PLATFORM_FACEBOOK = "facebook"
-
-# Short, human-facing labels used for the title-row pill.
-_PLATFORM_LABELS = {
-    PLATFORM_YOUTUBE: "YT",
-    PLATFORM_TIKTOK: "TikTok",
-    PLATFORM_INSTAGRAM: "Insta",
-    PLATFORM_FACEBOOK: "FB",
-}
-
-# Netscape cookie file names, keyed by platform - the single source every layer
-# resolves cookie paths from. Read-only (MappingProxyType) so a stray write
+# Netscape cookie file names, keyed by platform. Read-only so a stray write
 # cannot change which jar reaches yt-dlp.
 PLATFORM_COOKIE_FILENAMES: Final[Mapping[str, str]] = MappingProxyType(
-    {
-        PLATFORM_YOUTUBE: "youtube_cookies.txt",
-        PLATFORM_INSTAGRAM: "instagram_cookies.txt",
-        PLATFORM_TIKTOK: "tiktok_cookies.txt",
-        PLATFORM_FACEBOOK: "facebook_cookies.txt",
-    }
+    {p.id: p.cookies.filename for p in sorted(COOKIE_PLATFORMS, key=lambda p: p.cookies.listing_order)}
 )
 
-_INSTAGRAM_EXACT_HOSTS = frozenset({"instagr.am", "www.instagr.am"})
-_FACEBOOK_EXACT_HOSTS = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
+_FACEBOOK_SHORT_HOSTS = frozenset({"fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"})
 # ASCII digits only; username must be non-empty after "@".
 _TIKTOK_ID_RE = re.compile(r"^[0-9]{8,}$")
 _TIKTOK_USERNAME_RE = re.compile(r"^@[A-Za-z0-9._]{1,24}$")

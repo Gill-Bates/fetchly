@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+#
+# app/utils/platform_registry.py
+# Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+#
+
+"""The one definition of every supported media platform.
+
+Backend modules derive their tables from :data:`PLATFORMS`; the browser gets the
+generated ``app/static/js/platforms.js``. After changing an entry run::
+
+    python -m app.utils.platform_registry > app/static/js/platforms.js
+
+A new platform also needs a path validator in ``platform.py`` and its
+``platform-pill`` styles. This module must not import other app modules.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Final
+
+PLATFORM_YOUTUBE: Final = "youtube"
+PLATFORM_TIKTOK: Final = "tiktok"
+PLATFORM_INSTAGRAM: Final = "instagram"
+PLATFORM_FACEBOOK: Final = "facebook"
+
+
+@dataclass(frozen=True)
+class CookieSupport:
+    """Cookie import for one platform; a platform without it has no cookie tile."""
+
+    filename: str
+    domains: tuple[str, ...]  # domains whose cookies may be stored in this jar
+    primary_domain: str  # filed under this when the pasted source names none
+    required: tuple[tuple[str, ...], ...]  # a session needs one name per group
+    paste_example: str
+    listing_order: int  # position in GET /api/cookies
+
+    @property
+    def site_url(self) -> str:
+        return f"https://www.{self.primary_domain.lstrip('.')}"
+
+
+@dataclass(frozen=True)
+class Platform:
+    """A supported platform. Hosts are an explicit allowlist, never a catch-all."""
+
+    id: str
+    name: str
+    pill_label: str
+    hosts: frozenset[str]
+    host_suffixes: tuple[str, ...] = ()  # each starts with "."
+    # The browser preflight accepts exactly these instead of hosts and suffixes.
+    client_hosts: frozenset[str] | None = None
+    thumbnail_host_suffixes: tuple[str, ...] = ()  # CDNs the thumbnail proxy may fetch
+    cookies: CookieSupport | None = None
+
+
+# Order is the display order in messages and Settings.
+PLATFORMS: Final[tuple[Platform, ...]] = (
+    Platform(
+        id=PLATFORM_YOUTUBE,
+        name="YouTube",
+        pill_label="YT",
+        hosts=frozenset({"youtu.be", "youtube.com"}),
+        host_suffixes=(".youtu.be", ".youtube.com"),
+        client_hosts=frozenset(
+            {"youtu.be", "www.youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+        ),
+        cookies=CookieSupport(
+            filename="youtube_cookies.txt",
+            # YouTube auth cookies often live on google.com.
+            domains=(".youtube.com", ".google.com"),
+            primary_domain=".youtube.com",
+            # Mirrors yt-dlp's _has_auth_cookies test (LOGIN_INFO + a SAPISID).
+            required=(("LOGIN_INFO",), ("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID")),
+            paste_example="curl 'https://www.youtube.com/' -H 'cookie: SID=…; __Secure-3PSID=…'",
+            listing_order=0,
+        ),
+    ),
+    Platform(
+        id=PLATFORM_TIKTOK,
+        name="TikTok",
+        pill_label="TikTok",
+        hosts=frozenset({"tiktok.com"}),
+        host_suffixes=(".tiktok.com",),
+        thumbnail_host_suffixes=(
+            ".tiktokcdn.com",
+            ".tiktokcdn-us.com",
+            ".ttwstatic.com",
+            ".tiktokv.com",
+            ".byteimg.com",
+            ".ibyteimg.com",
+            ".muscdn.com",
+        ),
+        cookies=CookieSupport(
+            filename="tiktok_cookies.txt",
+            domains=(".tiktok.com",),
+            primary_domain=".tiktok.com",
+            # yt-dlp's TikTok extractor reads sid_tt, not sessionid (set together).
+            required=(("sid_tt",),),
+            paste_example="curl 'https://www.tiktok.com/' -H 'cookie: sessionid=…; tt_csrf_token=…'",
+            listing_order=2,
+        ),
+    ),
+    Platform(
+        id=PLATFORM_INSTAGRAM,
+        name="Instagram",
+        pill_label="Insta",
+        hosts=frozenset({"instagram.com", "instagr.am", "www.instagr.am"}),
+        host_suffixes=(".instagram.com",),
+        thumbnail_host_suffixes=(".cdninstagram.com", ".fbcdn.net"),
+        cookies=CookieSupport(
+            filename="instagram_cookies.txt",
+            domains=(".instagram.com",),
+            primary_domain=".instagram.com",
+            required=(("sessionid",),),
+            paste_example="curl 'https://www.instagram.com/' -H 'cookie: sessionid=…; csrftoken=…'",
+            listing_order=1,
+        ),
+    ),
+    Platform(
+        id=PLATFORM_FACEBOOK,
+        name="Facebook",
+        pill_label="FB",
+        hosts=frozenset({"facebook.com", "fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"}),
+        host_suffixes=(".facebook.com",),
+        thumbnail_host_suffixes=(".facebook.com", ".fbcdn.net"),
+        cookies=CookieSupport(
+            filename="facebook_cookies.txt",
+            domains=(".facebook.com",),
+            primary_domain=".facebook.com",
+            required=(("c_user",), ("xs",)),
+            paste_example="curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'",
+            listing_order=3,
+        ),
+    ),
+)
+
+COOKIE_PLATFORMS: Final[tuple[Platform, ...]] = tuple(p for p in PLATFORMS if p.cookies)
+
+
+def platform_for_host(host: str) -> Platform | None:
+    """Return the platform owning a lowercase hostname, or None."""
+    for platform in PLATFORMS:
+        if host in platform.hosts or host.endswith(platform.host_suffixes):
+            return platform
+    return None
+
+
+def platform_names_text() -> str:
+    """Return the names as an English "or" list."""
+    names = [p.name for p in PLATFORMS]
+    if len(names) < 3:
+        return " or ".join(names)
+    return f"{', '.join(names[:-1])}, or {names[-1]}"
+
+
+def render_client_module() -> str:
+    """Return the source of ``app/static/js/platforms.js``."""
+    entries = [
+        {
+            "id": p.id,
+            "name": p.name,
+            "pillLabel": p.pill_label,
+            "hosts": sorted(p.hosts if p.client_hosts is None else p.client_hosts),
+            "hostSuffixes": list(p.host_suffixes) if p.client_hosts is None else [],
+            "cookies": {"siteUrl": p.cookies.site_url, "pasteExample": p.cookies.paste_example} if p.cookies else None,
+        }
+        for p in PLATFORMS
+    ]
+    body = json.dumps(entries, indent=4, ensure_ascii=False)
+    return (
+        "// Generated from app/utils/platform_registry.py. Do not edit; regenerate with:\n"
+        "// python -m app.utils.platform_registry > app/static/js/platforms.js\n"
+        f"export const PLATFORMS = Object.freeze({body});\n"
+    )
+
+
+if __name__ == "__main__":
+    print(render_client_module(), end="")
