@@ -68,6 +68,8 @@ const autoStartPendingJobIds = new Set();
 let previewDebounceId = null;
 let previewAbortController = null;
 let previewRequestUrl = "";
+let previewBlockedUrl = "";
+let submitBusy = false;
 let filterRafId = null;
 let activeJobStatusFilter = "all";
 let activeTitleCell = null;
@@ -583,10 +585,32 @@ function isPreviewVisible() {
     return Boolean(videoPreviewGrid && !videoPreviewGrid.classList.contains("d-none"));
 }
 
+function isPreviewBlocking() {
+    return previewBlockedUrl !== "" && previewBlockedUrl === (urlInput?.value.trim() || "");
+}
+
+// Busy and preview-error states both disable the button; neither may re-enable it alone.
+function syncSubmitDisabled() {
+    if (!submitBtn) return;
+    const blocked = isPreviewBlocking();
+    submitBtn.disabled = submitBusy || blocked;
+    if (blocked) {
+        submitBtn.setAttribute("aria-describedby", "metaSummary");
+    } else {
+        submitBtn.removeAttribute("aria-describedby");
+    }
+}
+
+function setPreviewBlockedUrl(url) {
+    previewBlockedUrl = url;
+    syncSubmitDisabled();
+}
+
 function setSubmitBusy(isBusy) {
     if (!submitBtn || !btnText) return;
 
-    submitBtn.disabled = isBusy;
+    submitBusy = isBusy;
+    syncSubmitDisabled();
     if (isBusy) {
         btnText.replaceChildren();
         const spinner = document.createElement("span");
@@ -736,6 +760,7 @@ async function updateVideoPreview() {
 
     abortPreviewRequest();
     hideVideoPreview();
+    setPreviewBlockedUrl("");
 
     if (!isValidMediaUrl(url)) {
         previewRequestUrl = "";
@@ -786,6 +811,7 @@ async function updateVideoPreview() {
             }
             metaSummary?.setAttribute("role", "alert");
             setText(metaFormats, EMPTY_VALUE);
+            setPreviewBlockedUrl(url);
             return;
         }
         metaSummary?.removeAttribute("role");
@@ -833,17 +859,19 @@ async function updateVideoPreview() {
             }
         }
     } catch (error) {
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || (urlInput?.value.trim() || "") !== url) {
             return;
         }
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        // A switched-off platform needs the server's reason, not the generic hint.
-        setText(metaSummary, disabledPlatforms.includes(detectPlatform(url))
+        const rejectedPlatform = disabledPlatforms.includes(detectPlatform(url));
+        const rejectedUrl = rejectedPlatform || error?.status === 400;
+        setText(metaSummary, rejectedUrl
             ? error.message
-            : `Enter a valid public ${platformNamesText(disabledPlatforms)} URL to load preview metadata.`);
+            : "Preview metadata is temporarily unavailable. You can still start the download.");
         setText(metaFormats, EMPTY_VALUE);
+        setPreviewBlockedUrl(rejectedUrl ? url : "");
     } finally {
         if (previewAbortController === controller) {
             previewAbortController = null;
@@ -853,6 +881,7 @@ async function updateVideoPreview() {
 }
 
 function scheduleVideoPreviewUpdate() {
+    syncSubmitDisabled();
     // At once, so a submit inside the debounce cannot send a type the platform lacks.
     mediaTypeControls.apply(platformMediaTypes(urlInput?.value.trim()));
 
@@ -1669,6 +1698,7 @@ function onSubmitSuccess(job) {
     submitForm.reset();
     typeSelect?.dispatchEvent(new Event("change"));
     hideVideoPreview();
+    setPreviewBlockedUrl("");
     urlInput?.focus();
 }
 
@@ -1688,6 +1718,11 @@ submitForm?.addEventListener("submit", async (event) => {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
             setError(`Unsupported URL. Please enter a valid ${platformNamesText(disabledPlatforms)} link.`);
+            return;
+        }
+
+        if (isPreviewBlocking()) {
+            setError("The preview for this URL failed, so it cannot be downloaded.");
             return;
         }
 
