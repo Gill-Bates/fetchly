@@ -644,7 +644,7 @@ jobs:
         run: |
           set -euo pipefail
           docker exec -i "${{ matrix.container_name }}" \
-            python - tree /venv/lib/python3.14/site-packages < docker/check_private_packages.py
+            python - --require-stripped tree /venv/lib/python3.14/site-packages < docker/check_private_packages.py
 
       # mode=max exports every stage, and the cache tag is public. The libs
       # stage only commits layers after its allowlist check, so this confirms it

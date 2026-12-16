@@ -153,7 +153,7 @@ RUN --mount=type=secret,id=python_libraries_token,required=true \
         | xargs -0 -n1 -P"$expected" pip wheel --no-cache-dir --no-deps --wheel-dir /wheels; \
     built="$(find /wheels -name 'gillbates_*.whl' | wc -l)"; \
     (( built == expected )) || { echo "built ${built} gillbates wheels, expected ${expected}" >&2; exit 1; }; \
-    python /opt/check_private_packages.py wheels /wheels; \
+    python /opt/check_private_packages.py --require-stripped wheels /wheels; \
     rm -f /tmp/private-requirements.txt
 
 FROM ${PYTHON_BASE} AS builder

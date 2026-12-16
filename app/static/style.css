@@ -185,6 +185,7 @@
 
     /* Strict text tokens (lint-aligned) */
     --text-strong: #f8fafc;
+    --text-on-accent: #fff;
     /* Increased from #9ca3af for better contrast (WCAG AA) */
     --text-weak: #b8c0cc;
 
@@ -552,7 +553,7 @@ body {
 .hero-main h1 {
     font-size: 2.6rem;
     font-weight: 800;
-    color: #fff;
+    color: var(--text-on-accent);
     margin-bottom: 0.5rem;
 }
 
@@ -595,7 +596,7 @@ body {
     font-size: 2.2rem;
     font-weight: 700;
     line-height: 1.1;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .stat-icon {
@@ -861,13 +862,13 @@ button .material-symbols-outlined,
 
 .jobs-quick-filter__btn[aria-pressed="true"] {
     background: transparent;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .jobs-quick-filter__btn[aria-pressed="true"]:hover,
 .jobs-quick-filter__btn[aria-pressed="true"]:focus-visible {
     background: transparent;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 /* Input with leading icon */
@@ -1104,13 +1105,13 @@ html body .text-muted {
 .btn-danger {
     background: var(--danger);
     border-color: var(--danger);
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .btn-danger:hover {
     background: #dc2626;
     border-color: #dc2626;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .btn-outline-secondary {
@@ -1121,7 +1122,7 @@ html body .text-muted {
 .btn-outline-secondary:hover {
     background: color-mix(in srgb, white 8%, transparent);
     border-color: var(--border);
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .btn-outline-warning {
@@ -1143,7 +1144,7 @@ html body .text-muted {
 .btn-outline-danger:hover,
 .btn-outline-danger:focus-visible {
     background: color-mix(in srgb, var(--danger) 15%, transparent);
-    color: #fff;
+    color: var(--text-on-accent);
     border-color: var(--danger);
 }
 
@@ -1284,7 +1285,7 @@ html body .text-muted {
 }
 
 .settings-tabs .nav-link.active {
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--primary);
     border-color: var(--primary);
 }
@@ -2238,7 +2239,7 @@ html body .text-muted {
    controls, layout and interaction remain identical. */
 .cookie-connect-modal {
     --cookie-accent: var(--primary);
-    --cookie-on-accent: #fff;
+    --cookie-on-accent: var(--text-on-accent);
 }
 
 .cookie-connect-modal[data-cookie-platform="youtube"] {
@@ -2813,7 +2814,7 @@ html body .text-muted {
     font-size: 1.08rem;
     line-height: 1.3;
     font-weight: 700;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .video-meta__summary {
@@ -2848,7 +2849,7 @@ html body .text-muted {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #fff;
+    color: var(--text-on-accent);
 }
 
 .meta-value--badges {
@@ -2868,8 +2869,8 @@ html body .text-muted {
     padding: 0.28rem 0.6rem;
     border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #fff;
+    border: 1px solid var(--border-strong);
+    color: var(--text-on-accent);
     line-height: 1;
 }
 
@@ -3216,7 +3217,7 @@ html body .text-muted {
 
 .job-title-cell,
 td[data-label="Title"] {
-    color: #f8fafc;
+    color: var(--text-strong);
     font-weight: 500;
 }
 
@@ -4934,7 +4935,7 @@ td:last-child {
 }
 
 .trim-selection-handle:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--text-on-accent);
     outline-offset: -3px;
 }
 
@@ -6160,7 +6161,7 @@ td:last-child {
 }
 
 .lost-helmet {
-    fill: #f8fafc;
+    fill: var(--text-strong);
     stroke: rgba(15, 23, 42, 0.45);
     stroke-width: 2;
 }
