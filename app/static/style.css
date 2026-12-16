@@ -160,15 +160,10 @@
     --status-danger-text: #fca5a5;
     --status-danger-bg: rgb(239 68 68 / 0.16);
 
-    /* Elevation: exact former literals; merging them into fewer levels changes rendering. */
-    --shadow-navbar: 0 6px 18px rgb(0 0 0 / 0.22);
-    --shadow-card: 0 6px 18px rgb(0 0 0 / 0.4);
-    --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.4);
-    --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.5);
-    --shadow-toast: 0 4px 24px rgb(0 0 0 / 0.3);
-    --shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.48);
-    --shadow-dialog-lost: 0 22px 60px rgb(0 0 0 / 0.55);
-
+    /* Elevation: three levels (DC-TOK-1). Raised = navbar, card; overlay = popover, menu, toast; modal = dialogs. */
+    --shadow-raised: 0 6px 18px rgb(0 0 0 / 0.4);
+    --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.4);
+    --shadow-modal: 0 24px 80px rgb(0 0 0 / 0.48);
     --bg-gradient: radial-gradient(circle at 20% 20%, #20384f 0%, #0f172a 50%, #0b1222 100%);
     --border: rgb(255 255 255 / 0.08);
     /* Two heavier border weights. They were previously written inline as
@@ -460,7 +455,7 @@ body {
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
     border-bottom: 1px solid var(--border);
-    box-shadow: var(--shadow-navbar);
+    box-shadow: var(--shadow-raised);
 }
 
 /* The blur is what makes the 70% background work: it smears the content
@@ -601,7 +596,6 @@ body {
     font-weight: 700;
     line-height: 1.1;
     color: #fff;
-    letter-spacing: -0.02em;
 }
 
 .stat-icon {
@@ -676,24 +670,24 @@ body {
     font-size: 0.85rem;
 }
 
-/* Narrow split toggle in button groups - override Bootstrap's .btn-group > .btn { flex: 1 1 auto } */
+/* Narrow split toggle in button groups; later source order beats Bootstrap's .btn-group > .btn flex. */
 .btn-group>.btn-icon,
 .btn-group>.dropdown-toggle-split {
-    flex: 0 0 auto !important;
+    flex: 0 0 auto;
 }
 
 /* Split dropdown toggle: narrow caret-only button */
 .btn-group>.btn.dropdown-toggle-split {
-    padding-left: 0.4rem !important;
-    padding-right: 0.4rem !important;
-    min-width: 36px !important;
-    width: auto !important;
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+    min-width: 36px;
+    width: auto;
 }
 
 .btn-group>.btn.btn-sm.dropdown-toggle-split {
-    padding: 0 0.4rem !important;
-    min-width: 36px !important;
-    width: auto !important;
+    padding: 0 0.4rem;
+    min-width: 36px;
+    width: auto;
     height: var(--control-height-sm);
     min-height: var(--control-height-sm);
 }
@@ -997,6 +991,7 @@ button .material-symbols-outlined,
     opacity: 0.68;
 }
 
+/* !important overrides Bootstrap's .text-muted utility. */
 html body .text-muted {
     color: var(--text-muted) !important;
 }
@@ -1174,7 +1169,7 @@ html body .text-muted {
     overflow: hidden;
     /* Solid background instead of backdrop-filter for performance */
     background: var(--surface-solid);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     transition: border-color 0.2s ease, transform 0.2s ease;
@@ -1421,8 +1416,6 @@ html body .text-muted {
     background: color-mix(in srgb, var(--warning) 28%, var(--surface));
     color: var(--warning);
 }
-.settings-update-badge .icon-inline,
-.settings-update-status .icon-inline,
 .settings-update-status[data-state="checking"] .icon-inline,
 .settings-app-update-status[data-state="loading"] .settings-app-update-spin {
     animation: settings-app-update-spin 0.9s linear infinite;
@@ -2072,6 +2065,7 @@ html body .text-muted {
     gap: var(--space-3);
 }
 
+/* !important overrides Bootstrap's mb-* utilities on these children. */
 .lalal-tile-section>.text-muted,
 .lalal-tile-section>.lalal-tile-header {
     margin-bottom: 0 !important;
@@ -2273,7 +2267,7 @@ html body .text-muted {
     overflow: hidden;
     background: var(--surface-solid);
     border-color: color-mix(in srgb, var(--cookie-accent) 22%, var(--border));
-    box-shadow: var(--shadow-dialog);
+    box-shadow: var(--shadow-modal);
 }
 
 .cookie-connect-content::before {
@@ -2687,7 +2681,7 @@ html body .text-muted {
 
 /* Visibility is controlled exclusively through Bootstrap's d-none utility. */
 #videoPreviewGrid.d-none {
-    display: none !important;
+    display: none;
     margin-top: 0;
 }
 
@@ -2972,9 +2966,9 @@ html body .text-muted {
     padding: 0;
     border-radius: var(--radius-pill, 999px);
     vertical-align: middle;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: var(--text-strong);
+    background: var(--surface-hover);
+    border: 1px solid var(--border-strong);
 }
 
 /* All four source files share a 24x24 viewBox, but the glyphs inside cover
@@ -3090,75 +3084,6 @@ html body .text-muted {
     mask-image: url("/static/img/social/twitch.svg");
     -webkit-mask-size: 17px;
     mask-size: 17px;
-}
-
-.platform-pill--youtube {
-    /* Dark enough for white YT text to meet AA contrast on the badge. */
-    background: #dc002a;
-    border-color: #dc002a;
-}
-
-.platform-pill--tiktok {
-    background: #000;
-    border-color: #25f4ee;
-    color: #25f4ee;
-}
-
-.platform-pill--instagram {
-    background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
-    border-color: transparent;
-}
-
-.platform-pill--facebook {
-    /* Facebook brand blue; dark enough for white pill text to meet AA. */
-    background: #0866ff;
-    border-color: #0866ff;
-}
-
-/* Brand hues darkened or kept so the white glyph stays above AA contrast. */
-.platform-pill--soundcloud {
-    background: #c24100;
-    border-color: #c24100;
-}
-
-.platform-pill--mixcloud {
-    background: #5000ff;
-    border-color: #5000ff;
-}
-
-.platform-pill--applepodcasts {
-    background: #7d2fb3;
-    border-color: #7d2fb3;
-}
-
-.platform-pill--bandcamp {
-    background: #147389;
-    border-color: #147389;
-}
-
-.platform-pill--vimeo {
-    background: #0a6c94;
-    border-color: #0a6c94;
-}
-
-.platform-pill--dailymotion {
-    background: #1f2a5c;
-    border-color: #1f2a5c;
-}
-
-.platform-pill--reddit {
-    background: #b93a00;
-    border-color: #b93a00;
-}
-
-.platform-pill--twitter {
-    background: #14171a;
-    border-color: #14171a;
-}
-
-.platform-pill--twitch {
-    background: #6441a5;
-    border-color: #6441a5;
 }
 
 .video-meta.is-loading .video-meta__title,
@@ -3370,7 +3295,7 @@ td[data-label="Title"] {
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: 0.8rem;
-    box-shadow: var(--shadow-popover);
+    box-shadow: var(--shadow-overlay);
     opacity: 0;
     visibility: hidden;
     left: 0;
@@ -4112,16 +4037,6 @@ td[data-label="Title"] {
     position: relative;
 }
 
-.job-item__actions {
-    flex: 0 0 auto;
-    display: flex;
-    justify-content: flex-end;
-}
-
-.job-item__actions .action-buttons {
-    width: auto;
-}
-
 /* Current job card */
 
 /* Sits between the submit form and the jobs list and holds a single job, so a
@@ -4686,7 +4601,7 @@ td[data-label="Title"] {
     background: var(--surface-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-menu);
+    box-shadow: var(--shadow-overlay);
     min-width: 11rem;
     z-index: var(--z-popover);
 }
@@ -4906,6 +4821,7 @@ td:last-child {
     cursor: default;
 }
 
+/* The !important declarations below override inline styles that WaveSurfer.js sets on its parts. */
 #trimWave ::part(scroll) {
     overflow: auto hidden !important;
     scrollbar-width: none;
@@ -5022,6 +4938,7 @@ td:last-child {
     outline-offset: -3px;
 }
 
+/* !important overrides WaveSurfer.js inline cursor styles. */
 #trimWave ::part(cursor) {
     background: var(--warning) !important;
     width: 2px !important;
@@ -5180,11 +5097,11 @@ td:last-child {
     /* Neutralize Bootstrap columns inside the custom mobile grid. */
     .stats-row>.col-6,
     .stats-row>.col-md-3 {
-        width: 100% !important;
-        flex: 0 0 auto !important;
-        max-width: none !important;
-        padding: 0 !important;
-        margin: 0 !important;
+        width: 100%;
+        flex: 0 0 auto;
+        max-width: none;
+        padding: 0;
+        margin: 0;
     }
 
     /* Qualified with .stats-row so this wins over the wider (max-width:
@@ -5213,8 +5130,9 @@ td:last-child {
         align-items: center;
         gap: 2px;
         font-size: 1.15rem;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.1;
+        letter-spacing: -0.02em;
     }
 
     .stats-row .stat-num-line {
@@ -5433,7 +5351,7 @@ td:last-child {
     border: 1px solid var(--border);
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
-    box-shadow: var(--shadow-toast);
+    box-shadow: var(--shadow-overlay);
     color: var(--text);
     font-size: 0.875rem;
     pointer-events: auto;
@@ -5552,33 +5470,6 @@ td:last-child {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .job-item__actions .btn-group>.dropdown-toggle-split {
-        width: 44px !important;
-        height: 44px !important;
-        min-width: 44px !important;
-        min-height: 44px !important;
-        padding: 0 !important;
-        line-height: 1;
-        flex: 0 0 44px;
-    }
-
-    .job-item__actions .btn-icon {
-        width: 44px !important;
-        height: 44px !important;
-        min-width: 44px !important;
-        min-height: 44px !important;
-        padding: 0;
-        border-radius: var(--radius-sm);
-        flex: 0 0 44px;
-        overflow: visible;
-    }
-
-    .job-item__actions .btn-icon .material-symbols-outlined {
-        font-size: 15px;
-        display: block;
-        line-height: 1;
     }
 
     #detailModal .modal-dialog {
@@ -5761,7 +5652,7 @@ td:last-child {
     .mobile-job-history-option .form-check-input {
         flex: 0 0 auto;
         margin-top: 0;
-        margin-left: 1rem !important;
+        margin-left: 1rem;
     }
 
     #jobsCard .ui-card-body {
@@ -5818,82 +5709,6 @@ td:last-child {
     .job-item {
         align-items: flex-start;
         gap: 0.75rem;
-    }
-
-    .job-item .platform-pill--youtube {
-        color: #fecdd3;
-        background: rgba(255, 0, 51, 0.18);
-        border-color: rgba(255, 0, 51, 0.38);
-    }
-
-    .job-item .platform-pill--tiktok {
-        background: rgba(37, 244, 238, 0.1);
-        border-color: rgba(37, 244, 238, 0.3);
-    }
-
-    .job-item .platform-pill--instagram {
-        background: linear-gradient(45deg, rgba(240, 148, 51, 0.22), rgba(188, 24, 136, 0.22));
-        border-color: rgba(220, 39, 67, 0.35);
-    }
-
-    .job-item .platform-pill--facebook {
-        color: #bfd8ff;
-        background: rgba(8, 102, 255, 0.18);
-        border-color: rgba(8, 102, 255, 0.38);
-    }
-
-    .job-item .platform-pill--soundcloud {
-        color: #ffd2b8;
-        background: rgba(255, 85, 0, 0.18);
-        border-color: rgba(255, 85, 0, 0.38);
-    }
-
-    .job-item .platform-pill--mixcloud {
-        color: #d6c7ff;
-        background: rgba(80, 0, 255, 0.22);
-        border-color: rgba(128, 82, 255, 0.45);
-    }
-
-    .job-item .platform-pill--applepodcasts {
-        color: #e9ccfa;
-        background: rgba(152, 57, 214, 0.22);
-        border-color: rgba(152, 57, 214, 0.45);
-    }
-
-    .job-item .platform-pill--bandcamp {
-        color: #bce8f3;
-        background: rgba(29, 160, 195, 0.18);
-        border-color: rgba(29, 160, 195, 0.38);
-    }
-
-    .job-item .platform-pill--vimeo {
-        color: #bfe9fb;
-        background: rgba(26, 183, 234, 0.18);
-        border-color: rgba(26, 183, 234, 0.38);
-    }
-
-    .job-item .platform-pill--dailymotion {
-        color: #d3dbff;
-        background: rgba(91, 112, 214, 0.22);
-        border-color: rgba(91, 112, 214, 0.45);
-    }
-
-    .job-item .platform-pill--reddit {
-        color: #ffd2bf;
-        background: rgba(255, 69, 0, 0.18);
-        border-color: rgba(255, 69, 0, 0.38);
-    }
-
-    .job-item .platform-pill--twitter {
-        color: #e7e9ea;
-        background: rgba(231, 233, 234, 0.18);
-        border-color: rgba(231, 233, 234, 0.38);
-    }
-
-    .job-item .platform-pill--twitch {
-        color: #e0d1ff;
-        background: rgba(145, 70, 255, 0.18);
-        border-color: rgba(145, 70, 255, 0.38);
     }
 
     .job-item__status .status-pill {
@@ -6104,8 +5919,9 @@ td:last-child {
 
     html,
     body {
-        height: auto !important;
-        min-height: 100% !important;
+        height: auto;
+        min-height: 100%;
+        /* !important beats Bootstrap's inline body overflow lock; the html:has() rule below locks the page instead. */
         overflow-y: auto !important;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior-y: auto;
@@ -6151,11 +5967,11 @@ td:last-child {
     .app-root,
     .app-root--dashboard,
     .app-shell {
-        height: auto !important;
-        overflow: visible !important;
+        height: auto;
+        overflow: visible;
     }
     /* The html element scrolls here, so Bootstrap's inline body lock alone
-       cannot stop the page behind an open modal. */
+       cannot stop the page behind an open modal. !important outranks the body rule above. */
     html:has(body.modal-open) {
         overflow: hidden !important;
     }
@@ -6163,16 +5979,16 @@ td:last-child {
     /* Keep enough flex height for the footer when job history is collapsed. */
     .app-root--dashboard,
     .app-root--dashboard .app-shell {
-        min-height: 100dvh !important;
+        min-height: 100dvh;
     }
 
     #jobsCard,
     #jobsCard .ui-card-body,
     #jobsCard .jobs-list-shell {
-        overflow: visible !important;
-        height: auto !important;
-        max-height: none !important;
-        min-height: auto !important;
+        overflow: visible;
+        height: auto;
+        max-height: none;
+        min-height: auto;
     }
 
     #jobsCard {
@@ -6401,7 +6217,7 @@ td:last-child {
     background: color-mix(in srgb, var(--surface-elevated) 82%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-dialog-lost);
+    box-shadow: var(--shadow-modal);
     backdrop-filter: var(--blur-md);
     -webkit-backdrop-filter: var(--blur-md);
 }
@@ -6679,6 +6495,14 @@ td:last-child {
         border: 1px solid CanvasText;
     }
 
+    .platform-pill {
+        border-color: CanvasText;
+    }
+    /* The glyph is a mask filled by background-color, which forced colours would repaint as Canvas. */
+    .platform-pill__icon {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
     .form-switch .form-check-input {
         border: 1px solid ButtonText;
     }
