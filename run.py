@@ -7,15 +7,12 @@
 import logging
 import os
 import re
-import sys
-from copy import copy
 from pathlib import Path
-from typing import ClassVar, TextIO
 
 import uvicorn
 
 from app.auth.rate_limit import validate_trusted_proxy_hosts
-from app.runtime.gunicorn_logging import LOG_DATEFMT, LOG_FORMAT, UtcFormatter
+from app.runtime.gunicorn_logging import LOG
 from app.utils.banner import print_banner_once
 from app.utils.boolean import parse_bool_text
 from app.utils.fs import get_data_dir
@@ -23,8 +20,8 @@ from app.utils.fs import get_data_dir
 _VALID_LOG_LEVELS = frozenset(logging.getLevelNamesMapping())
 
 
-class RedactingFormatter(UtcFormatter):
-    """Formatter that redacts sensitive data from the final log line."""
+class RedactingFormatter(logging.Formatter):
+    """Wraps the line formatter and redacts sensitive data from the final line."""
 
     SENSITIVE_PATTERNS = (
         (
@@ -41,8 +38,12 @@ class RedactingFormatter(UtcFormatter):
         (re.compile(r"(x-api-key:\s*)([^\s]+)", re.IGNORECASE), r"\1***REDACTED***"),
     )
 
+    def __init__(self, inner: logging.Formatter) -> None:
+        super().__init__()
+        self._inner = inner
+
     def format(self, record: logging.LogRecord) -> str:
-        message = super().format(record)
+        message = self._inner.format(record)
         for pattern, replacement in self.SENSITIVE_PATTERNS:
             message = pattern.sub(replacement, message)
         return message
@@ -93,107 +94,17 @@ def _env_log_level(name: str, default: str = "INFO") -> str:
     return value
 
 
-def _should_use_colors(stream: TextIO) -> bool:
-    # Respect explicit opt-out first.
-    if os.environ.get("NO_COLOR") is not None:
-        return False
-
-    # Support common explicit opt-in knobs used in terminals/containers.
-    if _env_truthy(os.environ.get("FORCE_COLOR")):
-        return True
-    if _env_truthy(os.environ.get("CLICOLOR_FORCE")):
-        return True
-
-    is_tty = bool(getattr(stream, "isatty", lambda: False)())
-    if not is_tty:
-        return False
-
-    term = str(os.environ.get("TERM", "")).strip().lower()
-    return term not in {"", "dumb"}
-
-
-class ColoredRedactingFormatter(RedactingFormatter):
-    """Redacting formatter with optional ANSI level colors."""
-
-    RESET = "\x1b[0m"
-    TIMESTAMP_COLOR = "\x1b[90m"  # dark gray
-    LEVEL_COLORS: ClassVar[dict[int, str]] = {
-        logging.DEBUG: "\x1b[36m",  # cyan
-        logging.INFO: "\x1b[32m",  # green
-        logging.WARNING: "\x1b[33m",  # yellow
-        logging.ERROR: "\x1b[31m",  # red
-        logging.CRITICAL: "\x1b[1;31m",  # bold red
-    }
-
-    def __init__(self, *args, use_colors: bool = False, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.use_colors = use_colors
-
-    def format(self, record: logging.LogRecord) -> str:
-        if not self.use_colors:
-            return super().format(record)
-
-        colored = copy(record)
-        if color := self.LEVEL_COLORS.get(record.levelno):
-            colored.levelname = f"{color}{record.levelname}{self.RESET}"
-
-        message = super().format(colored)
-
-        timestamp = getattr(colored, "asctime", None)
-        if timestamp and message.startswith(timestamp):
-            message = f"{self.TIMESTAMP_COLOR}{timestamp}{self.RESET}{message[len(timestamp) :]}"
-
-        return message
-
-
-def _build_log_config(*, log_level: str, use_colors: bool) -> dict[str, object]:
-    stream_handler = {
-        "class": "logging.StreamHandler",
-        "stream": "ext://sys.stdout",
-        "formatter": "redacted",
-    }
-    return {
-        "version": 1,
-        # False lets app loggers set up before uvicorn.run() keep their handlers
-        # - which may then log unredacted; True would take full control.
-        "disable_existing_loggers": False,
-        "formatters": {
-            "redacted": {
-                "()": ColoredRedactingFormatter,
-                "format": LOG_FORMAT,
-                "datefmt": LOG_DATEFMT,
-                "use_colors": use_colors,
-            },
-        },
-        "handlers": {
-            "default": dict(stream_handler),
-            "access": dict(stream_handler),
-        },
-        "root": {"handlers": ["default"], "level": log_level},
-        "loggers": {
-            "uvicorn": {
-                "handlers": ["default"],
-                "level": log_level,
-                "propagate": False,
-            },
-            "uvicorn.error": {
-                "handlers": ["default"],
-                "level": log_level,
-                "propagate": False,
-            },
-            "uvicorn.access": {
-                "handlers": ["access"],
-                "level": log_level,
-                "propagate": False,
-            },
-        },
-    }
+def _configure_logging(log_level: str) -> None:
+    LOG.setup(log_level)
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(RedactingFormatter(LOG.formatter()))
 
 
 def main() -> None:
     print_banner_once()
 
     log_level = _env_log_level("LOG_LEVEL", "INFO")
+    _configure_logging(log_level)
     reload_enabled = _env_truthy(os.environ.get("UVICORN_RELOAD"))
     reload_excludes = None
     reload_dirs = None
@@ -211,7 +122,6 @@ def main() -> None:
             "UVICORN_RELOAD_DIRS",
             [str(app_root / "app"), str(app_root / "middleware")],
         )
-    use_colors = _should_use_colors(sys.stdout)
     host = os.environ.get("HOST", "127.0.0.1")
     port = _env_int("PORT", 8000)
     graceful_shutdown_timeout = _env_float("UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN", 10.0)
@@ -233,9 +143,13 @@ def main() -> None:
         proxy_headers=False,
         forwarded_allow_ips=forwarded_allow_ips,
         timeout_graceful_shutdown=graceful_shutdown_timeout,
-        log_config=_build_log_config(log_level=log_level, use_colors=use_colors),
+        log_config=None,
+        log_level=log_level.lower(),
     )
 
 
 if __name__ == "__main__":
     main()
+elif __name__ == "__mp_main__":
+    # The reload server runs in a spawned child that re-imports this file but not main().
+    _configure_logging(_env_log_level("LOG_LEVEL", "INFO"))

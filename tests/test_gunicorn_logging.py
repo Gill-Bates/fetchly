@@ -5,14 +5,13 @@
 #
 
 import logging
-import time
 import unittest
 from pathlib import Path
 
 from gunicorn.config import Config
 
-from app.runtime.gunicorn_logging import FetchlyGunicornLogger, RoutineAccessFilter, install_access_log_filter
-from run import RedactingFormatter, _build_log_config
+from app.runtime.gunicorn_logging import LOG, FetchlyGunicornLogger, RoutineAccessFilter, install_access_log_filter
+from run import RedactingFormatter
 
 
 def _access_record(path: str, status: int) -> logging.LogRecord:
@@ -70,7 +69,7 @@ class RoutineAccessFilterTests(unittest.TestCase):
 
 
 class GunicornLoggingTests(unittest.TestCase):
-    def test_uvicorn_handlers_use_the_global_log_format(self) -> None:
+    def test_gunicorn_handlers_use_the_line_format(self) -> None:
         loggers = [logging.getLogger("gunicorn.error"), logging.getLogger("gunicorn.access")]
         original_state = [(logger, list(logger.handlers), logger.level, logger.propagate) for logger in loggers]
         self.addCleanup(self._restore_loggers, original_state)
@@ -79,22 +78,21 @@ class GunicornLoggingTests(unittest.TestCase):
         config.set("errorlog", "-")
         config.set("accesslog", "-")
         logger = FetchlyGunicornLogger(config)
-        run_formatter = _build_log_config(log_level="INFO", use_colors=False)["formatters"]["redacted"]
 
         for target in (logger.error_log, logger.access_log):
             handler = next(handler for handler in target.handlers if getattr(handler, "_gunicorn", False))
-            formatter = handler.formatter
-            self.assertIsNotNone(formatter)
-            self.assertEqual(formatter._style._fmt, run_formatter["format"])
-            self.assertEqual(formatter.datefmt, run_formatter["datefmt"])
-            # Logs carry UTC, whatever TZ the host or container sets.
-            self.assertIs(formatter.converter, time.gmtime)
+            record = logging.makeLogRecord({"msg": "a\nforged | INFO | fetchly | line", "created": 0.0})
+            line = handler.format(record)
+            self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC \| INFO +\| fetchly \| ")
+            self.assertNotIn("\n", line)
 
-    def test_uvicorn_formatter_writes_iso_utc_timestamps(self) -> None:
-        config = _build_log_config(log_level="INFO", use_colors=False)["formatters"]["redacted"]
-        formatter = RedactingFormatter(config["format"], config["datefmt"])
-        record = logging.makeLogRecord({"msg": "hello", "created": 0.0})
-        self.assertTrue(formatter.format(record).startswith("1970-01-01T00:00:00Z - "))
+    def test_redacting_formatter_wraps_the_line_format(self) -> None:
+        formatter = RedactingFormatter(LOG.formatter())
+        record = logging.makeLogRecord({"msg": "Authorization: Bearer s3cret\nx", "created": 0.0})
+        line = formatter.format(record)
+        self.assertIn("***REDACTED***", line)
+        self.assertNotIn("s3cret", line)
+        self.assertNotIn("\n", line)
 
     def test_entrypoint_uses_the_custom_logger(self) -> None:
         entrypoint = Path(__file__).resolve().parents[1] / "docker" / "entrypoint.sh"
