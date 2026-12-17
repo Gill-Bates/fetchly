@@ -22,7 +22,7 @@ jobs:
     name: Validate build metadata
     # An explicit runner image, not ubuntu-latest: this job resolves the
     # versions both architectures build against, so its host must not drift.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
@@ -400,7 +400,7 @@ jobs:
   # image or index untagged on Docker Hub, and prune-replaced deletes those.
   registry-snapshot:
     name: Record registry state
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
@@ -444,7 +444,7 @@ jobs:
         # Runner images are named, not moving labels (rationale: docker/AGENTS.md).
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ubuntu-latest
             platform: linux/amd64
             test_image: fetchly:test-amd64
             container_name: fetchly-test-amd64
@@ -934,7 +934,7 @@ jobs:
     # Nothing is published from code that failed lint or tests.
     needs: [meta, build, lint-test]
     if: needs.build.result == 'success' && needs.lint-test.result == 'success'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.meta.outputs.version }}
@@ -1109,7 +1109,7 @@ jobs:
     name: Remove architecture fragment tags
     needs: [meta, build, create-manifest]
     if: always()
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -1201,7 +1201,7 @@ jobs:
       needs.create-manifest.result == 'success' &&
       needs.cleanup-arch-tags.result == 'success' &&
       needs.create-manifest.outputs.latest_published == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     # Deletion is verified with polling loops, so cap the total runtime.
     timeout-minutes: 30
     permissions:
@@ -1232,7 +1232,7 @@ jobs:
       needs.create-manifest.result == 'success' &&
       needs.cleanup-arch-tags.result == 'success' &&
       needs.cleanup-dockerhub-tags.result != 'failure'
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       VERSION: ${{ needs.meta.outputs.version }}
@@ -1462,7 +1462,7 @@ jobs:
        (needs.lint-test.result == 'failure' &&
         needs.build.result == 'success' &&
         needs.cleanup-arch-tags.result == 'success'))
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}

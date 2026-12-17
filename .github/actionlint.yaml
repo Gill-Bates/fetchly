@@ -10,5 +10,4 @@
 # (remove one and re-run the Workflow lint job).
 self-hosted-runner:
   labels:
-    - ubuntu-26.04
     - ubuntu-26.04-arm

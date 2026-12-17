@@ -39,7 +39,7 @@ jobs:
     name: Ruff
     # Named image instead of ubuntu-latest, so two runs of one commit never disagree about the OS.
     # Python comes from setup-python and Node from setup-node, not from the runner image.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -78,7 +78,7 @@ jobs:
     name: pytest
     # Fork pull requests get no repository secrets, so the private git dependencies cannot be installed.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -130,7 +130,7 @@ jobs:
 
   frontend:
     name: ESLint + Stylelint + contracts + node --test
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
@@ -199,7 +199,7 @@ jobs:
 
   container:
     name: Dockerfile + entrypoint
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -253,7 +253,7 @@ jobs:
 
   actionlint:
     name: Workflow lint
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
@@ -273,7 +273,7 @@ jobs:
         run: command -v shellcheck && shellcheck --version
 
       # actionlint-py wraps the actionlint binary and picks up .github/actionlint.yaml (the
-      # ubuntu-26.04 labels) on its own. PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
+      # ubuntu-latest labels) on its own. PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
       - name: actionlint
         run: |
           set -euo pipefail
@@ -283,7 +283,7 @@ jobs:
 
   manifest:
     name: pyproject.toml is the only manifest
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:

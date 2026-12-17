@@ -47,7 +47,7 @@ jobs:
   # the build and the CVE scan install or read, so the scanner always sees the
   # environment the site was built in, transitive dependencies included.
   resolve:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -96,7 +96,7 @@ jobs:
     # ubuntu-latest migration (actions/runner-images#14748). The docs toolchain
     # is installed from pyproject.toml onto a setup-python interpreter, so the
     # host only has to provide git for the revision dates.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -180,7 +180,7 @@ jobs:
     needs:
       - build
       - security-scan
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       pages: write
@@ -195,7 +195,7 @@ jobs:
 
   security-scan:
     needs: resolve
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       # Trivy reports on what a manifest names, and the docs extra names its
