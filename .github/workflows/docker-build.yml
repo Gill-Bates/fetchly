@@ -832,7 +832,7 @@ jobs:
         with:
           # The action's default scanner trails upstream, and the vulnerability
           # database rolls anyway, so pinning the binary buys no reproducibility.
-          version: "latest"
+          version: 'latest'
           cache: "false"
           image-ref: "${{ matrix.test_image }}"
           format: "json"
