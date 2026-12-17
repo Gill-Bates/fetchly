@@ -39,6 +39,8 @@ DIST_INFO_FILES = (
 INSTALLED_DIST_INFO_FILES = (re.compile(r"INSTALLER|REQUESTED|direct_url\.json"),)
 # direct_url.json must point at the local wheel, never at the private git repository.
 LOCAL_WHEEL_URL_PREFIX = "file:///tmp/libs-wheels/"
+# Nested subpackage directories are plain identifiers; "..", "." and empty parts never match.
+SUBPACKAGE_DIR = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 PACKAGE_DIR = re.compile(r"gillbates_[a-z0-9_]+")
 DIST_INFO_DIR = re.compile(r"(gillbates_[a-z0-9_]+)-[^/]+\.dist-info")
 # Third-party license of the bundled flags: kept byte for byte next to the data and in the dist-info.
@@ -74,8 +76,12 @@ def file_problem(name: str, *, installed: bool) -> str | None:
     if not rest:
         return f"{name}: stray top-level file"
     if PACKAGE_DIR.fullmatch(top):
-        allowed = PACKAGE_FILES + PACKAGE_DATA.get(top, ())
-    elif DIST_INFO_DIR.fullmatch(top):
+        *subdirs, base = rest.split("/")
+        if any(pattern.fullmatch(rest) for pattern in PACKAGE_DATA.get(top, ())):
+            return None
+        ok = all(SUBPACKAGE_DIR.fullmatch(part) for part in subdirs) and any(p.fullmatch(base) for p in PACKAGE_FILES)
+        return None if ok else f"{name}: not on the allowlist"
+    if DIST_INFO_DIR.fullmatch(top):
         allowed = DIST_INFO_FILES + (INSTALLED_DIST_INFO_FILES if installed else ())
     else:
         return f"{name}: unexpected top-level entry {top!r}"
@@ -105,7 +111,7 @@ def read_checks(name: str, data: bytes, *, require_stripped: bool = False) -> li
     top, _, rest = name.partition("/")
     if require_stripped and PACKAGE_DIR.fullmatch(top) and rest.endswith(".so"):
         return [f"{name}: not stripped ({section})" for section in unstripped_sections(data)]
-    if PACKAGE_DIR.fullmatch(top) and rest == "__init__.py":
+    if PACKAGE_DIR.fullmatch(top) and rest.rsplit("/", 1)[-1] == "__init__.py":
         return [f"{name}: {problem}" for problem in init_problems(data.decode("utf-8", "replace"))]
     if DIST_INFO_DIR.fullmatch(top) and rest == "direct_url.json":
         try:

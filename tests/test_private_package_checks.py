@@ -51,6 +51,33 @@ class AllowlistTests(unittest.TestCase):
         ):
             self.assertIsNotNone(allowlist.file_problem(name, installed=True), name)
 
+    def test_nested_subpackage_follows_the_top_level_rules(self):
+        sub = "gillbates_geoip/tr064/"
+        for name in (sub + "__init__.py", sub + "py.typed", sub + "_x.cpython-314-x86_64-linux-gnu.so"):
+            self.assertIsNone(allowlist.file_problem(name, installed=True), name)
+        for name in (
+            sub + "core.py",
+            sub + "core.c",
+            sub + "notes.txt",
+            sub + "__pycache__/a.pyc",
+            sub + "deeper/core.py",
+            sub + "deeper/data.json",
+            "gillbates_geoip/../evil/__init__.py",
+            "gillbates_geoip/./__init__.py",
+            "gillbates_geoip//__init__.py",
+            "gillbates_geoip/-x/__init__.py",
+        ):
+            self.assertIsNotNone(allowlist.file_problem(name, installed=True), name)
+        self.assertIsNone(allowlist.file_problem(sub + "deeper/__init__.py", installed=True))
+
+    def test_nested_init_and_so_get_the_content_checks(self):
+        sub = "gillbates_geoip/tr064/"
+        stub = b"from ._x import y\n"
+        self.assertEqual(allowlist.read_checks(sub + "__init__.py", stub), [])
+        self.assertTrue(allowlist.read_checks(sub + "deeper/__init__.py", b"def f():\n    return 1\n"))
+        so = sub + "_x.cpython-314-x86_64-linux-gnu.so"
+        self.assertTrue(allowlist.read_checks(so, b"not an elf", require_stripped=True))
+
     def test_init_may_only_reexport(self):
         self.assertEqual(allowlist.init_problems('"""Doc."""\nfrom ._core import lookup\n__all__ = ["lookup"]\n'), [])
         self.assertTrue(allowlist.init_problems("def lookup():\n    return 1\n"))
@@ -110,6 +137,21 @@ class LicenseAndStripTests(unittest.TestCase):
     def test_the_bundled_third_party_license_must_stay_unchanged(self):
         changed = {**FLAGS, "gillbates_country_flags/flags/LICENSE": b"edited"}
         self.assertTrue(any("differs" in p for p in self.analyse(changed)[0]))
+
+    def test_a_nested_subpackage_passes_and_a_source_module_in_it_fails(self):
+        sub = "gillbates_geoip/tr064/"
+        nested = {
+            **PACKAGE,
+            sub + "__init__.py": b"from ._x import y\n",
+            sub + "_x.cpython-314-x86_64-linux-gnu.so": b"\x7fELF",
+        }
+        self.assertEqual(self.analyse(nested), ([], 1))
+        for bad in (sub + "core.py", sub + "deeper/core.py", sub + "core.c"):
+            self.assertTrue(any("allowlist" in p for p in self.analyse({**nested, bad: b""})[0]), bad)
+        stubless = {**nested, sub + "__init__.py": b"def f():\n    return 1\n"}
+        self.assertTrue(any("not a re-export" in p for p in self.analyse(stubless)[0]))
+        unstripped = {**nested, sub + "_x.cpython-314-x86_64-linux-gnu.so": b"\x7fELF"}
+        self.assertTrue(self.analyse(unstripped, require_stripped=True)[0])
 
     def test_the_symbol_table_is_only_enforced_on_request(self):
         self.assertEqual(allowlist.read_checks(SO, b"not an elf"), [])
