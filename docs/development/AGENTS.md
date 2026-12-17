@@ -43,7 +43,7 @@ Document project conventions:
 - **Integration tests:** Feature workflows across modules
 - **UI tests:** DOM rendering, accessibility, responsive layout
 - **Coverage:** reported, not enforced. `[tool.coverage.run]` in `pyproject.toml` covers `app` and `middleware` with branch coverage, and `[tool.coverage.report]` sets `show_missing`. There is no `fail_under` and CI sets no threshold — do not invent one.
-- **CI gate:** `.github/workflows/ci.yml` runs `ruff check`, `ruff format --check`, `pytest -q`, `npm run lint:js`, `npm run lint:css`, `npm run lint:contracts` and `npm test`, plus the entrypoint/Essentia build-script checks (`bash -n`, shellcheck, `docker build --check`), actionlint over the workflows and the single-manifest check. All must pass before merge.
+- **CI gate:** `.github/workflows/ci.yml` runs `ruff check`, `ruff format --check`, `pytest -q`, `npm run lint:js`, `npm run lint:css`, `npm run lint:contracts` and `npm test`, plus the entrypoint/Essentia build-script checks (`bash -n`, shellcheck, `docker build --check`), actionlint over the workflows and the single-manifest check. The pytest job and the UI audit install the prebuilt `gillbates-*` wheels of `wheels.yml`, and the release images use those same wheels. All must pass before merge.
 
 ### Common Development Workflows
 - **Adding feature:** Plan → Create branch → Code → Test → PR → Review → Merge

@@ -78,9 +78,10 @@ docker compose up -d
 
 The Dockerfile is multi-stage and multi-architecture, and requires BuildKit:
 
-The build installs the private `gillbates-*` packages from
-`Gill-Bates/python-libraries`. Export `RELEASE_TOKEN` with a GitHub token that
-can read that repository; the build reads it as a BuildKit secret.
+The private `gillbates-*` packages come from `Gill-Bates/python-libraries`.
+Export `RELEASE_TOKEN` with a GitHub token that can read that repository;
+`tools/docker-build.sh` first builds them into wheels (BuildKit secret), then
+installs those wheels in the image build.
 
 ```bash
 tools/docker-build.sh -t fetchly

@@ -44,8 +44,9 @@ build slipped in.
 `gillbates-country-flags`, `gillbates-geoip`, `gillbates-lalal`, `gillbates-logging` and
 `gillbates-shutdown-handler` are compiled packages from the private
 `Gill-Bates/python-libraries` repository, installed by git tag. The `pip install` above needs
-GitHub read access to it (a git credential helper or SSH-rewritten URL), and CI and the image
-build pass the `RELEASE_TOKEN` secret to git.
+GitHub read access to it (a git credential helper or SSH-rewritten URL). CI builds the wheels
+once per run and architecture (`docker/Dockerfile.wheels`, using the `RELEASE_TOKEN` secret);
+the tests and the images install those same wheels, so nothing else needs the token.
 
 `pyproject.toml` is the single manifest: it holds the release version, the runtime
 dependencies, and the `dev` and `docs` extras. It replaced `VERSION`,
@@ -248,9 +249,12 @@ engine could not be launched.
 
 ## Building the Docker image locally
 
-The build installs the private `gillbates-*` packages from
-`Gill-Bates/python-libraries`. Export `RELEASE_TOKEN` with a GitHub token that
-can read that repository; the build reads it as a BuildKit secret.
+The private `gillbates-*` packages come from `Gill-Bates/python-libraries` and are built first
+into prebuilt wheels (`docker/Dockerfile.wheels`), which the image build then installs as the
+named build context `wheels`; the CI pipeline does the same once per run. Export
+`RELEASE_TOKEN` with a GitHub token that can read that repository; the wheel build reads it as a
+BuildKit secret, and `tools/docker-build.sh` runs both steps. A plain
+`docker build -f docker/Dockerfile .` without the `wheels` context fails at the install step.
 
 ```bash
 tools/docker-build.sh -t fetchly:dev

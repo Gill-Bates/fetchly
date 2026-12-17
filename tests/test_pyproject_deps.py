@@ -53,6 +53,7 @@ class ProfileTests(unittest.TestCase):
                 public = _names(_run("--profile", profile, "--without-private"))
                 self.assertTrue(any(n.startswith("gillbates-") for n in full))
                 self.assertEqual(full - public, {n for n in full if n.startswith("gillbates-")})
+
     def test_profile_rejects_a_group_or_manual_excludes(self) -> None:
         for profile in ("web", "ci"):
             for extra in (["dev"], ["--exclude", "torch"]):

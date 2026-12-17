@@ -61,6 +61,7 @@ python tools/pyproject-deps.py dev                # the dev extra
 python tools/pyproject-deps.py docs               # the docs extra
 python tools/pyproject-deps.py --profile web     # runtime without the audio toolchain (UI audit)
 python tools/pyproject-deps.py --profile ci      # the web profile plus the dev extra (CI tests)
+python tools/pyproject-deps.py --profile ci --without-private   # drop the gillbates-* git requirements; CI installs their prebuilt wheels
 python tools/pyproject-deps.py --exclude NAME   # ad-hoc; the profiles above already drop the audio toolchain
 ```
 
