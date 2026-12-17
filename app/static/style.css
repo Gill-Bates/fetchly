@@ -68,7 +68,7 @@
     overflow: auto hidden;
     /* Prevent a vertical ghost scrollbar while retaining horizontal scroll. */
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    scrollbar-color: var(--white-a20) transparent;
     position: relative;
     -webkit-overflow-scrolling: touch;
     /* iOS momentum scrolling */
@@ -90,7 +90,7 @@
 }
 
 .table-responsive::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--white-a20);
     border-radius: 999px;
 }
 
@@ -198,6 +198,111 @@
     --surface-hover: #1e293b;
     --surface-success-row: #11201d;
     --surface-danger-row: #21171c;
+    /* Raw-value palette tokens (DC-TOK-1): translucent overlays, glows and gradient stops.
+       Name = hue family plus alpha percent (-a8 = 8%); --hex-* are solid colours. */
+    --white-a0: rgb(255 255 255 / 0);
+    --white-a10: rgb(255 255 255 / 0.1);
+    --white-a12: rgb(255 255 255 / 0.12);
+    --white-a13: rgb(255 255 255 / 0.13);
+    --white-a14: rgb(255 255 255 / 0.14);
+    --white-a18: rgb(255 255 255 / 0.18);
+    --white-a1p5: rgb(255 255 255 / 0.015);
+    --white-a2: rgb(255 255 255 / 0.02);
+    --white-a20: rgb(255 255 255 / 0.2);
+    --white-a24: rgb(255 255 255 / 0.24);
+    --white-a2p5: rgb(255 255 255 / 0.025);
+    --white-a3: rgb(255 255 255 / 0.03);
+    --white-a35: rgb(255 255 255 / 0.35);
+    --white-a4: rgb(255 255 255 / 0.04);
+    --white-a40: rgb(255 255 255 / 0.4);
+    --white-a45: rgb(255 255 255 / 0.45);
+    --white-a55: rgb(255 255 255 / 0.55);
+    --white-a6: rgb(255 255 255 / 0.06);
+    --white-a60: rgb(255 255 255 / 0.6);
+    --white-a7: rgb(255 255 255 / 0.07);
+    --white-a75: rgb(255 255 255 / 0.75);
+    --white-a8: rgb(255 255 255 / 0.08);
+    --white-a9: rgb(255 255 255 / 0.09);
+    --white-a95: rgb(255 255 255 / 0.95);
+    --black-a22: rgb(0 0 0 / 0.22);
+    --black-a25: rgb(0 0 0 / 0.25);
+    --black-a40: rgb(0 0 0 / 0.4);
+    --black-a44: rgb(0 0 0 / 0.44);
+    --black-a55: rgb(0 0 0 / 0.55);
+    --hex-070c17: #070c17;
+    --hex-0a74b0: #0a74b0;
+    --hex-0b1222: #0b1222;
+    --hex-0f172a: #0f172a;
+    --hex-16233d: #16233d;
+    --hex-20384f: #20384f;
+    --hex-38bdf8: #38bdf8;
+    --hex-4f46e5: #4f46e5;
+    --hex-5753e8: #5753e8;
+    --hex-6366f1: #6366f1;
+    --hex-7c3aed: #7c3aed;
+    --hex-818cf8: #818cf8;
+    --hex-86efac: #86efac;
+    --hex-8b5cf6: #8b5cf6;
+    --hex-8bd4ff: #8bd4ff;
+    --hex-a5b4fc: #a5b4fc;
+    --hex-b9c4d8: #b9c4d8;
+    --hex-cbd5e1: #cbd5e1;
+    --hex-dc2626: #dc2626;
+    --hex-e0e7ff: #e0e7ff;
+    --hex-e8edf7: #e8edf7;
+    --hex-eef2ff: #eef2ff;
+    --hex-f87171: #f87171;
+    --hex-ffc107: #ffc107;
+    --c0a0f1e-a72: rgb(10 15 30 / 0.72);
+    --c111827-a90: rgb(17 24 39 / 0.9);
+    --c111827-a96: rgb(17 24 39 / 0.96);
+    --c312e81-a38: rgb(49 46 129 / 0.38);
+    --c4f46e5-a10: rgb(79 70 229 / 0.1);
+    --c94a3b8-a70: rgb(148 163 184 / 0.7);
+    --cbecdff-a90: rgb(190 205 255 / 0.9);
+    --cc6d2ff-a70: rgb(198 210 255 / 0.7);
+    --cc7d2fe-a90: rgb(199 210 254 / 0.9);
+    --ce5e7eb-a16: rgb(229 231 235 / 0.16);
+    --ce8edf7-a35: rgb(232 237 247 / 0.35);
+    --cf87171-a25: rgb(248 113 113 / 0.25);
+    --cffc107-a12: rgb(255 193 7 / 0.12);
+    --green-a10: rgb(34 197 94 / 0.1);
+    --green-a28: rgb(34 197 94 / 0.28);
+    --green-a8: rgb(34 197 94 / 0.08);
+    --indigo-a15: rgb(99 102 241 / 0.15);
+    --indigo-a18: rgb(99 102 241 / 0.18);
+    --indigo-a25: rgb(99 102 241 / 0.25);
+    --indigo-a28: rgb(99 102 241 / 0.28);
+    --indigo-a35: rgb(99 102 241 / 0.35);
+    --indigo-a38: rgb(99 102 241 / 0.38);
+    --indigo-a42: rgb(99 102 241 / 0.42);
+    --indigo-a85: rgb(99 102 241 / 0.85);
+    --indigo-a9: rgb(99 102 241 / 0.09);
+    --indigo-light: rgb(129 140 248);
+    --indigo-light-a18: rgb(129 140 248 / 0.18);
+    --indigo-light-a24: rgb(129 140 248 / 0.24);
+    --ink-a16: rgb(2 6 23 / 0.16);
+    --ink-a22: rgb(2 6 23 / 0.22);
+    --ink-a28: rgb(2 6 23 / 0.28);
+    --ink-a30: rgb(2 6 23 / 0.3);
+    --ink-a32: rgb(2 6 23 / 0.32);
+    --ink-a35: rgb(2 6 23 / 0.35);
+    --ink-a38: rgb(2 6 23 / 0.38);
+    --ink-a42: rgb(2 6 23 / 0.42);
+    --ink-a62: rgb(2 6 23 / 0.62);
+    --navy-a45: rgb(15 23 42 / 0.45);
+    --navy-a55: rgb(15 23 42 / 0.55);
+    --navy-a82: rgb(15 23 42 / 0.82);
+    --navy-a88: rgb(15 23 42 / 0.88);
+    --navy-a90: rgb(15 23 42 / 0.9);
+    --navy-a92: rgb(15 23 42 / 0.92);
+    --navy-a95: rgb(15 23 42 / 0.95);
+    --primary-a22: rgb(91 95 220 / 0.22);
+    --primary-a28: rgb(91 95 220 / 0.28);
+    --primary-a75: rgb(91 95 220 / 0.75);
+    --sky-a12: rgb(56 189 248 / 0.12);
+    --sky-a14: rgb(56 189 248 / 0.14);
+    --sky-a18: rgb(56 189 248 / 0.18);
 }
 
 /* color-mix() is required (Baseline 2023). Do NOT add a preceding static
@@ -237,8 +342,8 @@ textarea:focus-visible {
 
 .app-root {
     background:
-        radial-gradient(1200px 600px at 10% -10%, rgba(99, 102, 241, 0.15), transparent 60%),
-        radial-gradient(1000px 500px at 90% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(1200px 600px at 10% -10%, var(--indigo-a15), transparent 60%),
+        radial-gradient(1000px 500px at 90% 0%, var(--sky-a12), transparent 60%),
         var(--bg-gradient);
     color: var(--text);
     /* stylelint-disable-next-line declaration-property-value-disallowed-list */
@@ -443,7 +548,7 @@ body {
     background: var(--surface-solid);
     color: var(--text);
     border-radius: 0.375rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 2px 8px var(--black-a40);
 }
 
 /* Top Navbar */
@@ -1109,8 +1214,8 @@ html body .text-muted {
 }
 
 .btn-danger:hover {
-    background: #dc2626;
-    border-color: #dc2626;
+    background: var(--hex-dc2626);
+    border-color: var(--hex-dc2626);
     color: var(--text-on-accent);
 }
 
@@ -1202,8 +1307,8 @@ html body .text-muted {
 
 .ui-card--primary {
     background: linear-gradient(135deg,
-            color-mix(in srgb, var(--primary) 15%, rgba(15, 23, 42, 0.92)),
-            rgba(15, 23, 42, 0.88));
+            color-mix(in srgb, var(--primary) 15%, var(--navy-a92)),
+            var(--navy-a88));
     border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
 }
 
@@ -2457,7 +2562,7 @@ html body .text-muted {
     padding: 0.2rem 0.45rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: rgb(255 255 255 / 0.025);
+    background: var(--white-a2p5);
     color: var(--text-hint);
     font-size: 0.66rem;
     font-weight: 600;
@@ -2677,8 +2782,8 @@ html body .text-muted {
     min-height: 0;
     overflow: hidden;
     background:
-        radial-gradient(500px 240px at 0% 0%, rgba(56, 189, 248, 0.14), transparent 60%),
-        radial-gradient(420px 220px at 100% 0%, rgba(99, 102, 241, 0.18), transparent 55%),
+        radial-gradient(500px 240px at 0% 0%, var(--sky-a14), transparent 60%),
+        radial-gradient(420px 220px at 100% 0%, var(--indigo-a18), transparent 55%),
         var(--surface-solid);
 }
 
@@ -2691,7 +2796,7 @@ html body .text-muted {
 #submitForm {
     padding: clamp(1rem, 2vw, 1.45rem);
     border-radius: calc(var(--radius-lg) + 2px);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
+    background: linear-gradient(180deg, var(--white-a2), var(--white-a0));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent) inset;
 }
 
@@ -2708,7 +2813,7 @@ html body .text-muted {
     font-size: 1.1rem;
     border-radius: 16px;
     padding-inline: 1rem;
-    box-shadow: 0 12px 26px rgba(2, 6, 23, 0.16);
+    box-shadow: 0 12px 26px var(--ink-a16);
 }
 
 .submit-hint {
@@ -2724,8 +2829,8 @@ html body .text-muted {
     border: none;
     border-radius: 16px;
     /* Every stop keeps white text at 4.5:1 or more, including under hover. */
-    background: linear-gradient(135deg, #0a74b0 0%, #5753e8 55%, #7c3aed 100%);
-    box-shadow: 0 14px 34px rgba(99, 102, 241, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    background: linear-gradient(135deg, var(--hex-0a74b0) 0%, var(--hex-5753e8) 55%, var(--hex-7c3aed) 100%);
+    box-shadow: 0 14px 34px var(--indigo-a35), 0 0 0 1px var(--white-a8) inset;
     font-size: 1rem;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -2736,7 +2841,7 @@ html body .text-muted {
 #submitBtn:focus-visible {
     transform: translateY(-1px);
     filter: saturate(1.06);
-    box-shadow: 0 18px 42px rgba(99, 102, 241, 0.42), 0 0 30px rgba(56, 189, 248, 0.18);
+    box-shadow: 0 18px 42px var(--indigo-a42), 0 0 30px var(--sky-a18);
 }
 
 .video-thumb {
@@ -2849,7 +2954,7 @@ html body .text-muted {
     gap: 0.35rem;
     padding: 0.28rem 0.6rem;
     border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--white-a8);
     border: 1px solid var(--border-strong);
     color: var(--text-on-accent);
     line-height: 1;
@@ -2868,7 +2973,7 @@ html body .text-muted {
 
 .meta-badge--more {
     color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--white-a4);
 }
 
 .platform-list {
@@ -3086,9 +3191,9 @@ html body .text-muted {
     inset: 0;
     border-radius: 999px;
     background: linear-gradient(90deg,
-            rgba(255, 255, 255, 0.08) 0%,
-            rgba(255, 255, 255, 0.24) 50%,
-            rgba(255, 255, 255, 0.08) 100%);
+            var(--white-a8) 0%,
+            var(--white-a24) 50%,
+            var(--white-a8) 100%);
     background-size: 200% 100%;
     animation: meta-shimmer 1.2s linear infinite;
 }
@@ -3429,7 +3534,7 @@ td[data-label="Title"] {
     padding: 1rem;
     border: 1px dashed var(--border-dashed);
     border-radius: 0.75rem;
-    background: rgb(255 255 255 / 2%);
+    background: var(--white-a2);
     text-align: center;
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -3485,12 +3590,12 @@ td[data-label="Title"] {
     height: 44px;
     padding: 0.25rem;
     border-radius: 0.4rem;
-    background-color: rgb(255 255 255 / 6%);
+    background-color: var(--white-a6);
     background-image:
-        linear-gradient(45deg, rgb(0 0 0 / 22%) 25%, transparent 25%),
-        linear-gradient(-45deg, rgb(0 0 0 / 22%) 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, rgb(0 0 0 / 22%) 75%),
-        linear-gradient(-45deg, transparent 75%, rgb(0 0 0 / 22%) 75%);
+        linear-gradient(45deg, var(--black-a22) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--black-a22) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--black-a22) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--black-a22) 75%);
     background-position: 0 0, 0 5px, 5px -5px, -5px 0;
     background-size: 10px 10px;
 }
@@ -3534,8 +3639,8 @@ td[data-label="Title"] {
     letter-spacing: 0.01em;
     padding: 0.1rem 0.35rem;
     border-radius: 999px;
-    color: var(--bs-warning-text-emphasis, #ffc107);
-    background: rgb(255 193 7 / 12%);
+    color: var(--bs-warning-text-emphasis, var(--hex-ffc107));
+    background: var(--cffc107-a12);
     white-space: nowrap;
 }
 
@@ -3658,18 +3763,18 @@ td[data-label="Title"] {
     padding: 0;
     display: inline-grid;
     place-items: center;
-    border: 1px solid rgba(229, 231, 235, 0.16);
+    border: 1px solid var(--ce5e7eb-a16);
     border-color: color-mix(in srgb, var(--text) 16%, transparent);
     border-radius: 10px;
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.015)),
+        linear-gradient(180deg, var(--white-a9), var(--white-a1p5)),
         var(--surface-solid);
     color: var(--text);
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        inset 0 -1px 0 rgba(2, 6, 23, 0.32),
-        0 2px 4px rgba(2, 6, 23, 0.35),
-        0 9px 18px rgba(2, 6, 23, 0.28);
+        inset 0 1px 0 var(--white-a10),
+        inset 0 -1px 0 var(--ink-a32),
+        0 2px 4px var(--ink-a35),
+        0 9px 18px var(--ink-a28);
     transition:
         background-color 0.18s ease,
         border-color 0.18s ease,
@@ -3683,35 +3788,35 @@ td[data-label="Title"] {
 .jobs-mobile-action--download {
     border-color: color-mix(in srgb, var(--primary) 48%, transparent);
     background:
-        linear-gradient(180deg, rgba(129, 140, 248, 0.24), rgba(99, 102, 241, 0.09)),
+        linear-gradient(180deg, var(--indigo-light-a24), var(--indigo-a9)),
         var(--surface-solid);
-    color: #e0e7ff;
+    color: var(--hex-e0e7ff);
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.13),
-        inset 0 -1px 0 rgba(49, 46, 129, 0.38),
-        0 2px 4px rgba(2, 6, 23, 0.38),
-        0 9px 20px rgba(49, 46, 129, 0.38);
+        inset 0 1px 0 var(--white-a13),
+        inset 0 -1px 0 var(--c312e81-a38),
+        0 2px 4px var(--ink-a38),
+        0 9px 20px var(--c312e81-a38);
 }
 
 .jobs-mobile-action[href^="/download/"] {
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.13),
-        inset 0 -1px 0 rgba(49, 46, 129, 0.38),
-        0 2px 4px rgba(2, 6, 23, 0.38),
-        0 9px 20px rgba(49, 46, 129, 0.38);
+        inset 0 1px 0 var(--white-a13),
+        inset 0 -1px 0 var(--c312e81-a38),
+        0 2px 4px var(--ink-a38),
+        0 9px 20px var(--c312e81-a38);
 }
 
 .jobs-mobile-action-group {
     border-radius: 10px;
     box-shadow:
-        0 2px 4px rgba(2, 6, 23, 0.38),
-        0 9px 20px rgba(49, 46, 129, 0.38);
+        0 2px 4px var(--ink-a38),
+        0 9px 20px var(--c312e81-a38);
 }
 
 .jobs-mobile-action-group .jobs-mobile-action {
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.13),
-        inset 0 -1px 0 rgba(49, 46, 129, 0.38);
+        inset 0 1px 0 var(--white-a13),
+        inset 0 -1px 0 var(--c312e81-a38);
 }
 
 .jobs-mobile-action-group .jobs-mobile-action--download {
@@ -3750,8 +3855,8 @@ td[data-label="Title"] {
     filter: brightness(0.96);
     transform: translateY(1px);
     box-shadow:
-        inset 0 2px 5px rgba(2, 6, 23, 0.42),
-        0 1px 2px rgba(2, 6, 23, 0.3);
+        inset 0 2px 5px var(--ink-a42),
+        0 1px 2px var(--ink-a30);
 }
 
 .jobs-mobile-action:disabled,
@@ -3760,8 +3865,8 @@ td[data-label="Title"] {
     filter: none;
     transform: none;
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.06),
-        0 2px 4px rgba(2, 6, 23, 0.22);
+        inset 0 1px 0 var(--white-a6),
+        0 2px 4px var(--ink-a22);
 }
 
 .jobs-mobile-action .material-symbols-outlined {
@@ -3782,9 +3887,9 @@ td[data-label="Title"] {
     border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
     border-radius: 18px;
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0)),
+        linear-gradient(180deg, var(--white-a2), var(--white-a0)),
         color-mix(in srgb, var(--surface-elevated) 88%, transparent);
-    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.16);
+    box-shadow: 0 14px 34px var(--ink-a16);
 }
 
 .job-item:last-child {
@@ -3981,21 +4086,21 @@ td[data-label="Title"] {
     background: var(--surface-elevated);
     box-shadow:
         inset 3px 0 0 var(--success),
-        0 14px 34px rgba(2, 6, 23, 0.16);
+        0 14px 34px var(--ink-a16);
 }
 
 .job-item.row-error {
     background: var(--surface-elevated);
     box-shadow:
         inset 3px 0 0 var(--danger),
-        0 14px 34px rgba(2, 6, 23, 0.16);
+        0 14px 34px var(--ink-a16);
 }
 
 .job-item.row-cancelled {
     background: var(--surface-elevated);
     box-shadow:
         inset 3px 0 0 var(--text-muted),
-        0 14px 34px rgba(2, 6, 23, 0.16);
+        0 14px 34px var(--ink-a16);
 }
 
 .job-item.row-pending::after {
@@ -4005,9 +4110,9 @@ td[data-label="Title"] {
     pointer-events: none;
     background: linear-gradient(110deg,
             transparent 0%,
-            rgba(255, 255, 255, 0.02) 32%,
-            rgba(255, 255, 255, 0.14) 48%,
-            rgba(255, 255, 255, 0.02) 64%,
+            var(--white-a2) 32%,
+            var(--white-a14) 48%,
+            var(--white-a2) 64%,
             transparent 100%);
     background-size: 220% 100%;
     animation: job-card-shimmer 1.8s ease-in-out infinite;
@@ -4499,7 +4604,7 @@ td[data-label="Title"] {
 
 .badge.bg-success {
     background: color-mix(in srgb, var(--success) 20%, transparent);
-    color: #86efac;
+    color: var(--hex-86efac);
 }
 
 /* Non-status badges
@@ -4601,7 +4706,7 @@ td[data-label="Title"] {
 
 .dropdown-item:hover,
 .dropdown-item:focus {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--white-a7);
     color: var(--text-strong);
 }
 
@@ -4661,7 +4766,7 @@ td:last-child {
 
 .modal-backdrop.show {
     opacity: 1;
-    background-color: rgba(10, 15, 30, 0.72);
+    background-color: var(--c0a0f1e-a72);
     backdrop-filter: blur(10px) saturate(120%);
     -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
@@ -4715,7 +4820,7 @@ td:last-child {
             color-mix(in srgb, var(--primary) 12%, var(--surface-elevated)),
             color-mix(in srgb, var(--primary) 4%, var(--surface-elevated)));
     border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
-    box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25);
+    box-shadow: 0 0 0 1px var(--indigo-a25);
 }
 
 .auth-method-panel--alt:hover {
@@ -4738,8 +4843,8 @@ td:last-child {
     padding: 1.5rem 1rem;
     text-align: center;
     border-radius: var(--radius-lg);
-    border: 1px solid rgba(34, 197, 94, 0.28);
-    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid var(--green-a28);
+    background: var(--green-a8);
 }
 
 .auth-success-icon {
@@ -4838,13 +4943,13 @@ td:last-child {
     /* Keep the fill translucent: the waveform is painted underneath this
        element, so a heavier tint hides it inside the selection. */
     background:
-        linear-gradient(rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0.9)) top / 100% 1px no-repeat,
-        linear-gradient(rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0.9)) bottom / 100% 1px no-repeat,
-        linear-gradient(180deg, rgba(129, 140, 248, 0.18), rgba(79, 70, 229, 0.1));
+        linear-gradient(var(--cc7d2fe-a90), var(--cc7d2fe-a90)) top / 100% 1px no-repeat,
+        linear-gradient(var(--cc7d2fe-a90), var(--cc7d2fe-a90)) bottom / 100% 1px no-repeat,
+        linear-gradient(180deg, var(--indigo-light-a18), var(--c4f46e5-a10));
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-        0 0 18px rgba(99, 102, 241, 0.18);
+        inset 0 1px 0 var(--white-a12),
+        inset 0 -1px 0 var(--white-a6),
+        0 0 18px var(--indigo-a18);
     cursor: grab;
     pointer-events: auto;
     touch-action: none;
@@ -4869,9 +4974,9 @@ td:last-child {
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: #eef2ff;
+    color: var(--hex-eef2ff);
     cursor: ew-resize;
-    filter: drop-shadow(0 0 5px rgba(99, 102, 241, 0.85));
+    filter: drop-shadow(0 0 5px var(--indigo-a85));
     pointer-events: auto;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
@@ -4884,8 +4989,8 @@ td:last-child {
     width: 8px;
     height: 40px;
     border-radius: 4px;
-    background: linear-gradient(180deg, #818cf8, #4f46e5);
-    box-shadow: 0 0 5px rgba(99, 102, 241, 0.85);
+    background: linear-gradient(180deg, var(--hex-818cf8), var(--hex-4f46e5));
+    box-shadow: 0 0 5px var(--indigo-a85);
     content: "";
     pointer-events: none;
     transform: translate(-50%, -50%);
@@ -4904,15 +5009,15 @@ td:last-child {
 .trim-selection-handle:hover,
 .trim-selection-handle:focus-visible,
 .trim-selection.is-dragging .trim-selection-handle {
-    filter: drop-shadow(0 0 7px rgba(129, 140, 248, 1));
+    filter: drop-shadow(0 0 7px var(--indigo-light));
 }
 
 .trim-selection-handle:hover::after,
 .trim-selection-handle:focus-visible::after,
 .trim-selection.is-dragging .trim-selection-handle::after {
     height: 44px;
-    background: linear-gradient(180deg, #a5b4fc, #6366f1);
-    box-shadow: 0 0 7px rgba(129, 140, 248, 1);
+    background: linear-gradient(180deg, var(--hex-a5b4fc), var(--hex-6366f1));
+    box-shadow: 0 0 7px var(--indigo-light);
 }
 
 .trim-selection-handle:focus-visible {
@@ -4991,19 +5096,19 @@ td:last-child {
     top: 0;
     bottom: 0;
     width: 1px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--white-a8);
 }
 
 .beat-line-strong {
     width: 2px;
-    background: rgba(255, 255, 255, 0.18);
+    background: var(--white-a18);
 }
 
 .trim-overlay {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgba(2, 6, 23, 0.62);
+    background: var(--ink-a62);
     pointer-events: none;
     z-index: 10;
     opacity: 0;
@@ -5717,11 +5822,11 @@ td:last-child {
 
     .job-item.row-done .job-item__status .status-pill-success {
         background:
-            linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 58%),
+            linear-gradient(180deg, var(--white-a10), transparent 58%),
             color-mix(in srgb, var(--success) 18%, var(--surface-solid));
         box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.14),
-            0 2px 4px rgba(2, 6, 23, 0.3),
+            inset 0 1px 0 var(--white-a14),
+            0 2px 4px var(--ink-a30),
             0 5px 12px color-mix(in srgb, var(--success) 14%, transparent);
     }
 
@@ -6009,9 +6114,9 @@ td:last-child {
     overflow-x: hidden;
     padding-top: 0;
     background:
-        radial-gradient(circle at 78% 12%, rgba(91, 95, 220, 0.22) 0%, transparent 45%),
-        radial-gradient(circle at 12% 82%, rgba(34, 197, 94, 0.10) 0%, transparent 42%),
-        linear-gradient(180deg, #0b1222 0%, var(--base) 55%, #070c17 100%);
+        radial-gradient(circle at 78% 12%, var(--primary-a22) 0%, transparent 45%),
+        radial-gradient(circle at 12% 82%, var(--green-a10) 0%, transparent 42%),
+        linear-gradient(180deg, var(--hex-0b1222) 0%, var(--base) 55%, var(--hex-070c17) 100%);
 }
 
 /* Grow into the space .app-shell leaves rather than claiming a viewport of its
@@ -6050,27 +6155,27 @@ td:last-child {
 
 .lost-stars--far {
     background-image:
-        radial-gradient(1px 1px at 20% 30%, rgba(255, 255, 255, 0.55) 50%, transparent 50%),
-        radial-gradient(1px 1px at 68% 12%, rgba(255, 255, 255, 0.40) 50%, transparent 50%),
-        radial-gradient(1px 1px at 42% 78%, rgba(255, 255, 255, 0.45) 50%, transparent 50%),
-        radial-gradient(1px 1px at 88% 62%, rgba(255, 255, 255, 0.35) 50%, transparent 50%);
+        radial-gradient(1px 1px at 20% 30%, var(--white-a55) 50%, transparent 50%),
+        radial-gradient(1px 1px at 68% 12%, var(--white-a40) 50%, transparent 50%),
+        radial-gradient(1px 1px at 42% 78%, var(--white-a45) 50%, transparent 50%),
+        radial-gradient(1px 1px at 88% 62%, var(--white-a35) 50%, transparent 50%);
     background-size: 260px 260px;
     animation: lost-drift 190s linear infinite;
 }
 
 .lost-stars--mid {
     background-image:
-        radial-gradient(1.6px 1.6px at 15% 55%, rgba(255, 255, 255, 0.75) 50%, transparent 50%),
-        radial-gradient(1.6px 1.6px at 72% 34%, rgba(198, 210, 255, 0.70) 50%, transparent 50%),
-        radial-gradient(1.6px 1.6px at 51% 88%, rgba(255, 255, 255, 0.60) 50%, transparent 50%);
+        radial-gradient(1.6px 1.6px at 15% 55%, var(--white-a75) 50%, transparent 50%),
+        radial-gradient(1.6px 1.6px at 72% 34%, var(--cc6d2ff-a70) 50%, transparent 50%),
+        radial-gradient(1.6px 1.6px at 51% 88%, var(--white-a60) 50%, transparent 50%);
     background-size: 420px 420px;
     animation: lost-drift 120s linear infinite reverse;
 }
 
 .lost-stars--near {
     background-image:
-        radial-gradient(2.4px 2.4px at 30% 22%, rgba(255, 255, 255, 0.95) 50%, transparent 50%),
-        radial-gradient(2.2px 2.2px at 82% 74%, rgba(190, 205, 255, 0.90) 50%, transparent 50%);
+        radial-gradient(2.4px 2.4px at 30% 22%, var(--white-a95) 50%, transparent 50%),
+        radial-gradient(2.2px 2.2px at 82% 74%, var(--cbecdff-a90) 50%, transparent 50%);
     background-size: 640px 640px;
     animation: lost-twinkle 5.5s ease-in-out infinite;
 }
@@ -6082,7 +6187,7 @@ td:last-child {
     width: min(420px, 55vw);
     aspect-ratio: 1;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(91, 95, 220, 0.28) 0%, transparent 68%);
+    background: radial-gradient(circle, var(--primary-a28) 0%, transparent 68%);
     filter: blur(18px);
 }
 
@@ -6113,7 +6218,7 @@ td:last-child {
 .lost-astronaut {
     position: relative;
     width: min(230px, 46vw);
-    filter: drop-shadow(0 26px 44px rgba(0, 0, 0, 0.55));
+    filter: drop-shadow(0 26px 44px var(--black-a55));
 }
 
 .lost-astronaut svg {
@@ -6132,29 +6237,29 @@ td:last-child {
 
 .lost-suit,
 .lost-pack {
-    fill: #e8edf7;
-    stroke: rgba(15, 23, 42, 0.55);
+    fill: var(--hex-e8edf7);
+    stroke: var(--navy-a55);
     stroke-width: 2;
 }
 
 .lost-pack {
-    fill: #b9c4d8;
+    fill: var(--hex-b9c4d8);
 }
 
 .lost-helmet {
     fill: var(--text-strong);
-    stroke: rgba(15, 23, 42, 0.45);
+    stroke: var(--navy-a45);
     stroke-width: 2;
 }
 
 .lost-visor {
-    fill: #16233d;
-    stroke: rgba(91, 95, 220, 0.75);
+    fill: var(--hex-16233d);
+    stroke: var(--primary-a75);
     stroke-width: 2.5;
 }
 
 .lost-visor-glint {
-    stroke: rgba(255, 255, 255, 0.55);
+    stroke: var(--white-a55);
     stroke-width: 5;
     stroke-linecap: round;
 }
@@ -6165,13 +6270,13 @@ td:last-child {
 }
 
 .lost-limb {
-    stroke: #e8edf7;
+    stroke: var(--hex-e8edf7);
     stroke-width: 17;
     stroke-linecap: round;
 }
 
 .lost-tether {
-    stroke: rgba(232, 237, 247, 0.35);
+    stroke: var(--ce8edf7-a35);
     stroke-width: 3;
     stroke-linecap: round;
     stroke-dasharray: 7 9;
@@ -6249,7 +6354,7 @@ td:last-child {
     padding: var(--space-3);
     color: var(--text-muted);
     font-size: 0.92rem;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--white-a3);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
 }
@@ -6300,7 +6405,7 @@ td:last-child {
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    scrollbar-color: var(--white-a20) transparent;
     font-size: 0.875rem;
     line-height: 1.5;
     color: var(--text);
@@ -6324,7 +6429,7 @@ td:last-child {
 }
 
 .changelog-content::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--white-a20);
     border-radius: 999px;
 }
 

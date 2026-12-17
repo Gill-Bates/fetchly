@@ -57,7 +57,7 @@
 }
 
 .login-message.error {
-    color: #f87171;
+    color: var(--hex-f87171);
 }
 
 #submit-btn {
@@ -77,9 +77,9 @@ body.app-root {
     min-height: 100dvh;
     font-family: "Roboto Flex", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     background:
-        radial-gradient(1200px 600px at 10% -10%, rgba(99, 102, 241, 0.15), transparent 60%),
-        radial-gradient(1000px 500px at 90% 0%, rgba(56, 189, 248, 0.12), transparent 60%),
-        radial-gradient(circle at 20% 20%, #20384f 0%, #0f172a 50%, #0b1222 100%);
+        radial-gradient(1200px 600px at 10% -10%, var(--indigo-a15), transparent 60%),
+        radial-gradient(1000px 500px at 90% 0%, var(--sky-a12), transparent 60%),
+        radial-gradient(circle at 20% 20%, var(--hex-20384f) 0%, var(--hex-0f172a) 50%, var(--hex-0b1222) 100%);
     background-attachment: fixed;
     background-color: var(--login-bg);
     -webkit-text-size-adjust: 100%;
@@ -101,7 +101,7 @@ body::before {
     left: 8%;
     width: 320px;
     height: 320px;
-    background: rgba(56, 189, 248, 0.14);
+    background: var(--sky-a14);
 }
 
 body::after {
@@ -109,7 +109,7 @@ body::after {
     bottom: 10%;
     width: 360px;
     height: 360px;
-    background: rgba(99, 102, 241, 0.18);
+    background: var(--indigo-a18);
 }
 
 .login-shell {
@@ -130,14 +130,14 @@ body::after {
     max-width: 480px;
     padding: 3rem;
     border-radius: 24px;
-    background: linear-gradient(180deg, rgba(17, 24, 39, 0.9), rgba(15, 23, 42, 0.82));
+    background: linear-gradient(180deg, var(--c111827-a90), var(--navy-a82));
     background-color: var(--login-card-bg);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--white-a10);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.44),
-        0 0 0 1px rgba(255, 255, 255, 0.03) inset,
-        0 2px 8px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 22px 60px var(--black-a44),
+        0 0 0 1px var(--white-a3) inset,
+        0 2px 8px var(--black-a25);
     display: flex;
     flex-direction: column;
     transition:
@@ -147,7 +147,7 @@ body::after {
 
 @media (hover: hover) and (pointer: fine) {
     .login-card:hover {
-        border-color: rgba(99, 102, 241, 0.25);
+        border-color: var(--indigo-a25);
     }
 }
 
@@ -168,7 +168,7 @@ body::after {
 
 .login-card .login-kicker {
     margin: 0;
-    color: #8bd4ff;
+    color: var(--hex-8bd4ff);
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.18em;
@@ -176,7 +176,7 @@ body::after {
 }
 
 .login-card .form-label {
-    color: #cbd5e1;
+    color: var(--hex-cbd5e1);
     font-weight: 600;
     margin-bottom: 0.4rem;
 }
@@ -184,8 +184,8 @@ body::after {
 .login-card .form-control {
     height: 48px;
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--navy-a95);
+    border: 1px solid var(--white-a8);
     color: var(--login-text);
     box-shadow: none;
     font-size: 16px;
@@ -203,14 +203,14 @@ body::after {
 }
 
 .login-card .form-control:focus {
-    background: rgba(15, 23, 42, 0.9);
+    background: var(--navy-a90);
     border-color: var(--focus-ring);
     box-shadow: var(--login-focus-shadow);
     color: var(--login-text);
 }
 
 .login-card .form-control::placeholder {
-    color: rgba(148, 163, 184, 0.7);
+    color: var(--c94a3b8-a70);
 }
 
 /* Focus state for card */
@@ -223,10 +223,10 @@ body::after {
     height: 54px;
     border: none;
     border-radius: 14px;
-    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 55%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--hex-38bdf8) 0%, var(--hex-6366f1) 55%, var(--hex-8b5cf6) 100%);
     font-weight: 700;
     letter-spacing: 0.02em;
-    box-shadow: 0 12px 30px rgba(99, 102, 241, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+    box-shadow: 0 12px 30px var(--indigo-a28), 0 0 0 1px var(--white-a6) inset;
     -webkit-tap-highlight-color: transparent;
     transition:
         transform 0.12s ease,
@@ -236,15 +236,15 @@ body::after {
 
 .login-card .btn-primary:active {
     transform: translateY(0);
-    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+    box-shadow: 0 2px 8px var(--indigo-a25);
 }
 
 .login-card .form-control[aria-invalid="true"] {
-    border-color: #f87171;
+    border-color: var(--hex-f87171);
 }
 
 .login-card .form-control[aria-invalid="true"]:focus {
-    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.25);
+    box-shadow: 0 0 0 3px var(--cf87171-a25);
 }
 
 
@@ -264,7 +264,7 @@ body::after {
     .login-card .btn-primary:hover {
         transform: translateY(-1px);
         filter: saturate(1.08);
-        box-shadow: 0 16px 34px rgba(99, 102, 241, 0.38), 0 0 28px rgba(56, 189, 248, 0.12);
+        box-shadow: 0 16px 34px var(--indigo-a38), 0 0 28px var(--sky-a12);
     }
 }
 
@@ -315,7 +315,7 @@ body::after {
     .login-card {
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
-        background: rgba(17, 24, 39, 0.96);
+        background: var(--c111827-a96);
     }
 }
 
@@ -348,6 +348,6 @@ body::after {
     .login-card {
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
-        background: rgba(17, 24, 39, 0.96);
+        background: var(--c111827-a96);
     }
 }
