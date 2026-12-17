@@ -72,7 +72,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Audio:** essentia (features; compiled from source in the image), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder since TorchAudio 2.9 moved decoding to the optional TorchCodec backend), numpy
 - **Database:** SQLite via the stdlib `sqlite3` module
 - **Security:** nh3 (HTML sanitizing), stdlib `hmac`/`secrets` for tokens
-- **HTTP:** httpx (outbound calls to Lalal.ai and GitHub)
+- **HTTP:** httpx2 (outbound calls to Lalal.ai and GitHub)
 - **Templating:** Jinja2, markupsafe, markdown
 - **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-lalal (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs)
 

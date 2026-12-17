@@ -89,7 +89,7 @@ Utilities here are imported across the app and provide a single source of truth 
 ### External
 - **FFmpeg:** watermark rendering (subprocess)
 - **yt-dlp:** platform handling (subprocess)
-- **httpx:** update check and outbound HTTP
+- **httpx2:** update check and outbound HTTP
 - **markdown, nh3:** changelog rendering and sanitizing
 - **Jinja2:** filter registration
 - **Standard library:** `pathlib`, `hmac`, `secrets`, `subprocess`
@@ -131,5 +131,5 @@ Tests are unittest-style classes; subclass the helpers in `tests/_support.py` ra
 
 **Last Updated:** 2026-11-17  
 **Language:** Python 3.14  
-**Key Dependencies:** yt-dlp, FFmpeg, httpx, markdown/nh3  
+**Key Dependencies:** yt-dlp, FFmpeg, httpx2, markdown/nh3  
 **Design:** Stateless helpers; configuration comes from the settings table or the environment; `db.py` is the stateful exception

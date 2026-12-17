@@ -9,7 +9,7 @@
 from typing import Any, Self
 from unittest.mock import patch
 
-import httpx
+import httpx2
 from gillbates_lalal import LalalError
 
 from app.utils import db
@@ -100,7 +100,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         # A DNS/timeout failure is not a statement about the credential; caching
         # "invalid" for the whole TTL would falsely disconnect a working account.
         self._status()
-        FakeLalalClient.error = httpx.ConnectError("name resolution failed")
+        FakeLalalClient.error = httpx2.ConnectError("name resolution failed")
 
         payload = self._status(force_refresh=True)
         self.assertTrue(payload["token_valid"])

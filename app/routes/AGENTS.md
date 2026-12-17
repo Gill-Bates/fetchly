@@ -83,7 +83,7 @@ The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` 
 ### External
 - **FastAPI / Starlette:** routing, dependencies, `StreamingResponse` for SSE
 - **Pydantic:** request models
-- **httpx:** outbound HTTP
+- **httpx2:** outbound HTTP
 - **yt-dlp, FFmpeg:** subprocesses
 
 ## Manual

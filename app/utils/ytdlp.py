@@ -18,7 +18,7 @@ from http.cookiejar import LoadError, MozillaCookieJar
 from typing import Final
 from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
-import httpx
+import httpx2
 
 from .cookie_args import cookie_args_for_url
 from .platform import apple_episode_ref, dailymotion_video_id, twitter_status_path, validate_media_url, vimeo_video_ref
@@ -127,9 +127,9 @@ def _resolve_link(url: str, owner: Platform) -> str:
     """
     current = url
     try:
-        with httpx.Client(
+        with httpx2.Client(
             cookies=_load_cookies(url),
-            # Reddit redirects any client, so it gets httpx's own User-Agent.
+            # Reddit redirects any client, so it gets httpx2's own User-Agent.
             headers={} if owner.id == PLATFORM_REDDIT else {"User-Agent": _RESOLVE_USER_AGENT},
             timeout=_RESOLVE_TIMEOUT_SECONDS,
         ) as client:
@@ -150,7 +150,7 @@ def _resolve_link(url: str, owner: Platform) -> str:
                     logger.warning("%s link does not lead to a single media item", owner.name)
                     break
                 current = target
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as exc:
         logger.warning("Could not resolve %s link: %s", owner.name, exc)
     return current
 

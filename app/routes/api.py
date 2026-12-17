@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 from urllib.parse import quote
 from weakref import WeakKeyDictionary
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
@@ -514,7 +514,7 @@ async def _tiktok_oembed_thumbnail(url: str) -> str | None:
     """Fetch thumbnail from TikTok oEmbed API (no cookies/yt-dlp needed)."""
     oembed_url = f"https://www.tiktok.com/oembed?url={quote(url, safe='')}"
     try:
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=False) as client:
+        async with httpx2.AsyncClient(timeout=6.0, follow_redirects=False) as client:
             resp = await client.get(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
         if resp.status_code != 200:
             return None
@@ -682,12 +682,12 @@ def _thumbnail_signature_matches(data: bytes, content_type: str) -> bool:
 def _is_allowed_thumbnail_url(url: str) -> bool:
     """Allowlist check for outbound thumbnail fetches.
 
-    Parsed with httpx.URL - the same parser the request uses - so the validated
+    Parsed with httpx2.URL - the same parser the request uses - so the validated
     host is exactly the contacted host (urlparse disagrees on enough edge cases
     to open a gap).
     """
     try:
-        parsed = httpx.URL(url)
+        parsed = httpx2.URL(url)
         if parsed.scheme != "https":
             return False
         host = (parsed.host or "").lower()
@@ -773,7 +773,7 @@ async def _fetch_thumbnail_payload(url: str) -> tuple[bytes, str]:
 
     try:
         async with (
-            httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client,
+            httpx2.AsyncClient(timeout=8.0, follow_redirects=False) as client,
             client.stream("GET", url, headers={"User-Agent": "fetchly"}) as resp,
         ):
             if 300 <= resp.status_code < 400:
@@ -801,7 +801,7 @@ async def _fetch_thumbnail_payload(url: str) -> tuple[bytes, str]:
                 if len(data) + len(chunk) > _THUMBNAIL_MAX_BYTES:
                     raise HTTPException(status_code=502, detail="Thumbnail too large")
                 data.extend(chunk)
-    except httpx.RequestError as exc:
+    except httpx2.RequestError as exc:
         logger.warning("Thumbnail fetch failed for %s: %s", url, exc)
         raise HTTPException(status_code=502, detail="Thumbnail unavailable") from exc
     if not data:

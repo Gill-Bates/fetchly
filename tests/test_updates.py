@@ -8,7 +8,7 @@ import json
 import unittest
 from unittest import mock
 
-import httpx
+import httpx2
 
 from app.utils import updates
 
@@ -129,8 +129,8 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
 
 class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
-    def _client(handler) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    def _client(handler) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
 
     async def test_reads_newest_stable_build_from_newest_autobuild(self):
         tags = [
@@ -139,11 +139,11 @@ class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
             {"name": "autobuild-2026-10-25-13-00"},
         ]
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/tags"):
-                return httpx.Response(200, content=json.dumps(tags))
+                return httpx2.Response(200, content=json.dumps(tags))
             self.assertIn("autobuild-2026-10-26-14-25", str(request.url))
-            return httpx.Response(200, content=CHECKSUMS)
+            return httpx2.Response(200, content=CHECKSUMS)
 
         async with self._client(handler) as client:
             newest, series = await updates._fetch_latest_ffmpeg_build(client)
@@ -152,10 +152,10 @@ class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(series["8.1"], "n8.1.3-24-g92611900bb")
 
     async def test_failure_yields_unknown_without_affecting_other_components(self):
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if "BtbN" in str(request.url) or "FFmpeg-Builds" in str(request.url):
-                return httpx.Response(503)
-            return httpx.Response(200, content=json.dumps([{"tag_name": "v1.2.3"}]))
+                return httpx2.Response(503)
+            return httpx2.Response(200, content=json.dumps([{"tag_name": "v1.2.3"}]))
 
         async with self._client(handler) as client:
             results = await updates.asyncio.gather(
@@ -175,25 +175,25 @@ def _release_page(tags: list[str], body_bytes: int = 0) -> str:
 
 class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
-    def _client(handler) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler), headers=updates._HEADERS)
+    def _client(handler) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handler), headers=updates._HEADERS)
 
     async def test_large_release_notes_do_not_make_the_check_fail(self):
         # yt-dlp / deno ship ~50 KB of changelog per release; 20 of them were
         # ~1-1.6 MB and tripped the old 1 MiB response cap on every check.
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, content=_release_page(["2026.08.19", "2026.10.21"], 1_500_000))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(200, content=_release_page(["2026.08.19", "2026.10.21"], 1_500_000))
 
         async with self._client(handler) as client:
             key, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
         self.assertEqual((key, tag, retry), ("ytdlp", "2026.10.21", False))
 
     async def test_requests_stay_small_and_carry_user_agent_and_accept(self):
-        seen: list[httpx.Request] = []
+        seen: list[httpx2.Request] = []
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             seen.append(request)
-            return httpx.Response(200, content=_release_page(["v2.9.8"]))
+            return httpx2.Response(200, content=_release_page(["v2.9.8"]))
 
         async with self._client(handler) as client:
             await updates._fetch_latest_release(client, "denoland/deno")
@@ -202,8 +202,8 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("github", seen[0].headers["accept"])
 
     async def test_response_over_the_cap_is_still_rejected_as_transient(self):
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, content=_release_page(["1.0.0"], updates._MAX_API_RESPONSE_BYTES))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(200, content=_release_page(["1.0.0"], updates._MAX_API_RESPONSE_BYTES))
 
         async with self._client(handler) as client:
             _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
@@ -213,7 +213,7 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
     async def test_rate_limit_is_transient_and_not_found_is_not(self):
         for status, expected_retry in ((403, True), (429, True), (404, False)):
             with self.subTest(status=status):
-                async with self._client(lambda _request, code=status: httpx.Response(code)) as client:
+                async with self._client(lambda _request, code=status: httpx2.Response(code)) as client:
                     _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
                 self.assertIsNone(tag)
                 self.assertEqual(retry, expected_retry)
@@ -226,7 +226,7 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(updates, "_COMPONENT_TIMEOUT", 0.05),
             mock.patch.object(updates, "_fetch_latest_release", slow),
         ):
-            async with self._client(lambda _request: httpx.Response(200, content="[]")) as client:
+            async with self._client(lambda _request: httpx2.Response(200, content="[]")) as client:
                 _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
         self.assertIsNone(tag)
         self.assertTrue(retry)

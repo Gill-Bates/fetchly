@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
-import httpx
+import httpx2
 
 from .fs import get_data_dir
 
@@ -46,7 +46,7 @@ RETRY_TTL_SECONDS = 15 * 60
 # round costs ~10 of GitHub's 60 unauthenticated requests per hour and IP, so
 # 15 minutes keeps repeated clicks (across tabs, reloads, users) under it.
 REFRESH_COOLDOWN_SECONDS = 15 * 60
-# Hard ceiling on the whole concurrent fetch-all round. httpx's per-phase
+# Hard ceiling on the whole concurrent fetch-all round. httpx2's per-phase
 # timeout does not bound a redirect chain, so this is the real deadline every
 # /api/updates request can wait on via _lock.
 _TOTAL_FETCH_TIMEOUT = 20.0
@@ -184,7 +184,9 @@ _MAX_API_RESPONSE_BYTES = 4 * 1024 * 1024
 _MAX_FFMPEG_CHECKSUM_BYTES = 1024 * 1024
 
 
-async def _read_response_bytes(client: httpx.AsyncClient, url: str, *, max_bytes: int) -> tuple[httpx.Response, bytes]:
+async def _read_response_bytes(
+    client: httpx2.AsyncClient, url: str, *, max_bytes: int
+) -> tuple[httpx2.Response, bytes]:
     """Stream one response, rejecting it before it can exceed *max_bytes*."""
     async with client.stream("GET", url) as response:
         response.raise_for_status()
@@ -206,7 +208,7 @@ async def _read_response_bytes(client: httpx.AsyncClient, url: str, *, max_bytes
 
 
 async def _highest_stable_tag(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
     url: str,
     *,
     max_pages: int,
@@ -255,7 +257,7 @@ def _git_tag(entry: dict[str, Any]) -> str | None:
     return str(entry.get("name") or "").strip()
 
 
-async def _fetch_latest_release(client: httpx.AsyncClient, repo: str) -> str | None:
+async def _fetch_latest_release(client: httpx2.AsyncClient, repo: str) -> str | None:
     """Return the highest published, non-prerelease release tag of *repo*.
 
     Not ``/releases/latest``: that honours only the prerelease flag, which
@@ -270,7 +272,7 @@ async def _fetch_latest_release(client: httpx.AsyncClient, repo: str) -> str | N
     )
 
 
-async def _fetch_latest_tag(client: httpx.AsyncClient, repo: str) -> str | None:
+async def _fetch_latest_tag(client: httpx2.AsyncClient, repo: str) -> str | None:
     """Return the highest stable version tag of a repo.
 
     fetchly ships from Git tags (a GitHub Release may lag or never appear), so
@@ -319,7 +321,7 @@ def _parse_ffmpeg_builds(checksums: str) -> dict[str, str]:
 
 
 async def _fetch_latest_ffmpeg_build(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
 ) -> tuple[str | None, dict[str, str]]:
     """Return ``(newest build, {series: build})`` of the newest usable autobuild.
 
@@ -354,7 +356,7 @@ async def _fetch_latest_ffmpeg_build(
 
 
 async def _fetch_component(
-    client: httpx.AsyncClient, key: str, component: _Component
+    client: httpx2.AsyncClient, key: str, component: _Component
 ) -> tuple[str, str | None, bool, dict[str, str]]:
     """Fetch the newest upstream version of one component.
 
@@ -378,7 +380,7 @@ async def _fetch_component(
             _COMPONENT_TIMEOUT,
         )
         return key, None, True, {}
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         # 404 = not reachable (private/renamed/removed); anything else (403, 5xx)
         # is transient and worth a sooner retry.
         retry = exc.response.status_code != 404
@@ -389,7 +391,7 @@ async def _fetch_component(
             exc,
         )
         return key, None, retry, {}
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         logger.warning("Update check for %s failed: %s", component.repo, exc)
         return key, None, True, {}
     return key, tag, False, series
@@ -409,7 +411,7 @@ async def _fetch_all(
     older ``checked_at``) and marks the round incomplete. A 404 drops any
     stale entry without holding back the round. Unknown components are dropped.
     """
-    async with httpx.AsyncClient(
+    async with httpx2.AsyncClient(
         timeout=_REQUEST_TIMEOUT,
         follow_redirects=True,
         max_redirects=3,

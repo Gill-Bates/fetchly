@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from app.utils import db
 from app.utils.platform import (
@@ -312,12 +312,12 @@ class CanonicalUrlTests(unittest.TestCase):
 
 class ShortLinkResolutionTests(unittest.TestCase):
     def _resolve(self, location: str) -> str:
-        def client(**kwargs: object) -> httpx.Client:
-            redirect = httpx.MockTransport(lambda _: httpx.Response(302, headers={"location": location}))
+        def client(**kwargs: object) -> httpx2.Client:
+            redirect = httpx2.MockTransport(lambda _: httpx2.Response(302, headers={"location": location}))
             return real_client(transport=redirect)
 
-        real_client = httpx.Client
-        with patch("app.utils.ytdlp.httpx.Client", client):
+        real_client = httpx2.Client
+        with patch("app.utils.ytdlp.httpx2.Client", client):
             return source_args("https://on.soundcloud.com/abc123")[-1]
 
     def test_short_link_resolves_only_to_a_single_track(self) -> None:
@@ -332,13 +332,13 @@ class FacebookResolutionTests(unittest.TestCase):
     URL = "https://fb.watch/abc123/"
 
     def _resolve(self, location: str) -> str:
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "fb.watch":
-                return httpx.Response(302, headers={"location": location})
-            return httpx.Response(200)
+                return httpx2.Response(302, headers={"location": location})
+            return httpx2.Response(200)
 
-        client = httpx.Client(transport=httpx.MockTransport(handler))
-        with patch("app.utils.ytdlp.httpx.Client", return_value=client):
+        client = httpx2.Client(transport=httpx2.MockTransport(handler))
+        with patch("app.utils.ytdlp.httpx2.Client", return_value=client):
             return source_args(self.URL)[-1]
 
     def test_target_is_followed_to_a_single_video(self) -> None:
@@ -387,13 +387,13 @@ class CanonicalVideoLinkTests(unittest.TestCase):
 
 class RedditResolutionTests(unittest.TestCase):
     def _resolve(self, location: str) -> str:
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "v.redd.it":
-                return httpx.Response(302, headers={"location": location})
-            return httpx.Response(200)
+                return httpx2.Response(302, headers={"location": location})
+            return httpx2.Response(200)
 
-        client = httpx.Client(transport=httpx.MockTransport(handler))
-        with patch("app.utils.ytdlp.httpx.Client", return_value=client):
+        client = httpx2.Client(transport=httpx2.MockTransport(handler))
+        with patch("app.utils.ytdlp.httpx2.Client", return_value=client):
             return source_args("https://v.redd.it/zv89llsvexdz")[-1]
 
     def test_target_is_followed_only_to_a_reddit_post(self) -> None:

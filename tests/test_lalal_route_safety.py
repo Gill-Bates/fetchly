@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import httpx
+import httpx2
 from fastapi import HTTPException
 from gillbates_lalal import LalalError, LalalUnavailableError
 
@@ -148,7 +148,7 @@ class LalalCredentialValidationTests(unittest.TestCase):
         return raised.exception
 
     def test_transient_errors_never_report_an_invalid_key(self) -> None:
-        for error in (LalalUnavailableError("HTTP 429"), httpx.ConnectError("down")):
+        for error in (LalalUnavailableError("HTTP 429"), httpx2.ConnectError("down")):
             with self.subTest(error=type(error).__name__):
                 self.assertEqual(self._activate(error).status_code, 503)
 

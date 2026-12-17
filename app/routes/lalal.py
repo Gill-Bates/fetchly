@@ -19,7 +19,7 @@ from pathlib import Path
 from time import time
 from typing import Annotated, Any, Literal
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -544,7 +544,7 @@ async def api_lalal_status(force_refresh: bool = False, _user: str = Depends(req
         try:
             async with client:
                 quota = await asyncio.wait_for(client.check_quota(), timeout=20.0)
-        except (LalalUnavailableError, TimeoutError, httpx.HTTPError, OSError) as exc:
+        except (LalalUnavailableError, TimeoutError, httpx2.HTTPError, OSError) as exc:
             logger.warning("Lalal.ai validation unavailable: %s", exc)
             token_valid = last_known_valid
             minutes_left = last_known_minutes
@@ -611,9 +611,9 @@ async def api_lalal_auth_activation_key(
     try:
         async with client:
             quota = await asyncio.wait_for(client.check_quota(), timeout=20.0)
-    except (TimeoutError, httpx.TimeoutException) as exc:
+    except (TimeoutError, httpx2.TimeoutException) as exc:
         raise HTTPException(status_code=504, detail="Lalal.ai validation timed out") from exc
-    except (LalalUnavailableError, httpx.RequestError, OSError) as exc:
+    except (LalalUnavailableError, httpx2.RequestError, OSError) as exc:
         logger.warning("Lalal activation-key validation unavailable: %s", exc)
         raise HTTPException(status_code=503, detail="Lalal.ai is temporarily unavailable") from exc
     except LalalError as exc:
