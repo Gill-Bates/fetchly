@@ -108,4 +108,4 @@ Then open `http://127.0.0.1:8000`. Pages rebuild on save.
 ## License
 
 By contributing, you agree that your contribution is licensed under the project's
-[MIT license](https://github.com/Gill-Bates/fetchly/blob/main/LICENSE).
+[Mozilla Public License 2.0](https://github.com/Gill-Bates/fetchly/blob/main/LICENSE).

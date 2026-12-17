@@ -197,7 +197,6 @@ ENV VIRTUAL_ENV=/venv \
 COPY pyproject.toml constraints*.txt ./
 
 COPY --from=essentia /wheels /tmp/essentia-wheels
-COPY --from=libs /wheels /tmp/libs-wheels
 
 # beat-this depends on torch and torchaudio; from PyPI both resolve to the CUDA
 # build and the image grows by several gigabytes for GPU code that never runs.
@@ -227,13 +226,14 @@ ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu
 # A missing wheel is a hard error, not a fallback to PyPI: falling back is
 # exactly how the two architectures would silently drift apart again.
 #
-# The gillbates-* packages arrive as wheels from the libs stage (private git
+# The gillbates-* packages arrive as wheels bind-mounted from the libs stage (private git
 # tags, built in parallel with essentia); their requirement lines are dropped
 # below so pip cannot fetch them from git again, and the wheels are installed
 # in the same resolution as the rest of the manifest. pip compiles bytecode for
 # their stubs even with PYTHONDONTWRITEBYTECODE; it is removed again right after
 # the install, because the allowlist and the public cache scan treat it as a leak.
-RUN set -euo pipefail; \
+RUN --mount=type=bind,from=libs,source=/wheels,target=/tmp/libs-wheels \
+    set -euo pipefail; \
     python -m venv "$VIRTUAL_ENV"; \
     pinned=(); \
     if [[ -f constraints.txt ]]; then \
@@ -276,7 +276,7 @@ RUN set -euo pipefail; \
     pip install --no-cache-dir "${pinned[@]}" -r /tmp/requirements.txt "${libs_wheels[@]}"; \
     find "$VIRTUAL_ENV" -type d -name __pycache__ -path '*/gillbates_*' -prune -exec rm -rf {} +; \
     rm -f /tmp/requirements.txt; \
-    rm -rf /tmp/essentia-wheels /tmp/libs-wheels; \
+    rm -rf /tmp/essentia-wheels; \
     python -c 'import gillbates_country_flags, gillbates_geoip, gillbates_lalal, gillbates_logging, gillbates_shutdown_handler'; \
     python -c "from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
     python -c 'import torch; assert torch.version.cuda is None, f"CUDA build selected: {torch.version.cuda}"; print("torch", torch.__version__, "(cpu)")'
