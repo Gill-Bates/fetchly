@@ -3,17 +3,8 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
-// Browser contract matrix (DESIGN.md 10.2): main.js wiring, dialog reuse on the
-// vendored Bootstrap, keyboard focus, focus-ring contrast, tab keys and forced
-// colours, per engine. A combination that cannot run is recorded as
-// unsupported with its reason; it is never counted as passed.
-//
-//   UI_LINT_BASE_URL, UI_LINT_USERNAME, UI_LINT_PASSWORD  as run-ui-lint.mjs
-//   UI_LINT_LOGIN_BASE_URL  server with authentication on, for the login page
-//   UI_LINT_JOB_ID    job page fixture (a finished job)
-//   UI_LINT_BROWSERS  comma list of chromium, firefox, webkit
-//   UI_LINT_OUTPUT_DIR  where results.json is written
-
+// Runs the browser contract checks per engine; a combination that cannot run
+// is recorded as unsupported, never as passed.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -3,12 +3,8 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
-// Page-level contract checks that need a real engine and the real DOM:
-// main.js button wiring (DC-BTN-5, DC-DASH-2, DC-LIVE-3), dialog reuse on the
-// vendored Bootstrap (DC-MODAL-5), focus indicators (DC-FOCUS-1/2), settings
-// tab keys (DC-TAB-3) and forced colours (DC-MOTION-2). Each check returns
-// `{ id, ok, detail }` records; none throws on a failed assertion.
-
+// Contract checks that need a real engine and the real DOM; each returns
+// `{ id, ok, detail }` and none throws on a failed assertion.
 import { contrastRatio, flattenColor, parseCssColor } from './contrast.mjs';
 
 const WIRING_URL_A = 'https://www.youtube.com/watch?v=AAAAAAAAAAA';

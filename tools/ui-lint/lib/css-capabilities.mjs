@@ -3,10 +3,8 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
-// style.css depends on `:has()` (DC-OWN-1 shell rules, body.modal-open scroll
-// lock). An engine without it drops those rules silently, so a profile that
-// needs it must prove support in the page instead of assuming it.
-
+// An engine without :has() drops style.css rules silently, so a profile that
+// needs it must prove support in the page.
 /**
  * CSS features a profile can require. `query` is evaluated with
  * `CSS.supports()` inside the engine under test.

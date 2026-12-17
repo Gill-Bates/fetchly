@@ -3,10 +3,8 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
-// Pure parts of the browser contract checks: CSS capability probing (a profile
-// whose engine lacks :has() must fail, not skip), the contrast maths behind the
-// focus-ring measurement, and the engine matrix.
-
+// Pure parts of the browser contract checks: capability probing, contrast
+// maths and the engine matrix.
 import assert from "node:assert/strict";
 import test from "node:test";
 

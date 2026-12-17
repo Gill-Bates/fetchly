@@ -20,7 +20,7 @@ This is a **separate tool with its own npm package and its own browsers**, not p
 | `lib/css-capabilities.mjs` | `CSS_CAPABILITIES` (`:has()`), `probeCssCapabilities()`; every `DEVICE_PROFILES` entry lists `cssCapabilities` and `run-ui-lint.mjs` fails a view whose engine lacks one |
 | `lib/contrast.mjs` | WCAG contrast ratio helpers for the focus-ring measurement |
 | `lib/browser-contracts.mjs` | Page checks: `main.js` preview wiring, dialog reuse on vendored Bootstrap, Tab focus indicators, `--focus-ring` contrast, settings tab keys, forced-colors borders |
-| `run-browser-contracts.mjs` | `npm run ui-lint:contracts`: runs those checks per engine (`CONTRACT_MATRIX`, incl. forced-colors rows); `UI_LINT_LOGIN_BASE_URL` points the login page at a server with authentication on; combinations that cannot run are listed as UNSUPPORTED |
+| `run-browser-contracts.mjs` | `npm run ui-lint:contracts`: runs those checks per engine (`CONTRACT_MATRIX`, incl. forced-colors rows); `UI_LINT_LOGIN_BASE_URL` points the login page at a server with authentication on, `UI_LINT_JOB_ID` names a finished job for the job page, `UI_LINT_BROWSERS` is a comma list of chromium, firefox, webkit and `UI_LINT_OUTPUT_DIR` receives `results.json`; combinations that cannot run are listed as UNSUPPORTED |
 | `lib/source-contracts.mjs` | The rules `check-source-contracts.mjs` applies |
 | `package.json` | Dependencies: `playwright`, `@axe-core/playwright`, `pixelmatch`, `pngjs`. Scripts: `audit`, `install:browsers`. **No `test` script.** |
 
