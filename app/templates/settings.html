@@ -520,6 +520,8 @@
 
             <section class="settings-group tab-pane fade" id="settingsIntegrationsPanel" role="tabpanel"
                 aria-labelledby="settingsIntegrationsTab" tabindex="0">
+                <div class="integrations-layout">
+                <div class="integrations-col integrations-col--lalal">
                 <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">extension</span>
                     Lalal.ai
@@ -629,7 +631,10 @@
                     </div>
                 </div>
 
-                <h2 class="settings-panel-title fw-semibold mb-3 mt-4 d-flex align-items-center gap-1"
+                </div>
+
+                <div class="integrations-col integrations-col--platforms">
+                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1"
                     id="platformListTitle">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">public</span>
                     Platforms
@@ -676,7 +681,10 @@
                     </div>
                 </div>
 
-                <h2 class="settings-panel-title fw-semibold mb-3 mt-4 d-flex align-items-center gap-1">
+                </div>
+
+                <div class="integrations-col integrations-col--cookies">
+                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">cookie</span>
                     Cookies
                 </h2>
@@ -688,7 +696,7 @@
                             <div>
                                 <div class="settings-section cookie-tile-section"
                                     data-cookie-platform="{{ platform.id }}">
-                                    <div class="cookie-tile-header mb-3">
+                                    <div class="cookie-tile-header">
                                         <span class="platform-pill platform-pill--{{ platform.id }} cookie-tile-logo"
                                             aria-hidden="true">
                                             <span class="platform-pill__icon platform-pill__icon--{{ platform.id }}"
@@ -748,6 +756,8 @@
                         </div>
                     </div>
                     {% endfor %}
+                </div>
+                </div>
                 </div>
             </section>
 

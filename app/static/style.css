@@ -262,7 +262,6 @@
     --cbecdff-a90: rgb(190 205 255 / 0.9);
     --cc6d2ff-a70: rgb(198 210 255 / 0.7);
     --cc7d2fe-a90: rgb(199 210 254 / 0.9);
-    --ce5e7eb-a16: rgb(229 231 235 / 0.16);
     --ce8edf7-a35: rgb(232 237 247 / 0.35);
     --cf87171-a25: rgb(248 113 113 / 0.25);
     --cffc107-a12: rgb(255 193 7 / 0.12);
@@ -2293,6 +2292,7 @@ html body .text-muted {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    margin-bottom: var(--space-3);
     padding: var(--space-3);
     border-radius: var(--radius-md);
     border: 1px solid var(--border);
@@ -2329,6 +2329,85 @@ html body .text-muted {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+}
+
+/* Integrations tab: stacked below 1200px, three columns (Lalal.ai | platforms |
+   cookies) from there so the whole tab fits a 1280x720 viewport without scrolling. */
+.integrations-layout {
+    display: grid;
+    gap: var(--space-5);
+}
+
+.integrations-col {
+    min-width: 0;
+}
+
+@media (min-width: 1200px) {
+    .integrations-layout {
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr) minmax(0, 1.15fr);
+        align-items: start;
+        gap: var(--space-4);
+    }
+
+    .integrations-col--lalal .lalal-tile-body {
+        flex-direction: column;
+    }
+
+    .integrations-col--lalal .lalal-tile-col--analysis {
+        border-top: 1px solid var(--border);
+        padding-top: var(--space-3);
+    }
+
+    .integrations-col .platform-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: var(--space-4);
+    }
+
+    .integrations-col .platform-list__row {
+        min-height: 2.75rem;
+        padding-block: 0;
+    }
+
+    .integrations-col .platform-list__toggle .form-check-label,
+    .integrations-col .platform-list__meta {
+        line-height: 1.25;
+    }
+
+    #cookieTiles.settings-grid--cols-2 {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-2);
+    }
+
+    #cookieTiles .ui-card {
+        padding: var(--space-3);
+    }
+
+    .cookie-tile-section {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "header header"
+            "summary actions";
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+    }
+
+    .cookie-tile-header {
+        grid-area: header;
+        margin-bottom: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+
+    .cookie-tile-summary {
+        grid-area: summary;
+    }
+
+    .cookie-tile-actions {
+        grid-area: actions;
+        justify-content: flex-end;
+    }
 }
 
 /* Sits under the connect buttons, inside the column .lalal-tile-actions, so it
@@ -3763,7 +3842,7 @@ td[data-label="Title"] {
     padding: 0;
     display: inline-grid;
     place-items: center;
-    border: 1px solid var(--ce5e7eb-a16);
+    border: 1px solid;
     border-color: color-mix(in srgb, var(--text) 16%, transparent);
     border-radius: 10px;
     background:
@@ -4843,7 +4922,8 @@ td:last-child {
     padding: 1.5rem 1rem;
     text-align: center;
     border-radius: var(--radius-lg);
-    border: 1px solid var(--green-a28);
+    border: 1px solid;
+    border-color: var(--green-a28);
     background: var(--green-a8);
 }
 

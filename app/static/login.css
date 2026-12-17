@@ -132,7 +132,8 @@ body::after {
     border-radius: 24px;
     background: linear-gradient(180deg, var(--c111827-a90), var(--navy-a82));
     background-color: var(--login-card-bg);
-    border: 1px solid var(--white-a10);
+    border: 1px solid;
+    border-color: var(--white-a10);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     box-shadow: 0 22px 60px var(--black-a44),
@@ -185,7 +186,8 @@ body::after {
     height: 48px;
     border-radius: 10px;
     background: var(--navy-a95);
-    border: 1px solid var(--white-a8);
+    border: 1px solid;
+    border-color: var(--white-a8);
     color: var(--login-text);
     box-shadow: none;
     font-size: 16px;

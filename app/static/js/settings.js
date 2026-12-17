@@ -2296,7 +2296,7 @@ async function loadHostStats() {
  * The row is server-rendered, so this only has to catch what changed while
  * the page stayed open -- a statistics reset, or jobs removed.
  */
-async function refreshJobStats() {
+export async function refreshJobStats() {
     const row = document.querySelector(".settings-job-stats");
     // style.css owns the breakpoint: it hides this row wherever the dashboard shows the tiles.
     if (!row || window.getComputedStyle(row).display === "none") return;

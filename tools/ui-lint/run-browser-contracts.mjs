@@ -61,7 +61,11 @@ export async function runMatrixRow(browser, row, env) {
     };
 
     const options = { ...createContextOptions(row.device), ...(row.forcedColors ? { forcedColors: 'active' } : {}) };
-    const context = await browser.newContext(options);
+    // The login page redirects an authenticated visitor, so its checks get a context of their own.
+    const loginContext = await browser.newContext(options);
+    loginContext.setDefaultTimeout(10000);
+    // One login serves every row: the login route allows 5 submits per minute.
+    const context = await browser.newContext({ ...options, ...(env.session ? { storageState: env.session } : {}) });
     context.setDefaultTimeout(10000);
     try {
         const probeForced = async (page, pageName) => {
@@ -77,7 +81,7 @@ export async function runMatrixRow(browser, row, env) {
             { label: pageName, maxTabs, forcedColors: row.forcedColors, ...extra },
         );
 
-        await scenario('login', context, async (page) => {
+        await scenario('login', loginContext, async (page) => {
             await page.goto(`${env.loginBaseUrl}/login`, { waitUntil: 'domcontentloaded' });
             await page.waitForSelector('#login-form');
             add('login', cssCapabilityFailures(await probeCssCapabilities(page, ['has']), row.engine)
@@ -93,6 +97,7 @@ export async function runMatrixRow(browser, row, env) {
                 unsupported.push({ row: row.name, page: 'login-submit', reason: 'no credentials given; the app under test has authentication off' });
                 return;
             }
+            if (env.session) return;
             await page.goto(`${env.baseUrl}/login`, { waitUntil: 'domcontentloaded' });
             // The login form rejects a submit younger than one second (hidden captcha).
             await page.waitForTimeout(1500);
@@ -102,6 +107,7 @@ export async function runMatrixRow(browser, row, env) {
                 page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 10000 }),
                 page.click('#submit-btn'),
             ]);
+            env.session = await context.storageState();
         });
 
         if (!row.forcedColors) {
@@ -136,6 +142,7 @@ export async function runMatrixRow(browser, row, env) {
         }
     } finally {
         await context.close();
+        await loginContext.close();
     }
     return { results, unsupported };
 }

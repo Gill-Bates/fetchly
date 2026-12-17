@@ -167,3 +167,47 @@ test("createLatestGuard keeps a read current until a newer one starts", () => {
     startRead();
     assert.equal(isLatest(), false);
 });
+test("refreshJobStats renders only the latest of overlapping reads", async () => {
+    const writes = [];
+    const makeNode = () => ({
+        hidden: false,
+        set textContent(value) {
+            writes.push(value);
+        },
+    });
+    const valueNode = makeNode();
+    const unitNode = makeNode();
+    const card = {
+        dataset: { statKey: "total_jobs" },
+        querySelector: (selector) => (selector === "[data-stat-value]" ? valueNode : unitNode),
+    };
+    const row = { querySelectorAll: () => [card] };
+    const savedDocument = { ...globalThis.document };
+    const savedFetch = globalThis.fetch;
+    const resolvers = [];
+    globalThis.window = {
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        addEventListener() {},
+        getComputedStyle: () => ({ display: "grid" }),
+    };
+    globalThis.document.getElementById = () => null;
+    globalThis.document.querySelectorAll = () => [];
+    globalThis.document.querySelector = (selector) => (selector === ".settings-job-stats" ? row : null);
+    globalThis.fetch = () => new Promise((resolve) => resolvers.push(resolve));
+    try {
+        const { refreshJobStats } = await import("../../app/static/js/settings.js");
+        const first = refreshJobStats();
+        const second = refreshJobStats();
+        await new Promise((resolve) => setImmediate(resolve));
+        for (const resolve of resolvers) {
+            resolve(new Response(JSON.stringify({ total_jobs: 7 }), { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        await Promise.all([first, second]);
+        assert.deepEqual(writes, ["7", ""]);
+    } finally {
+        globalThis.fetch = savedFetch;
+        delete globalThis.window;
+        for (const key of ["getElementById", "querySelectorAll"]) delete globalThis.document[key];
+        globalThis.document.querySelector = savedDocument.querySelector;
+    }
+});
