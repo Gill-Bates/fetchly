@@ -18,6 +18,8 @@ build context, and it reads ``[project].dependencies`` with tomllib itself.
     # The web stack without the multi-gigabyte audio toolchain, with or without the dev tooling:
     python tools/pyproject-deps.py --profile web
     python tools/pyproject-deps.py --profile ci
+    # Without the private gillbates-* packages, which CI installs from the prebuilt wheels:
+    python tools/pyproject-deps.py --profile ci --without-private
     python tools/pyproject-deps.py \
         --exclude torch --exclude torchaudio --exclude beat-this --exclude essentia
 """
@@ -88,6 +90,11 @@ def main() -> int:
         metavar="NAME",
         help="drop this distribution from the output; repeatable",
     )
+    parser.add_argument(
+        "--without-private",
+        action="store_true",
+        help="drop the private gillbates-* packages; the caller installs their prebuilt wheels",
+    )
     args = parser.parse_args()
     if args.profile and (args.group or args.exclude):
         parser.error("--profile cannot be combined with a group or --exclude")
@@ -104,7 +111,10 @@ def main() -> int:
         raise SystemExit(f"--exclude names nothing in the manifest: {', '.join(sorted(unknown))}")
 
     for requirement in requirements:
-        if requirement_name(requirement) not in excluded:
+        name = requirement_name(requirement)
+        if args.without_private and name.startswith("gillbates-"):
+            continue
+        if name not in excluded:
             print(requirement)
     return 0
 

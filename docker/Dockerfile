@@ -110,51 +110,10 @@ ARG FFTW_MD5=""
 RUN : "${TARGETARCH:?must be provided by BuildKit - build with DOCKER_BUILDKIT=1 or docker buildx}" && \
     /opt/essentia-build/build-essentia.sh /wheels
 
-FROM ${PYTHON_BASE} AS libs
-
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-ARG APT_CACHE_DATE
-
-# The private gillbates-* packages compile C extensions. They build here, in
-# parallel with the ffmpeg and essentia stages, instead of one after another in
-# the builder once essentia is done. Only the wheels leave this stage; the
-# token and git stay behind.
-RUN echo "APT cache: ${APT_CACHE_DATE}" && \
-    apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    build-essential \
-    ca-certificates \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
-COPY pyproject.toml ./
-COPY docker/check_private_packages.py /opt/check_private_packages.py
-
-# The packages come from the private Gill-Bates/python-libraries repository by
-# git tag. The token is a BuildKit secret
-# (`--secret id=python_libraries_token,env=RELEASE_TOKEN`), never ARG or ENV; a
-# credential helper scoped to that repository hands it to git for this RUN only.
-# --no-deps: the builder resolves their dependencies together with the rest of
-# the manifest, against the release constraints. The allowlist check below fails
-# the build before anything leaves this stage, and so before any layer reaches
-# the exported registry cache.
-RUN --mount=type=secret,id=python_libraries_token,required=true \
-    set -euo pipefail; \
-    export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
-        GIT_CONFIG_KEY_0=credential.https://github.com/Gill-Bates/python-libraries.git.helper \
-        GIT_CONFIG_VALUE_0='!f() { echo username=x-access-token; echo "password=$(cat /run/secrets/python_libraries_token)"; }; f' \
-        GIT_CONFIG_KEY_1=credential.useHttpPath GIT_CONFIG_VALUE_1=true; \
-    python -c 'import tomllib; print("\n".join(r for r in tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"] if r.lower().startswith("gillbates-")))' \
-        > /tmp/private-requirements.txt; \
-    expected="$(wc -l < /tmp/private-requirements.txt)"; \
-    (( expected > 0 )) || { echo "pyproject.toml lists no gillbates-* requirement" >&2; exit 1; }; \
-    tr '\n' '\0' < /tmp/private-requirements.txt \
-        | xargs -0 -n1 -P"$expected" pip wheel --no-cache-dir --no-deps --wheel-dir /wheels; \
-    built="$(find /wheels -name 'gillbates_*.whl' | wc -l)"; \
-    (( built == expected )) || { echo "built ${built} gillbates wheels, expected ${expected}" >&2; exit 1; }; \
-    python /opt/check_private_packages.py --require-stripped wheels /wheels; \
-    rm -f /tmp/private-requirements.txt
+# The private gillbates-* wheels are built and checked once per run and architecture by
+# docker/Dockerfile.wheels; CI and `tools/docker-build.sh` supply them as the named build
+# context `wheels`. This empty default only keeps the stage resolvable for `docker build --check`.
+FROM scratch AS wheels
 
 FROM ${PYTHON_BASE} AS builder
 
@@ -226,13 +185,13 @@ ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu
 # A missing wheel is a hard error, not a fallback to PyPI: falling back is
 # exactly how the two architectures would silently drift apart again.
 #
-# The gillbates-* packages arrive as wheels bind-mounted from the libs stage (private git
-# tags, built in parallel with essentia); their requirement lines are dropped
+# The gillbates-* packages arrive as the prebuilt, checked wheels of the `wheels` build context
+# (the ones CI tested); their requirement lines are dropped
 # below so pip cannot fetch them from git again, and the wheels are installed
 # in the same resolution as the rest of the manifest. pip compiles bytecode for
 # their stubs even with PYTHONDONTWRITEBYTECODE; it is removed again right after
 # the install, because the allowlist and the public cache scan treat it as a leak.
-RUN --mount=type=bind,from=libs,source=/wheels,target=/tmp/libs-wheels \
+RUN --mount=type=bind,from=wheels,target=/tmp/libs-wheels \
     set -euo pipefail; \
     python -m venv "$VIRTUAL_ENV"; \
     pinned=(); \
@@ -264,7 +223,7 @@ RUN --mount=type=bind,from=libs,source=/wheels,target=/tmp/libs-wheels \
         { echo "a gillbates requirement survived the drop - pip would fetch it from git again" >&2; exit 1; }; \
     libs_wheels=(/tmp/libs-wheels/gillbates_*.whl); \
     (( ${#libs_wheels[@]} > 0 )) || \
-        { echo "no gillbates wheel came from the libs stage" >&2; exit 1; }; \
+        { echo "no gillbates wheel in the wheels build context" >&2; exit 1; }; \
     cat /tmp/requirements.txt; \
     mapfile -t torch_specs < <(grep -iE '^(torch|torchaudio)([[:space:]]*[<>=!~;@[].*)?$' /tmp/requirements.txt); \
     (( ${#torch_specs[@]} == 2 )) || \

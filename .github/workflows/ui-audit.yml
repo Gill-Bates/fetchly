@@ -54,6 +54,8 @@ on:
       - 'run.py'
       - 'pyproject.toml'
       - '.github/workflows/ui-audit.yml'
+      - '.github/workflows/wheels.yml'
+      - 'docker/Dockerfile.wheels'
 
 permissions:
   contents: read
@@ -63,10 +65,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only the amd64 wheels are needed: the audit runs on one runner and ships nothing.
+  wheels:
+    name: Wheels
+    # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/wheels.yml
+    with:
+      platforms: '[{"arch":"amd64","runner":"ubuntu-latest","platform":"linux/amd64"}]'
+    permissions:
+      contents: read
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
   audit:
     name: Playwright UI audit
-    # Fork pull requests get no repository secrets, so the private git dependencies cannot be installed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: wheels
     # Named, not ubuntu-latest, and on 26.04 ahead of the migration
     # (actions/runner-images#14748). The pixel comparison in
     # tools/ui-lint/lib/browser-utils.mjs diffs two screenshots taken in the
@@ -118,24 +132,23 @@ jobs:
           cache: npm
           cache-dependency-path: tools/ui-lint/package-lock.json
 
+      - name: Download wheels
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: wheels-amd64
+          path: ${{ runner.temp }}/wheels
+
       # The web profile drops the gigabytes of audio toolchain, which no page the audit opens touches.
+      # The gillbates-* packages come from the prebuilt wheels: no git, no token.
       - name: Install Python dependencies
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          WHEELS_DIR: ${{ runner.temp }}/wheels
         run: |
           set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret (not available to pull requests from forks)}"
-          # The empty first helper resets any runner helper; the token helper is scoped to the
-          # python-libraries URL (useHttpPath makes git match the path, as in docker/Dockerfile).
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          export GIT_CONFIG_KEY_1=credential.https://github.com/Gill-Bates/python-libraries.git.helper
-          # shellcheck disable=SC2016 # expanded by git's helper shell at call time, not here
-          export GIT_CONFIG_VALUE_1='!f() { echo username=x-access-token; echo "password=${RELEASE_TOKEN}"; }; f'
-          export GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true
           python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile web > requirements-audit.txt
+          python tools/pyproject-deps.py --profile web --without-private > requirements-audit.txt
           cat requirements-audit.txt
-          pip install -r requirements-audit.txt
+          pip install -r requirements-audit.txt "${WHEELS_DIR}"/gillbates_*.whl
 
       # app/main.py:_check_dependencies() aborts the lifespan when yt-dlp or
       # ffmpeg is missing from PATH, so the server would never come up without

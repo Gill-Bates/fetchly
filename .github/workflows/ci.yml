@@ -6,7 +6,8 @@
 # and docker-build.yml calls it (workflow_call) so a release tag is gated by
 # exactly the same checks. Gates on linting, the source-level UI contracts,
 # pytest, npm test, the container entrypoint and Dockerfile, the workflow files
-# themselves, and the single-manifest invariant.
+# themselves, and the single-manifest invariant. The private gillbates-* wheels are built once
+# per run and architecture (wheels.yml); pytest installs them and docker-build.yml ships them.
 #
 
 name: CI
@@ -74,10 +75,20 @@ jobs:
       - name: Ruff format
         run: ruff format --check --diff .
 
+  # Built once here; the tests below and, in a release, the images use exactly these wheels.
+  wheels:
+    name: Wheels
+    # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/wheels.yml
+    permissions:
+      contents: read
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
   python:
     name: pytest
-    # Fork pull requests get no repository secrets, so the private git dependencies cannot be installed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: wheels
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -94,28 +105,28 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      # The wheels of this run's native amd64 leg, the build the image takes; the other
+      # architecture is covered by the arm64 build and the image smoke test.
+      - name: Download wheels
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: wheels-amd64
+          path: ${{ runner.temp }}/wheels
+
       # The tests import the app, so the web stack has to be present, but not the
       # gigabytes of audio toolchain: the ci profile of pyproject-deps.py drops it.
-      # The gillbates-* packages are private git dependencies: the token reaches git only through
-      # a credential helper reading this step's environment, never a URL or a file.
+      # The gillbates-* packages come from the prebuilt wheels: no git, no token.
       - name: Install dependencies
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          WHEELS_DIR: ${{ runner.temp }}/wheels
         run: |
           set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret}"
-          # The empty first helper resets any runner helper; the token helper is scoped to the
-          # python-libraries URL (useHttpPath makes git match the path, as in docker/Dockerfile).
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          export GIT_CONFIG_KEY_1=credential.https://github.com/Gill-Bates/python-libraries.git.helper
-          # shellcheck disable=SC2016 # expanded by git's helper shell at call time, not here
-          export GIT_CONFIG_VALUE_1='!f() { echo username=x-access-token; echo "password=${RELEASE_TOKEN}"; }; f'
-          export GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true
           python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile ci > requirements-ci.txt
+          python tools/pyproject-deps.py --profile ci --without-private > requirements-ci.txt
           cat requirements-ci.txt
-          pip install --only-binary=:all: -r requirements-ci.txt
+          pip install --only-binary=:all: -r requirements-ci.txt "${WHEELS_DIR}"/gillbates_*.whl
           pip check
+          python -c 'import gillbates_country_flags, gillbates_geoip, gillbates_lalal, gillbates_logging, gillbates_shutdown_handler'
 
       # The real-ffmpeg tests in test_mp3_tags.py need ffmpeg and ffprobe on PATH.
       - name: Install ffmpeg

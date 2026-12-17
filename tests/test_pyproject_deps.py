@@ -46,6 +46,13 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(web & {"pytest", "ruff", "torch", "torchaudio", "beat-this", "essentia"})
         self.assertEqual(_names(_run("--profile", "ci")) - web, _names(_run("dev")))
 
+    def test_without_private_drops_only_the_gillbates_packages(self) -> None:
+        for profile in ("web", "ci"):
+            with self.subTest(profile=profile):
+                full = _names(_run("--profile", profile))
+                public = _names(_run("--profile", profile, "--without-private"))
+                self.assertTrue(any(n.startswith("gillbates-") for n in full))
+                self.assertEqual(full - public, {n for n in full if n.startswith("gillbates-")})
     def test_profile_rejects_a_group_or_manual_excludes(self) -> None:
         for profile in ("web", "ci"):
             for extra in (["dev"], ["--exclude", "torch"]):

@@ -493,6 +493,14 @@ jobs:
         with:
           name: constraints
 
+      # The wheels the CI gate of this run built and tested for this architecture; the image
+      # installs exactly these and never rebuilds them.
+      - name: Download wheels
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: wheels-${{ matrix.arch }}
+          path: ${{ runner.temp }}/wheels
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -510,13 +518,12 @@ jobs:
       - name: Build image for smoke tests
         env:
           VCS_REF: ${{ github.sha }}
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          WHEELS_DIR: ${{ runner.temp }}/wheels
         run: |
           set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret}"
           docker buildx build \
             --pull \
-            --secret id=python_libraries_token,env=RELEASE_TOKEN \
+            --build-context "wheels=${WHEELS_DIR}" \
             --platform "${{ matrix.platform }}" \
             --target runtime \
             --load \
@@ -645,9 +652,8 @@ jobs:
           docker exec -i "${{ matrix.container_name }}" \
             python - --require-stripped tree /venv/lib/python3.14/site-packages < docker/check_private_packages.py
 
-      # mode=max exports every stage, and the cache tag is public. The libs
-      # stage only commits layers after its allowlist check, so this confirms it
-      # from the outside, on what the registry actually serves.
+      # mode=max exports every stage, and the cache tag is public. The private wheels never
+      # enter a build stage as a layer, so this confirms from the outside what the registry serves.
       - name: Verify registry cache holds no private sources
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
