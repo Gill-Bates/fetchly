@@ -84,3 +84,15 @@ site/
 .cache/
 docs/changelog.md
 docs/license.md
+
+# Build and release artifacts: wheels, checksums, image digests and scan reports
+*.whl
+SHA256SUMS
+/wheels/
+/wheel-artifact/
+/digests/
+/trivy-*.json
+/trivy-*.status
+/trivy-*.log
+*.tar
+*.so
