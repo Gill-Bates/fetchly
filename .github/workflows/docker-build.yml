@@ -27,6 +27,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
       build_date: ${{ steps.meta.outputs.build_date }}
       apt_cache_date: ${{ steps.meta.outputs.apt_cache_date }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -50,6 +51,13 @@ jobs:
           # Full history, so the main-ancestry check below can actually walk
           # from the tagged commit back to main.
           fetch-depth: 0
+
+      # The one list of release platforms: the build matrix and the index check both read it.
+      - name: Define release platforms
+        id: matrix
+        run: |
+          set -euo pipefail
+          echo 'matrix={"include":[{"arch":"amd64","runner":"ubuntu-latest","platform":"linux/amd64","test_image":"fetchly:test-amd64","container_name":"fetchly-test-amd64","image_suffix":"amd64","timeout":180},{"arch":"arm64","runner":"ubuntu-26.04-arm","platform":"linux/arm64","test_image":"fetchly:test-arm64","container_name":"fetchly-test-arm64","image_suffix":"arm64","timeout":180}]}' >> "$GITHUB_OUTPUT"
 
       - name: Validate Docker Hub secrets
         env:
@@ -305,27 +313,9 @@ jobs:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
     strategy:
       fail-fast: false
-      matrix:
-        # The only place architectures are declared; later jobs discover them
-        # from the published digests. Native runners, no QEMU, so essentia is
-        # compiled the same way on both.
-        #
-        # Runner images are named, not moving labels (rationale: docker/AGENTS.md).
-        include:
-          - arch: amd64
-            runner: ubuntu-latest
-            platform: linux/amd64
-            test_image: fetchly:test-amd64
-            container_name: fetchly-test-amd64
-            image_suffix: amd64
-            timeout: 180
-          - arch: arm64
-            runner: ubuntu-26.04-arm
-            platform: linux/arm64
-            test_image: fetchly:test-arm64
-            container_name: fetchly-test-arm64
-            image_suffix: arm64
-            timeout: 180
+      # Native runners, no QEMU, so essentia is compiled the same way on both. The list lives in
+      # the meta job; runner images are named, not moving labels (rationale: docker/AGENTS.md).
+      matrix: ${{ fromJSON(needs.meta.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
@@ -720,51 +710,59 @@ jobs:
           set -euo pipefail
           docker tag "$IMAGE_ID" "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}"
 
+      # Complete report first: no severity, fix-state, ignore or version input. The scanner is the
+      # default of the SHA-pinned action revision; the verdict is derived in the next step.
       - name: Trivy vulnerability scan
+        id: trivy_scan
         # Pinned to an immutable commit SHA, not a mutable ref. In March 2026
         # (GHSA-69fq-xp46-6x23) an attacker force-pushed 76 of 77 trivy-action
         # tags to a credential-stealing commit; this step runs after the Docker
         # Hub login, so a compromised action would see those credentials.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Trivy loads ./.trivyignore by default; the report must stay complete.
+          TRIVY_IGNOREFILE: /dev/null
         with:
-          # The action's default scanner trails upstream, and the vulnerability
-          # database rolls anyway, so pinning the binary buys no reproducibility.
-          version: 'latest'
           cache: "false"
           image-ref: ${{ steps.image.outputs.image_id }}
           format: "json"
           output: "trivy-${{ matrix.image_suffix }}.json"
-          exit-code: "1"
-          ignore-unfixed: true
+          # Lists every package, so a clean scan still proves which targets it covered.
+          list-all-pkgs: true
           vuln-type: "os,library"
-          severity: "CRITICAL,HIGH"
           # Vulnerabilities only: the secret scanner trips on public API keys
           # that yt-dlp's extractors ship, which are not fetchly's secrets.
           scanners: "vuln"
           # The venv (torch, essentia) is a large surface; the 10m default is short.
           timeout: "15m"
           # pip's vendored SBOM (pip/_vendor/bom.cdx.json) lists libraries that are
-          # not installed distributions; skipping it keeps the gate on installed
+          # not installed distributions; skipping it keeps the report on installed
           # packages, pip itself included. Paths match relative to the root.
           skip-files: "**/pip/_vendor/bom.cdx.json"
-          trivyignores: ".trivyignore"
 
-      - name: Generate Trivy summary (${{ matrix.arch }})
-        if: always()
+      # Fixable CRITICAL/HIGH without an unexpired .trivyignore entry block; unfixed ones are
+      # counted. An unreadable or incomplete report, or one for another image, fails (exit 2).
+      - name: Evaluate Trivy report
+        if: always() && steps.trivy_scan.conclusion != 'skipped'
         env:
           ARCH: ${{ matrix.image_suffix }}
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
-          # A missing or malformed report fails this step (UNKNOWN), never reads as zero findings.
-          status=0
-          python3 .github/scripts/trivy_summary.py summary "trivy-${ARCH}.json" "$ARCH" >> "$GITHUB_STEP_SUMMARY" || status=$?
-          exit "$status"
+          python3 .github/scripts/trivy_report.py status "trivy-${ARCH}.json" \
+            --expect-class os-pkgs --expect-class lang-pkgs --expect-artifact "$IMAGE_ID" \
+            --ignorefile .trivyignore --fail-on-findings \
+            --verdict-file "trivy-${ARCH}.status" \
+            --summary-title "Trivy (${ARCH})" --list 20 >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Trivy findings (${{ matrix.arch }})
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-findings-${{ matrix.image_suffix }}
-          path: trivy-${{ matrix.image_suffix }}.json
+          path: |
+            trivy-${{ matrix.image_suffix }}.json
+            trivy-${{ matrix.image_suffix }}.status
           retention-days: 14
           if-no-files-found: warn
 
@@ -783,40 +781,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      # The tag must still name the scanned image ID, else the step fails before the push. The
+      # digest comes from the push output (exactly one), never from a later lookup by tag.
       - name: Push arch-specific image
-        run: |
-          set -euo pipefail
-          docker push "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}"
-
-      # The manifest is assembled from these digests rather than from the arch
-      # tags. A digest names one immutable image; a tag can be overwritten
-      # between this push and the manifest job. It also removes the second
-      # architecture list that job used to carry - an architecture that never
-      # built now contributes no digest, instead of contributing a tag
-      # reference that does not resolve.
-      #
-      # The digest artifact feeds the manifest only. The fragment cleanup keys on
-      # the intent marker uploaded before the push, because a push can succeed
-      # and this step still fail.
-      - name: Record image digest
-        run: |
-          set -euo pipefail
-          mkdir -p digests
-
-          digest="$(docker buildx imagetools inspect \
-            "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}" \
-            --format '{{.Manifest.Digest}}')"
-
-          case "$digest" in
-            sha256:*) ;;
-            *)
-              echo "ERROR: unexpected digest for ${{ matrix.image_suffix }}: '${digest}'"
-              exit 1
-              ;;
-          esac
-
-          printf '%s' "$digest" > "digests/${{ matrix.image_suffix }}"
-          echo "${{ matrix.image_suffix }} -> ${digest}"
+        env:
+          ARCH: ${{ matrix.image_suffix }}
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
+        run: python3 .github/scripts/release_publish.py push --ref "${IMAGE_NAME}:${VERSION}-${ARCH}" --expect-id "$IMAGE_ID" --out "digests/${ARCH}"
 
       - name: Upload image digest (${{ matrix.arch }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -836,6 +807,7 @@ jobs:
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
+      MATRIX: ${{ needs.meta.outputs.matrix }}
     permissions:
       contents: read
     outputs:
@@ -929,42 +901,15 @@ jobs:
           print(f"\nOK: {', '.join(sorted(recorded))} carry identical versions of all {len(names)} components")
           PY
 
-      - name: Create and push manifest
-        run: |
-          set -euo pipefail
+      # The index is assembled with --dry-run from the digest files only; exactly the platforms of
+      # the build matrix must be present, so a missing architecture cannot shrink the expectation.
+      - name: Assemble and verify index
+        run: python3 .github/scripts/release_publish.py assemble --image "$IMAGE_NAME" --digests-dir digests --work-dir "$RUNNER_TEMP/index"
 
-          # One file per architecture, named after it, containing its digest.
-          shopt -s nullglob
-          digest_files=(digests/*)
-          if (( ${#digest_files[@]} == 0 )); then
-            echo "ERROR: no image digests were published by the build jobs"
-            exit 1
-          fi
-
-          declare -a sources=()
-          : > expected-platforms.txt
-          echo "Assembling index from:"
-          for file in "${digest_files[@]}"; do
-            arch="$(basename "$file")"
-            digest="$(tr -d '[:space:]' < "$file")"
-            sources+=("${IMAGE_NAME}@${digest}")
-            echo "linux/${arch} ${digest}" >> expected-platforms.txt
-            echo "  linux/${arch}  ${digest}"
-          done
-
-          docker buildx imagetools create \
-            --tag "${IMAGE_NAME}:${VERSION}" \
-            "${sources[@]}"
-          echo "Pushed manifest: ${IMAGE_NAME}:${VERSION}"
-
-      # imagetools create succeeds once the registry accepts the index; it does
-      # not show that the index points at the images this run built.
-      - name: Verify manifest
-        id: verify
-        run: |
-          set -euo pipefail
-          docker buildx imagetools inspect --raw "${IMAGE_NAME}:${VERSION}" > manifest-version.json
-          python3 .github/scripts/verify_manifest.py manifest-version.json expected-platforms.txt >> "$GITHUB_OUTPUT"
+      # Writes the index to the version tag and compares the registry's copy with the verified one.
+      - name: Publish and verify version tag
+        id: publish
+        run: python3 .github/scripts/release_publish.py publish --image "$IMAGE_NAME" --work-dir "$RUNNER_TEMP/index"
 
       # Decided on a fresh tag listing at this moment: "re-run failed jobs"
       # replays earlier job outputs, so no earlier decision can be trusted.
@@ -978,19 +923,10 @@ jobs:
       # Copies the verified index by digest, so latest cannot differ from it.
       - name: Publish latest from the verified index
         id: latest
-        if: steps.decide.outputs.publish_latest == 'true'
         env:
-          INDEX_DIGEST: ${{ steps.verify.outputs.index_digest }}
-        run: |
-          set -euo pipefail
-          docker buildx imagetools create --tag "${IMAGE_NAME}:latest" "${IMAGE_NAME}@${INDEX_DIGEST}"
-          docker buildx imagetools inspect --raw "${IMAGE_NAME}:latest" > manifest-latest.json
-          published="$(python3 .github/scripts/verify_manifest.py manifest-latest.json expected-platforms.txt)"
-          if [[ "$published" != "index_digest=${INDEX_DIGEST}" ]]; then
-            echo "ERROR: latest does not point at the verified index ${INDEX_DIGEST}"
-            exit 1
-          fi
-          echo "latest_published=true" >> "$GITHUB_OUTPUT"
+          INDEX_DIGEST: ${{ steps.publish.outputs.index_digest }}
+          PUBLISH_LATEST: ${{ steps.decide.outputs.publish_latest }}
+        run: python3 .github/scripts/release_publish.py latest --image "$IMAGE_NAME" --version "$VERSION" --digest "$INDEX_DIGEST" --is-newest "$PUBLISH_LATEST"
 
   # Deliberately always(): the arch tags are pushed by the build jobs, but only
   # the manifest above makes them redundant. If a later architecture fails, or
@@ -1168,8 +1104,7 @@ jobs:
           script: |
             const fs = require('node:fs');
             const path = require('node:path');
-            const { spawnSync } = require('node:child_process');
-            const version = process.env.VERSION;
+                        const version = process.env.VERSION;
             const imageName = process.env.IMAGE_NAME;
             const arches = fs.readdirSync('digests').sort();
             const isPrerelease = version.includes('-');
@@ -1179,14 +1114,14 @@ jobs:
               ? 'multi-arch: ' + arches.map(a => 'linux/' + a).join(', ')
               : 'linux/' + arches[0];
 
-            // One evaluation shared with the build job summary; UNKNOWN is never rendered as clean.
+            // The verdict line .github/scripts/trivy_report.py wrote in the build job; a missing one is never rendered as clean.
             function parseTrivyStatus(arch) {
-              const file = path.join('trivy-reports', `trivy-findings-${arch}`, `trivy-${arch}.json`);
-              const run = spawnSync('python3', ['.github/scripts/trivy_summary.py', 'status', file], { encoding: 'utf8' });
-              if (run.status !== 0 || !run.stdout.trim()) {
-                return '❓ UNKNOWN: evaluation failed';
+              const file = path.join('trivy-reports', `trivy-findings-${arch}`, `trivy-${arch}.status`);
+              try {
+                return fs.readFileSync(file, 'utf8').trim() || '❓ UNKNOWN: empty verdict';
+              } catch (err) {
+                return '❓ UNKNOWN: no verdict recorded';
               }
-              return run.stdout.trim();
             }
             function extractVersionSection(markdown, targetVersion) {
               const headingPattern = /^## \[([^\]]+)\] - .+$/gm;
@@ -1274,7 +1209,7 @@ jobs:
               ...scanRows,
               '| run | workflow details | [Actions Run](' + runUrl + ') |',
               '',
-              '> Scanned with [Trivy](https://trivy.dev/) for HIGH and CRITICAL severity vulnerabilities (unfixed CVEs ignored).',
+              '> Complete [Trivy](https://trivy.dev/) report per architecture. Fixable HIGH/CRITICAL vulnerabilities without an unexpired `.trivyignore` entry block the release; unfixed ones are counted only.',
               '',
               '### Changelog',
               changelogSection || '_No matching CHANGELOG entry found for this version._'
@@ -1316,7 +1251,7 @@ jobs:
               try {
                 const data = fs.readFileSync(file);
                 const verdict = parseTrivyStatus(arch);
-                if (verdict.startsWith('❓')) throw new Error('report is unusable, not attaching it: ' + verdict);
+                if (!verdict.startsWith('✅') && !verdict.startsWith('⚠️')) throw new Error('report is unusable, not attaching it: ' + verdict);
                 await github.rest.repos.uploadReleaseAsset({
                   owner,
                   repo,
