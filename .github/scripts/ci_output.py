@@ -36,7 +36,8 @@ def format_line(level: str, message: str, *, github: bool) -> str:
 def log(level: str, message: str) -> None:
     """Print one line to stderr; stdout stays reserved for the tool's data."""
     github = os.environ.get("GITHUB_ACTIONS") == "true"
-    print(format_line(level, message, github=github), file=sys.stderr, flush=True)
+    sys.stderr.write(format_line(level, message, github=github) + "\n")
+    sys.stderr.flush()
 
 
 def write_outputs(values: dict[str, str]) -> None:
@@ -50,10 +51,11 @@ def write_outputs(values: dict[str, str]) -> None:
     lines = [f"{key}={value}" for key, value in values.items()]
     target = os.environ.get("GITHUB_OUTPUT")
     if target:
-        with open(target, "a", encoding="utf-8") as handle:
+        with Path(target).open("a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
     for line in lines:
-        print(line)
+        sys.stdout.write(line + "\n")
+    sys.stdout.flush()
 
 
 def print_header(script: Path, description: str, author: str, help_url: str) -> None:

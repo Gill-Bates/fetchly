@@ -15,6 +15,9 @@ on:
       # scans - a bump to either has to re-run it.
       - 'pyproject.toml'
       - 'tools/pyproject-deps.py'
+      - '.github/scripts/trivy_report.py'
+      - '.github/scripts/ci_output.py'
+      - '.trivyignore'
       - '.github/workflows/docs-build.yml'
   pull_request:
     branches:
@@ -26,6 +29,9 @@ on:
       - 'zensical.toml'
       - 'pyproject.toml'
       - 'tools/pyproject-deps.py'
+      - '.github/scripts/trivy_report.py'
+      - '.github/scripts/ci_output.py'
+      - '.trivyignore'
       - '.github/workflows/docs-build.yml'
   workflow_dispatch:
   schedule:
@@ -198,6 +204,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Only the report scripts and the ignore file are needed, not the project.
+      - name: Checkout report scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .trivyignore
+          sparse-checkout-cone-mode: false
+
       # Trivy reports on what a manifest names, and the docs extra names its
       # direct dependencies only: zensical alone pulls in jinja2,
       # markdown, pymdown-extensions and pygments. The frozen file from
@@ -208,19 +224,42 @@ jobs:
         with:
           name: docs-requirements
 
+      # Complete report first: no severity, fix-state or ignore filter. The scanner is the default
+      # of the SHA-pinned action revision; the verdict is derived in the next step.
       - name: Trivy scan docs dependencies
+        id: trivy
         # Pinned to an immutable commit SHA — see GHSA-69fq-xp46-6x23.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Trivy loads ./.trivyignore by default; the report must stay complete.
+          TRIVY_IGNOREFILE: /dev/null
         with:
-          # As in docker-build.yml: the action's default scanner version trails
-          # its own releases, and the database it reads is downloaded fresh on
-          # every run regardless.
-          version: 'latest'
           cache: 'false'
           scan-type: 'fs'
           scan-ref: 'docs-requirements-frozen.txt'
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: 'CRITICAL,HIGH'
+          scanners: 'vuln'
+          format: 'json'
+          output: '${{ runner.temp }}/trivy-docs.json'
+          # Lists every package, so a clean scan still proves it read the frozen file.
+          list-all-pkgs: true
           timeout: '5m'
+
+      # This step derives the verdict and proves the report names the frozen file with
+      # packages: a green scan of nothing is a failure.
+      - name: Evaluate Trivy report
+        if: ${{ !cancelled() && steps.trivy.conclusion != 'skipped' }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/trivy_report.py status "$RUNNER_TEMP/trivy-docs.json" \
+            --expect-class lang-pkgs --expect-target docs-requirements-frozen.txt \
+            --ignorefile .trivyignore --fail-on-findings \
+            --summary-title "Trivy (docs dependencies)" --list 20 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-docs-report
+          path: ${{ runner.temp }}/trivy-docs.json
+          retention-days: 30
+          if-no-files-found: warn

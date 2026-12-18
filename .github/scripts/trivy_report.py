@@ -300,7 +300,7 @@ def run_status(args: argparse.Namespace) -> int:
     verdict = verdict_line(found, vuln_scan)
     write_verdict(args.verdict_file, verdict)
     scope = SCOPE_LINE if vuln_scan else SOURCE_SCOPE_LINE
-    print(render(args.summary_title, verdict, found.blocking, args.list, scope))
+    sys.stdout.write(render(args.summary_title, verdict, found.blocking, args.list, scope) + "\n")
     if found.blocking and args.fail_on_findings == "true":
         log("error", verdict)
         return 1
@@ -360,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             write_verdict(args.verdict_file, verdict)
         except ScanError as write_exc:
             log("error", str(write_exc))
-        print(render(args.summary_title, verdict, [], 0))
+        sys.stdout.write(render(args.summary_title, verdict, [], 0) + "\n")
         return 2
 
 

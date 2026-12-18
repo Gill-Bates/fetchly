@@ -16,4 +16,10 @@ tests._support.IsolatedDbTestCase / WebAppTestCase instead of hand-rolling
 the same setUp() sequence.
 """
 
+import sys
+from pathlib import Path
+
 from tests import _support  # noqa: F401  # side effect: sets FETCHLY_SECRET_KEY
+
+# The CI scripts import each other by file name, as they do when a workflow runs them.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / ".github" / "scripts"))
