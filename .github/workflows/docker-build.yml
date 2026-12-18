@@ -816,6 +816,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      index_digest: ${{ steps.publish.outputs.index_digest }}
       latest_published: ${{ steps.latest.outputs.latest_published }}
 
     steps:
@@ -933,6 +934,44 @@ jobs:
           PUBLISH_LATEST: ${{ steps.decide.outputs.publish_latest }}
         run: python3 .github/scripts/release_publish.py latest --image "$IMAGE_NAME" --version "$VERSION" --digest "$INDEX_DIGEST" --is-newest "$PUBLISH_LATEST"
 
+  # Provenance for the index digest this run published, never for a tag. Only this job
+  # holds the attestation scopes; the cleanup of older releases, the release and the pruning wait for it.
+  attest:
+    name: Attest image index
+    needs: [meta, create-manifest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # No storage record: those exist only for organization-owned repositories.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      IMAGE_NAME: ${{ format('docker.io/{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
+      INDEX_DIGEST: ${{ needs.create-manifest.outputs.index_digest }}
+
+    steps:
+      # The attest action pushes the bundle to the registry, so this job holds the
+      # credential for exactly login, attest and logout.
+      - name: Log in to Docker Hub
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Attest index digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ env.INDEX_DIGEST }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout "$REGISTRY"
+
   # Deliberately always(): the arch tags are pushed by the build jobs, but only
   # the manifest above makes them redundant. If a later architecture fails, or
   # the manifest step does, the earlier architectures' tags are already on
@@ -1034,9 +1073,10 @@ jobs:
   # when latest was really published, and the script re-reads the tags itself.
   cleanup-dockerhub-tags:
     name: Delete older releases from Docker Hub
-    needs: [meta, create-manifest, cleanup-arch-tags]
+    needs: [meta, create-manifest, attest, cleanup-arch-tags]
     if: >-
       needs.create-manifest.result == 'success' &&
+      needs.attest.result == 'success' &&
       needs.cleanup-arch-tags.result == 'success' &&
       needs.create-manifest.outputs.latest_published == 'true'
     runs-on: ubuntu-latest
@@ -1061,13 +1101,14 @@ jobs:
 
   create-release:
     name: Create GitHub Release
-    needs: [meta, create-manifest, cleanup-arch-tags, cleanup-dockerhub-tags]
+    needs: [meta, create-manifest, attest, cleanup-arch-tags, cleanup-dockerhub-tags]
     # The pruning job is skipped when latest did not move; a skipped result must
     # not block the release, a failed fragment or prune cleanup does.
     # !cancelled() replaces the implicit success() over needs and, unlike always(), never releases a cancelled run.
     if: >-
       !cancelled() &&
       needs.create-manifest.result == 'success' &&
+      needs.attest.result == 'success' &&
       needs.cleanup-arch-tags.result == 'success' &&
       needs.cleanup-dockerhub-tags.result != 'failure'
     runs-on: ubuntu-latest
@@ -1109,7 +1150,7 @@ jobs:
           script: |
             const fs = require('node:fs');
             const path = require('node:path');
-                        const version = process.env.VERSION;
+            const version = process.env.VERSION;
             const imageName = process.env.IMAGE_NAME;
             const arches = fs.readdirSync('digests').sort();
             const isPrerelease = version.includes('-');
@@ -1289,7 +1330,7 @@ jobs:
   # snapshot saw and no tag reaches any more was replaced by this run.
   prune-replaced:
     name: Delete images replaced by this run
-    needs: [meta, lint-test, build, create-manifest, cleanup-arch-tags, cleanup-dockerhub-tags, create-release]
+    needs: [meta, lint-test, build, create-manifest, attest, cleanup-arch-tags, cleanup-dockerhub-tags, create-release]
     if: >-
       !cancelled() &&
       needs.create-manifest.result == 'success' &&

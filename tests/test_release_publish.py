@@ -184,72 +184,6 @@ def test_assemble_needs_every_digest(tmp_path, registry):
         rp.run_assemble(args)
 
 
-def resolve_argv(platforms="linux/amd64 linux/arm64"):
-    return [
-        "resolve",
-        "--image",
-        "giiibates/rct-manager",
-        "--version",
-        "1.6.1",
-        "--platforms",
-        platforms,
-    ]
-
-
-def test_resolve_prints_index_and_child_digests(monkeypatch, capsys):
-    index = {
-        "manifests": [
-            {"digest": A, "platform": {"os": "linux", "architecture": "amd64"}},
-            {"digest": B, "platform": {"os": "linux", "architecture": "arm64"}},
-            {
-                "digest": "sha256:" + "c" * 64,
-                "platform": {"os": "unknown", "architecture": "unknown"},
-            },
-        ]
-    }
-    fake = FakeRegistry({"giiibates/rct-manager:1.6.1": B}, index)
-    monkeypatch.setattr(rp, "docker", fake.docker)
-    # The fake answers every --raw inspect with its index, so the read by digest needs no entry.
-    assert rp.main(resolve_argv()) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert out[0] == "version=1.6.1"
-    assert out[1] == f"index_digest={B}"
-    matrix = json.loads(out[2].removeprefix("matrix="))
-    assert matrix == {
-        "include": [
-            {"arch": "amd64", "digest": A},
-            {"arch": "arm64", "digest": B},
-        ]
-    }
-
-
-def test_resolve_fails_on_platform_difference(monkeypatch, capsys):
-    fake = FakeRegistry({"giiibates/rct-manager:1.6.1": B})
-    monkeypatch.setattr(rp, "docker", fake.docker)
-    assert rp.main(resolve_argv("linux/amd64 linux/arm64 linux/arm/v7")) == 1
-    assert rp.main(resolve_argv("")) == 1
-    assert capsys.readouterr().out == ""
-
-
-def test_resolve_fails_when_the_version_is_not_published(monkeypatch, capsys):
-    fake = FakeRegistry({})
-    monkeypatch.setattr(rp, "docker", fake.docker)
-    assert rp.main(resolve_argv()) == 1
-    assert capsys.readouterr().out == ""
-
-
-def test_resolve_rejects_a_child_without_digest(monkeypatch):
-    index = {
-        "manifests": [
-            {"platform": {"os": "linux", "architecture": "amd64"}},
-            {"platform": {"os": "linux", "architecture": "arm64"}},
-        ]
-    }
-    fake = FakeRegistry({"giiibates/rct-manager:1.6.1": B}, index)
-    monkeypatch.setattr(rp, "docker", fake.docker)
-    assert rp.main(resolve_argv()) == 1
-
-
 def push_fake(monkeypatch, local_id, output):
     calls = []
 
@@ -298,14 +232,9 @@ def test_push_refuses_a_tag_moved_to_another_image(monkeypatch, tmp_path, capsys
     assert not out.exists()
 
 
-def test_resolve_reads_latest_but_writers_refuse_it(monkeypatch, capsys):
-    fake = FakeRegistry({"giiibates/rct-manager:latest": B})
-    monkeypatch.setattr(rp, "docker", fake.docker)
-    argv = resolve_argv()
-    argv[argv.index("1.6.1")] = "latest"
-    assert rp.main(argv) == 1  # the fake index carries no child digests, but the tag itself is accepted
-    assert "not a release version" not in capsys.readouterr().err
-    assert rp.main(["latest", "--image", "o/r", "--version", "latest", "--digest", C, "--is-newest", "true"]) == 1
+def test_writers_refuse_a_moving_tag_as_version(capsys):
+    argv = ["latest", "--image", "o/r", "--version", "latest", "--digest", C, "--is-newest", "true"]
+    assert rp.main(argv) == 1
     assert "not a release version" in capsys.readouterr().err
 
 

@@ -9,8 +9,7 @@
 the push reports, `assemble` builds and checks the index from
 digests, `publish` writes it to the version tag (a rebuild replaces the previous index)
 and reads it back, and `latest` moves latest from the verified digest when the release
-workflow found the version to be the newest; `resolve` reads a published version back
-into its index and per-platform digests.
+workflow found the version to be the newest.
 """
 
 from __future__ import annotations
@@ -148,38 +147,6 @@ def require_children(index: dict[str, Any], expected: dict[str, str]) -> None:
             problems.append(f"{name} has digest {found[name][0]}, expected {expected[name]}")
     if problems:
         raise ToolError("index does not match the built images: " + "; ".join(problems))
-
-
-def child_digests(index: dict[str, Any]) -> list[dict[str, str]]:
-    """Return arch, platform and digest of every real platform child of an index."""
-    children = []
-    for arch, name, manifest in _platform_manifests(index):
-        digest = str(manifest.get("digest", ""))
-        if not DIGEST_RE.match(digest):
-            raise ToolError(f"child {name} has no valid digest")
-        children.append({"arch": arch, "platform": name, "digest": digest})
-    return children
-
-
-def run_resolve(args: argparse.Namespace) -> dict[str, str]:
-    """Resolve a published version; its platforms must equal the expected list."""
-    ref = f"{args.image}:{args.version}"
-    digest = image_digest(ref)
-    index = read_index(f"{args.image}@{digest}")
-    expected = sorted(args.platforms.split())
-    actual = platforms_of(index)
-    if not expected or expected != actual:
-        raise ToolError(f"{ref} describes {actual or 'no platform'}, expected {expected}")
-    children = child_digests(index)
-    log("info", f"{ref} -> {digest}")
-    for child in children:
-        log("info", f"  {child['platform']} -> {child['digest']}")
-    matrix = [{"arch": c["arch"], "digest": c["digest"]} for c in children]
-    return {
-        "version": args.version,
-        "index_digest": digest,
-        "matrix": json.dumps({"include": matrix}, separators=(",", ":")),
-    }
 
 
 def local_image_id(ref: str) -> str:
@@ -321,10 +288,6 @@ def build_parser() -> argparse.ArgumentParser:
     latest.add_argument("--version", required=True)
     latest.add_argument("--digest", required=True)
     latest.add_argument("--is-newest", required=True, choices=("true", "false"))
-    resolve = sub.add_parser("resolve", help="Resolve a published version to its platform digests.")
-    resolve.add_argument("--image", required=True)
-    resolve.add_argument("--version", required=True)
-    resolve.add_argument("--platforms", required=True, help="Space-separated os/arch list to expect")
     return parser
 
 
@@ -337,7 +300,6 @@ def main(argv: list[str] | None = None) -> int:
         "assemble": run_assemble,
         "publish": run_publish,
         "latest": run_latest,
-        "resolve": run_resolve,
     }
     try:
         if platform.system() != "Linux":
@@ -346,8 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         if image is not None and not REPO_RE.match(image):
             raise ToolError(f"'{image}' is not a Docker Hub repository name")
         version = getattr(args, "version", None)
-        # Only resolve reads a moving tag; everything that writes needs a release version.
-        if version and not (VERSION_RE.match(version) or (args.command == "resolve" and version == "latest")):
+        if version and not VERSION_RE.match(version):
             raise ToolError(f"'{version}' is not a release version")
         write_outputs(handlers[args.command](args))
     except (ToolError, OSError, ValueError) as exc:

@@ -120,6 +120,7 @@ class ReleasePruneTests(unittest.TestCase):
         "1.3.4-rc.1": OLD,
         "latest": NEW,
         "sha256-abc.sig": OLD,
+        "sha256-" + "d" * 64: NEW,
         "edge": OLD,
         "buildcache-amd64": OLD,
         "buildcache-arm64": OLD,

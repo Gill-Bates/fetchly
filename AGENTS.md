@@ -112,8 +112,10 @@ digest files of the expected platforms (the `meta` job's matrix), verifies it wi
 writes the version tag, then moves `latest` by the verified digest. Trivy runs the SHA-pinned
 action's default scanner on the image ID with `TRIVY_IGNOREFILE: /dev/null` and writes the
 complete report, which is always uploaded; `.github/scripts/trivy_report.py` derives the
-verdict (fixable CRITICAL/HIGH block, unexpired `.trivyignore` entries apply). Attestations
-are open work of a later step.
+verdict (fixable CRITICAL/HIGH block, unexpired `.trivyignore` entries apply). The `attest` job
+attests the index digest that `create-manifest` outputs (never a tag) and is the only job with
+`id-token: write` and `attestations: write`. Deleting older releases, the GitHub release and
+`prune-replaced` wait for it.
 
 ## Manual
 
