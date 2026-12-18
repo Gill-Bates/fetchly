@@ -1,0 +1,13 @@
+beat-this
+einops
+essentia
+fsspec
+mpmath
+networkx
+rotary-embedding-torch
+setuptools
+six
+soxr
+sympy
+torch
+torchaudio

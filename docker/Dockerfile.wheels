@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Builds the locked gillbates-* wheels once per run and architecture on the Python base of
-# docker/Dockerfile (tests/test_docker_wheels_contract.py keeps both defaults equal). Build context is the repository root.
+# docker/Dockerfile (tests/test_private_wheels.py keeps both defaults equal). Build context is the repository root.
 ARG PYTHON_BASE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 FROM ${PYTHON_BASE} AS build
 # The one pin of the shared private-package checker (python-libraries .github/scripts); full commit ID.

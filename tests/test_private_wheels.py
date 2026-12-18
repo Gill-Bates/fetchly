@@ -148,7 +148,7 @@ def test_imports_fails_when_a_native_module_does_not_load(tmp_path, monkeypatch)
             raise ImportError("undefined symbol")
 
     monkeypatch.setattr(private_wheels.importlib, "import_module", fake_import)
-    with pytest.raises(ValueError, match="gillbates_demo.sub.fast: ImportError: undefined symbol"):
+    with pytest.raises(ValueError, match=re.escape("gillbates_demo.sub.fast: ImportError: undefined symbol")):
         private_wheels.imports(site, PREFIX)
     assert seen == ["gillbates_demo._core", "gillbates_demo.sub.fast"]
 
@@ -186,12 +186,12 @@ def test_verify_lists_files_outside_the_wheel_directory(tmp_path):
     root = _sealed(tmp_path, WHEEL)
     (root / "extra").mkdir()
     (root / "extra" / "rules.py").write_text("x")
-    with pytest.raises(ValueError, match="extra/rules.py is not listed"):
+    with pytest.raises(ValueError, match=re.escape("extra/rules.py is not listed")):
         private_wheels.verify(root, lock, PREFIX)
     private_wheels.seal(root)
     assert len(private_wheels.verify(root, lock, PREFIX)) == 1
     (root / "extra" / "rules.py").write_text("changed")
-    with pytest.raises(ValueError, match="extra/rules.py does not match"):
+    with pytest.raises(ValueError, match=re.escape("extra/rules.py does not match")):
         private_wheels.verify(root, lock, PREFIX)
 
 
@@ -199,7 +199,7 @@ def test_only_the_root_hash_list_is_exempt_and_the_other_failures_are_found(tmp_
     lock, _ = _project(tmp_path, SOURCES_FORM)
     root = _sealed(tmp_path, WHEEL)
     (root / "wheels" / "extra.txt").write_text("x")
-    with pytest.raises(ValueError, match="wheels/extra.txt is not listed"):
+    with pytest.raises(ValueError, match=re.escape("wheels/extra.txt is not listed")):
         private_wheels.verify(root, lock, PREFIX)
     (root / "wheels" / "extra.txt").unlink()
     (root / "extra").mkdir()
@@ -295,6 +295,8 @@ def test_the_shared_checker_commit_is_pinned_once_as_a_full_commit():
 
 
 def test_the_image_build_context_is_only_the_wheels_directory():
-    for path in (".github/workflows/docker-build.yml", "setup.conf"):
-        contexts = re.findall(r"wheels=(.+?)\s*\\?$", _text(path), re.MULTILINE)
-        assert contexts and all(context.endswith("wheel-artifact/wheels") for context in contexts), path
+    allowed = {'"wheels=${WHEELS_DIR}"', '"wheels=${artifact}/wheels"', '"wheels=${ARTIFACT_DIR}/wheels"'}
+    for path in (".github/workflows/docker-build.yml", "setup.conf", "tools/docker-build.sh"):
+        contexts = re.findall(r"--build-context\s+(\S+)", _text(path))
+        assert contexts and set(contexts) <= allowed, path
+    assert "WHEELS_DIR: ${{ runner.temp }}/wheel-artifact/wheels" in _text(".github/workflows/docker-build.yml")

@@ -10,7 +10,8 @@
 | --- | --- |
 | `eslint.config.mjs` | ESLint flat config: builds on `js.configs.recommended` plus repo-local rules |
 | `stylelint.config.mjs` | Stylelint config, based on `stylelint-config-standard` |
-| `pyproject-deps.py` | Prints one dependency group from `pyproject.toml` as a flat pip requirements list |
+| `private_wheels.py` | Ties the private `gillbates-*` wheels to `uv.lock` (`requirements`, `expected`, `seal`, `verify`, `wheels`, `imports`); copied byte for byte from the reference repository, never edited here. The only `tools/` file in the image build context |
+| `pyproject-deps.py` | Prints the `dev` and `docs` extras of `pyproject.toml` as a flat pip requirements list (`uv export` has no extras-only mode); the runtime set comes from `uv.lock` |
 
 ## Subdirectories
 

@@ -143,16 +143,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          # The base image by digest, so both architectures build on the same
-          # multi-arch index even if a new python:3.14-slim is pushed mid-run.
-          python_base="python:3.14-slim"
-          digest="$(docker buildx imagetools inspect "$python_base" \
-            --format '{{.Manifest.Digest}}')"
-          case "$digest" in
-            sha256:*) ;;
-            *) echo "ERROR: could not resolve a digest for ${python_base}"; exit 1 ;;
-          esac
-          python_base="python:3.14-slim@${digest}"
+          # The digest pinned in docker/Dockerfile, which docker/Dockerfile.wheels shares
+          # (tests/test_private_wheels.py), so the wheel builder and the runtime stay on one base.
+          python_base="$(sed -n 's/^ARG PYTHON_BASE=\(python:3\.14-slim@sha256:[0-9a-f]\{64\}\)$/\1/p' docker/Dockerfile)"
+          [[ "$(wc -l <<<"$python_base")" == 1 && -n "$python_base" ]] \
+            || { echo "ERROR: docker/Dockerfile pins no single PYTHON_BASE digest" >&2; exit 1; }
 
           # essentia follows upstream master, snapshotted here so both
           # architectures build one revision. ESSENTIA_REF reaches the build
@@ -263,131 +258,6 @@ jobs:
           echo "  deno        : ${deno_version}"
           echo "  wavesurfer  : ${wavesurfer_version}"
 
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          # The interpreter the resolution below targets, and the same one
-          # ARG PYTHON_BASE=python:3.14-slim carries.
-          python-version: "3.14"
-
-      # pyproject.toml pins the direct dependencies; the transitive ones are
-      # free, so "newest" has to be decided once per release rather than twice
-      # by two runners reaching their pip layer minutes apart. This resolves the
-      # full set and hands it to every architecture build as a pip constraints
-      # file, which also keeps their layer caches keyed on the same versions.
-      #
-      # Resolving for both target platforms is the earliest point at which "both
-      # images carry the same versions" can be established or refuted: if one
-      # architecture has no wheel for the version the other would take, no build
-      # arg can reconcile that later, and the release stops here with the
-      # conflict in the log rather than after two hours of compiling.
-      - name: Resolve runtime dependency versions
-        env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret}"
-          python -m pip install --upgrade pip uv
-
-          # The private gillbates-* git dependencies are read through a helper scoped to the
-          # python-libraries URL; the empty first helper resets any runner helper.
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          export GIT_CONFIG_KEY_1=credential.https://github.com/Gill-Bates/python-libraries.git.helper
-          # shellcheck disable=SC2016 # expanded by git's helper shell at call time, not here
-          export GIT_CONFIG_VALUE_1='!f() { echo username=x-access-token; echo "password=${RELEASE_TOKEN}"; }; f'
-          export GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true
-
-          # essentia is compiled from source on every architecture and its
-          # requirement line never reaches pip (see docker/Dockerfile), so
-          # resolving it here would pin a wheel the image does not install -
-          # and on arm64 there is no wheel to pin at all, only an sdist this
-          # runner would have to build just to read its metadata.
-          echo essentia > excluded-requirements.txt
-
-          # pip is upgraded inside the builder stage and stays in the venv the
-          # parity gate inspects, so it is resolved here with everything else -
-          # otherwise a pip release landing between the two builds would be the
-          # one version left free to differ. It is not an application
-          # dependency, so it comes in as a second input file rather than
-          # through the manifest.
-          echo pip > extra-requirements.txt
-
-          # pyproject.toml is compiled directly, rather than flattened into a
-          # requirements file first, because the index separation lives in it:
-          # [[tool.uv.index]] pytorch-cpu is declared `explicit` and
-          # [tool.uv.sources] binds torch and torchaudio to it, and uv only
-          # applies a source binding to a dependency the manifest itself
-          # declares. Resolving a flattened list instead needed
-          # --index-strategy unsafe-best-match across both indexes, which made
-          # every name in the resolution eligible to come from
-          # download.pytorch.org - an index that also serves jinja2, numpy,
-          # sympy, filelock, fsspec and setuptools - while the image installs
-          # those from PyPI. This way the two indexes are separated exactly as
-          # docker/Dockerfile separates them: torch and torchaudio from the CPU
-          # index, everything else from PyPI.
-          #
-          # glibc 2.28 is the oldest manylinux tag torch publishes for. A wheel
-          # built against an older glibc still installs on the trixie-based
-          # python:3.14-slim, so targeting 2.28 can only resolve something more
-          # conservative than the image would accept, never something it
-          # cannot install.
-          for platform in x86_64-manylinux_2_28 aarch64-manylinux_2_28; do
-            uv pip compile \
-              --quiet --no-header \
-              --python-version 3.14 \
-              --python-platform "$platform" \
-              --excludes excluded-requirements.txt \
-              pyproject.toml extra-requirements.txt \
-              -o "constraints-${platform}.txt"
-          done
-
-          # The separation is only worth anything if it held: a CUDA build in
-          # the resolution means torch was taken from PyPI after all, and the
-          # +cpu local version is what proves it was not.
-          for platform in x86_64-manylinux_2_28 aarch64-manylinux_2_28; do
-            if grep -qiE '^(nvidia-|triton==)' "constraints-${platform}.txt"; then
-              echo "ERROR: ${platform} resolved CUDA packages - torch did not come from the CPU index:"
-              grep -iE '^(nvidia-|triton==)' "constraints-${platform}.txt"
-              exit 1
-            fi
-            if ! grep -qE '^torch==[^[:space:]]+\+cpu' "constraints-${platform}.txt"; then
-              echo "ERROR: ${platform} did not resolve a +cpu torch build:"
-              grep -iE '^torch(audio)?==' "constraints-${platform}.txt" || true
-              exit 1
-            fi
-          done
-
-          if ! diff -u \
-            constraints-x86_64-manylinux_2_28.txt \
-            constraints-aarch64-manylinux_2_28.txt; then
-            echo "ERROR: linux/amd64 and linux/arm64 do not resolve to one set of versions."
-            echo "A dependency is missing a wheel for one of them - the images could only"
-            echo "be published with different versions, so this release stops here."
-            exit 1
-          fi
-
-          # The git tag in pyproject.toml is the pin of the gillbates-* packages; pip rejects a
-          # constraint URL (resolved commit) that differs from the requirement URL (tag).
-          grep -viE '^gillbates-[a-z0-9-]+ @ ' constraints-x86_64-manylinux_2_28.txt > constraints.txt || true
-          rm -f constraints-x86_64-manylinux_2_28.txt
-          rm -f constraints-aarch64-manylinux_2_28.txt \
-                excluded-requirements.txt extra-requirements.txt
-          resolved_count="$(grep -cE '^[^#[:space:]]' constraints.txt || true)"
-          if (( resolved_count == 0 )); then
-            echo "ERROR: the resolution produced no versions at all"
-            exit 1
-          fi
-          echo "Both platforms resolve to the same ${resolved_count} versions:"
-          cat constraints.txt
-
-      - name: Upload resolved constraints
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: constraints
-          path: constraints.txt
-          retention-days: 14
-          if-no-files-found: error
-
   lint-test:
     name: CI gate
     needs: meta
@@ -486,13 +356,6 @@ jobs:
           echo "After:"
           df -h /
 
-      # The meta job's resolved pip constraints; both builds read this one file,
-      # which keeps their venvs identical.
-      - name: Download resolved constraints
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: constraints
-
       # The wheels the CI gate of this run built and tested for this architecture; the image
       # installs exactly these and never rebuilds them.
       - name: Download wheels
@@ -520,6 +383,7 @@ jobs:
       # Version and date travel as OCI labels; VCS_REF also creates BUILD_INFO.
       # The rolling toolchain arrives as meta's build args, so both images match.
       - name: Build image for smoke tests
+        id: build
         env:
           VCS_REF: ${{ github.sha }}
           WHEELS_DIR: ${{ runner.temp }}/wheel-artifact/wheels
@@ -557,10 +421,23 @@ jobs:
             -f docker/Dockerfile \
             .
 
+      # Every later check and the push use this ID, never the mutable tag.
+      - name: Record image ID
+        id: image
+        env:
+          TEST_IMAGE: ${{ matrix.test_image }}
+        run: |
+          set -euo pipefail
+          image_id="$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "ERROR: unexpected image ID '${image_id}'" >&2; exit 1; }
+          echo "image_id=${image_id}" >> "$GITHUB_OUTPUT"
+
       # The image runs as appuser (USER) from the first process; the entrypoint
       # only checks /app/data and exec's Gunicorn. Both env vars are hard
       # requirements - app/main.py raises at import time without them.
       - name: Start container and wait for /health
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
 
@@ -568,7 +445,7 @@ jobs:
             --platform "${{ matrix.platform }}" \
             -e FETCHLY_SECRET_KEY="ci-smoke-test-key-not-for-production" \
             -e LOG_LEVEL="info" \
-            "${{ matrix.test_image }}"
+            "$IMAGE_ID"
 
           # /health is the unauthenticated endpoint the image's own HEALTHCHECK
           # uses (app/routes/api.py). curl is deliberately absent from the
@@ -652,14 +529,18 @@ jobs:
       # fails here instead of going out unnoticed.
       - name: Verify private packages ship compiled code only
         env:
-          TEST_IMAGE: ${{ matrix.test_image }}
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
           python3 tools/private_wheels.py --lock uv.lock expected > "$RUNNER_TEMP/expected-private.txt"
           docker run --rm --network none --entrypoint python \
             -v "$RUNNER_TEMP/wheel-artifact/checker:/check:ro" -v "$RUNNER_TEMP/expected-private.txt:/expected.txt:ro" \
-            "$TEST_IMAGE" /check/check_private_packages.py tree /venv/lib/python3.14/site-packages \
+            "$IMAGE_ID" /check/check_private_packages.py tree /venv/lib/python3.14/site-packages \
             --expected /expected.txt --local-wheel-prefix file:///tmp/libs-wheels/
+          # Every compiled module, submodules included, must load on this platform; none found fails.
+          docker run --rm --network none --entrypoint python \
+            -v "$PWD/tools/private_wheels.py:/check/private_wheels.py:ro" \
+            "$IMAGE_ID" /check/private_wheels.py imports /venv/lib/python3.14/site-packages >/dev/null
 
       # mode=max exports every stage, and the cache tag is public. The private wheels never
       # enter a build stage as a layer, so this confirms from the outside what the registry serves.
@@ -833,9 +714,11 @@ jobs:
         run: docker rm -f "${{ matrix.container_name }}" 2>/dev/null || true
 
       - name: Tag image for push
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
-          docker tag "${{ matrix.test_image }}" "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}"
+          docker tag "$IMAGE_ID" "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}"
 
       - name: Trivy vulnerability scan
         # Pinned to an immutable commit SHA, not a mutable ref. In March 2026
@@ -848,7 +731,7 @@ jobs:
           # database rolls anyway, so pinning the binary buys no reproducibility.
           version: 'latest'
           cache: "false"
-          image-ref: "${{ matrix.test_image }}"
+          image-ref: ${{ steps.image.outputs.image_id }}
           format: "json"
           output: "trivy-${{ matrix.image_suffix }}.json"
           exit-code: "1"

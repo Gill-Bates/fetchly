@@ -29,7 +29,7 @@ source .venv/bin/activate
 
 pip install --upgrade pip
 pip install --index-url https://download.pytorch.org/whl/cpu --no-deps \
-    $(python tools/pyproject-deps.py | grep -iE '^(torch|torchaudio)==')
+    $(uvx uv@0.14.0 export --frozen --no-hashes --no-emit-project --no-annotate --no-header | grep -iE '^(torch|torchaudio)==' | sed 's/ ;.*//')
 pip install -e ".[dev]"
 pip install yt-dlp yt-dlp-ejs
 
@@ -45,8 +45,9 @@ build slipped in.
 `gillbates-shutdown-handler` are compiled packages from the private
 `Gill-Bates/python-libraries` repository, installed by git tag. The `pip install` above needs
 GitHub read access to it (a git credential helper or SSH-rewritten URL). CI builds the wheels
-once per run and architecture (`docker/Dockerfile.wheels`, using the `RELEASE_TOKEN` secret);
-the tests and the images install those same wheels, so nothing else needs the token.
+once per run and architecture from the commits in `uv.lock` (`docker/Dockerfile.wheels`, using the
+`RELEASE_TOKEN` secret); the tests and the images install those same wheels, checked with
+`tools/private_wheels.py`, so nothing else needs the token.
 
 `pyproject.toml` is the single manifest: it holds the release version, the runtime
 dependencies, and the `dev` and `docs` extras. It replaced `VERSION`,
@@ -63,14 +64,14 @@ yt-dlp and `yt-dlp-ejs` stay outside the manifest on purpose, since yt-dlp updat
 its own cadence as platforms change.
 
 `pyproject.toml` pins every direct dependency of the runtime set and of the `dev` and
-`docs` extras, so this install reproduces the versions the project is tested with.
-Raising a pin is a deliberate edit of that file.
+`docs` extras, and `uv.lock` pins the whole transitive set with hashes. CI and the image install from
+`uv.lock`. To add or raise a dependency, edit `pyproject.toml` and run `uvx uv@0.14.0 lock`; commit both files.
 
 Need a flat requirements file — for a tool that only speaks `-r`, or for a scan?
 Generate it instead of keeping a second copy:
 
 ```bash
-python tools/pyproject-deps.py > requirements.txt          # runtime
+uvx uv@0.14.0 export --frozen --no-dev --no-emit-project > requirements.txt   # runtime, hashed, from uv.lock
 python tools/pyproject-deps.py docs > requirements-docs.txt
 python tools/pyproject-deps.py dev                          # pytest, ruff, pre-commit
 ```
@@ -273,17 +274,14 @@ architecture and a source build on the other. Upstream publishes no
 linux/aarch64 wheel at all, which is why there is no version to take instead.
 Essentia follows upstream master (see [Essentia Build](essentia.md)).
 
-Local builds do not pin immutable versions: the base uses the `python:3.14-slim`
-tag, while ffmpeg, deno, and yt-dlp resolve to the newest available versions
-when their layers run. The Python dependencies follow the exact pins of
-`pyproject.toml`; only their transitive packages float. The Python tag keeps the runtime on
-3.14 but receives updated slim-image contents. A release must resolve mutable
+Local builds do not pin every input: ffmpeg, deno, and yt-dlp resolve to the newest available
+versions when their layers run. The Python base is pinned by digest in `docker/Dockerfile`, which
+`docker/Dockerfile.wheels` shares, and the Python dependencies install from `uv.lock` with hashes. A release must resolve mutable
 inputs once, because
 its two architecture jobs run on separate runners and would each resolve
 "newest" for themselves, so `.github/workflows/docker-build.yml` resolves every
-one of those once — the base image by digest, ffmpeg to an
-immutable dated BtbN release, WaveSurfer to its newest npm release, the transitive Python packages to a
-generated `constraints.txt` — and passes the same values to both builds. Before the
+one of those once — the base image digest from `docker/Dockerfile`, ffmpeg to an
+immutable dated BtbN release, WaveSurfer to its newest npm release — and passes the same values to both builds. Before the
 manifest is published it compares every version present in the two finished
 images and refuses to push an index whose halves disagree.
 

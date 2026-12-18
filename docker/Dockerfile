@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_BASE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
 ARG VCS_REF=dev
 # APT cache invalidation: pass --build-arg APT_CACHE_DATE="$(date -u +%Y-%m-%d)"
 # to refresh apt packages daily (prevents using stale cached layers).
@@ -115,6 +116,27 @@ RUN : "${TARGETARCH:?must be provided by BuildKit - build with DOCKER_BUILDKIT=1
 # context `wheels`. This empty default only keeps the stage resolvable for `docker build --check`.
 FROM scratch AS wheels
 
+# uv only exports the locked public requirements here; it never reaches the runtime stage. essentia (built
+# locally) and the gillbates-* wheels are not exported; torch and torchaudio are split off because only the
+# CPU index serves their +cpu builds.
+FROM ${UV_IMAGE} AS uv
+FROM ${PYTHON_BASE} AS requirements
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --from=uv /uv /usr/local/bin/uv
+RUN --mount=type=bind,source=pyproject.toml,target=/src/pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=/src/uv.lock \
+    set -euo pipefail; \
+    cd /src; \
+    uv export --frozen --no-dev --no-emit-project --no-annotate --no-header > /tmp/full.txt; \
+    mkdir /requirements; \
+    awk -v pub=/requirements/public.txt -v torch=/requirements/torch.txt \
+        '/^[^ \t]/ { name = tolower($0); sub(/[ =@;].*/, "", name); \
+            out = (name == "essentia" || name ~ /^gillbates-/) ? "/dev/null" : (name == "torch" || name == "torchaudio") ? torch : pub } \
+         { print > out }' /tmp/full.txt; \
+    test -s /requirements/public.txt; \
+    [[ "$(grep -c '^torch\(audio\)\?==.*+cpu' /requirements/torch.txt)" == 2 ]]; \
+    ! grep -qiE '^(essentia|gillbates-|torch)' /requirements/public.txt
+
 FROM ${PYTHON_BASE} AS builder
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -140,69 +162,24 @@ ENV VIRTUAL_ENV=/venv \
     PATH="/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1
 
-# pyproject.toml is the single dependency manifest (it replaced
-# requirements.txt). Only the [project] dependencies are materialised below -
-# the project itself is never installed, so this layer stays cached across
-# source-only changes the way the old requirements.txt layer did.
-#
-# constraints.txt is optional and never committed: the release workflow resolves
-# the whole transitive dependency set once, for both target platforms, and drops
-# the result into the build context of every architecture job. The direct
-# dependencies are pinned in pyproject.toml, so this file only fixes the
-# transitive ones: it is what makes two builds started minutes apart install
-# the same versions - and, because it sits in the same layer as the manifest,
-# what makes their layer caches invalidate together. Without it - a plain local
-# `docker build` - pip resolves the newest transitive set itself.
-COPY pyproject.toml constraints*.txt ./
-
 COPY --from=essentia /wheels /tmp/essentia-wheels
 
-# beat-this depends on torch and torchaudio; from PyPI both resolve to the CUDA
-# build and the image grows by several gigabytes for GPU code that never runs.
-#
-# Used as --index-url for those two packages alone, not as --extra-index-url for
-# the whole manifest: pip has no index priority: every index it is given is one
-# flat namespace it picks the highest version from, so an --extra-index-url
-# covering the full install lets any name on this host outrank the PyPI release
-# of the same name. That is not hypothetical for this host - it also serves
-# jinja2, numpy, sympy, filelock, fsspec and setuptools. --no-deps keeps the
-# exclusive index down to the two wheels that actually have to come from here;
-# torch's own dependencies are ordinary PyPI packages and are resolved as such
-# by the manifest install below. The two requirement strings, version included,
-# are taken from pyproject.toml in the RUN below; this file carries no version.
-#
-# pyproject.toml's [[tool.uv.index]] pytorch-cpu / [tool.uv.sources] pair states
-# the same split for whoever resolves the manifest - the release workflow does,
-# and hands the result to this stage as constraints.txt.
-ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu
+# torch and torchaudio are locked as +cpu builds that only the PyTorch CPU index serves, because from PyPI
+# both resolve to the CUDA build. pip has no index priority, so that index is used for these two
+# requirements alone (the hashes of uv.lock decide), and PyPI serves everything else.
+ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# essentia is the one dependency pip never resolves here, and the explicit
-# exception to the pyproject.toml pins: the wheel comes from the essentia stage
-# (upstream master, one ESSENTIA_REF per release for all architectures) and is
-# installed first. Its requirement line is then dropped, so pip cannot pull the
-# PyPI wheel over it.
-#
-# A missing wheel is a hard error, not a fallback to PyPI: falling back is
-# exactly how the two architectures would silently drift apart again.
-#
-# The gillbates-* packages arrive as the prebuilt, checked wheels of the `wheels` build context
-# (the ones CI tested); their requirement lines are dropped
-# below so pip cannot fetch them from git again, and the wheels are installed
-# in the same resolution as the rest of the manifest. pip compiles bytecode for
-# their stubs even with PYTHONDONTWRITEBYTECODE; it is removed again right after
-# the install, because the allowlist and the public cache scan treat it as a leak.
+# Public dependencies install from the hashed export of uv.lock, wheels only. essentia is the locally built wheel of
+# the essentia stage (one ESSENTIA_REF per release); a missing wheel is a hard error, never a PyPI fallback. Its
+# runtime dependencies numpy, pyyaml and six are locked. The gillbates-* wheels are the ones CI tested, checked against
+# uv.lock; pip compiles bytecode for their stubs, which is removed because the allowlist and cache scan treat it as a leak.
 RUN --mount=type=bind,from=wheels,target=/tmp/libs-wheels \
+    --mount=type=bind,from=requirements,source=/requirements,target=/tmp/requirements \
+    --mount=type=bind,source=tools/private_wheels.py,target=/tmp/private_wheels.py \
+    --mount=type=bind,source=uv.lock,target=/tmp/uv.lock \
     set -euo pipefail; \
     python -m venv "$VIRTUAL_ENV"; \
-    pinned=(); \
-    if [[ -f constraints.txt ]]; then \
-        echo "Installing against the versions resolved once for this release:"; \
-        cat constraints.txt; \
-        pinned=(--constraint constraints.txt); \
-    else \
-        echo "No constraints.txt in the build context - resolving the newest set here"; \
-    fi; \
-    pip install --upgrade "${pinned[@]}" pip; \
     shopt -s nullglob; \
     essentia_wheels=(/tmp/essentia-wheels/essentia-*.whl); \
     (( ${#essentia_wheels[@]} > 0 )) || \
@@ -210,35 +187,24 @@ RUN --mount=type=bind,from=wheels,target=/tmp/libs-wheels \
     [[ -s /tmp/essentia-wheels/essentia.commit ]] || \
         { echo "essentia stage did not record the built commit" >&2; exit 1; }; \
     cp /tmp/essentia-wheels/essentia.commit "$VIRTUAL_ENV/.essentia-commit"; \
+    pip install --no-cache-dir --require-hashes --only-binary :all: --no-deps -r /tmp/requirements/public.txt; \
+    pip install --no-cache-dir --require-hashes --only-binary :all: --no-deps \
+        --index-url "$TORCH_CPU_INDEX" -r /tmp/requirements/torch.txt; \
     echo "Installing locally built essentia: ${essentia_wheels[*]}"; \
-    pip install --no-cache-dir "${pinned[@]}" "${essentia_wheels[@]}"; \
-    python -c 'import tomllib; print("\n".join(tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]))' \
-        > /tmp/requirements.txt; \
-    echo "essentia: keeping the locally built version, dropping its requirement"; \
-    sed -ri '/^essentia([[:space:]]*[<>=!~].*)?$/d' /tmp/requirements.txt; \
-    ! grep -qi '^essentia' /tmp/requirements.txt || \
-        { echo "essentia requirement survived the drop - pip would overwrite the local build" >&2; exit 1; }; \
-    sed -ri '/^gillbates-/Id' /tmp/requirements.txt; \
-    ! grep -qi '^gillbates-' /tmp/requirements.txt || \
-        { echo "a gillbates requirement survived the drop - pip would fetch it from git again" >&2; exit 1; }; \
-    libs_wheels=(/tmp/libs-wheels/gillbates_*.whl); \
+    pip install --no-cache-dir --no-deps "${essentia_wheels[@]}"; \
+    python /tmp/private_wheels.py --lock /tmp/uv.lock wheels /tmp/libs-wheels > /tmp/wheel-paths; \
+    mapfile -t libs_wheels < /tmp/wheel-paths; \
     (( ${#libs_wheels[@]} > 0 )) || \
         { echo "no gillbates wheel in the wheels build context" >&2; exit 1; }; \
-    cat /tmp/requirements.txt; \
-    mapfile -t torch_specs < <(grep -iE '^(torch|torchaudio)([[:space:]]*[<>=!~;@[].*)?$' /tmp/requirements.txt); \
-    (( ${#torch_specs[@]} == 2 )) || \
-        { echo "expected exactly one torch and one torchaudio requirement in pyproject.toml, got: ${torch_specs[*]}" >&2; exit 1; }; \
-    echo "Installing ${torch_specs[*]} from ${TORCH_CPU_INDEX}"; \
-    pip install --no-cache-dir --index-url "$TORCH_CPU_INDEX" --no-deps \
-        "${pinned[@]}" "${torch_specs[@]}"; \
-    echo "Installing prebuilt: ${libs_wheels[*]}"; \
-    pip install --no-cache-dir "${pinned[@]}" -r /tmp/requirements.txt "${libs_wheels[@]}"; \
+    pip install --no-cache-dir --no-deps "${libs_wheels[@]}"; \
+    pip check; \
+    ! pip list --format=freeze | grep -iE '^(nvidia|triton|cuda)' || \
+        { echo "a CUDA package was installed" >&2; exit 1; }; \
     find "$VIRTUAL_ENV" -type d -name __pycache__ -path '*/gillbates_*' -prune -exec rm -rf {} +; \
-    rm -f /tmp/requirements.txt; \
-    rm -rf /tmp/essentia-wheels; \
-    python -c 'import gillbates_country_flags, gillbates_geoip, gillbates_lalal, gillbates_logging, gillbates_shutdown_handler'; \
+    rm -rf /tmp/essentia-wheels /tmp/wheel-paths; \
+    python -c 'import importlib, pathlib; [importlib.import_module(w.name.split("-")[0]) for w in pathlib.Path("/tmp/libs-wheels").glob("gillbates_*.whl")]'; \
     python -c "from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
-    python -c 'import torch; assert torch.version.cuda is None, f"CUDA build selected: {torch.version.cuda}"; print("torch", torch.__version__, "(cpu)")'
+    python -c 'import torch; assert torch.version.cuda is None and torch.__version__.endswith("+cpu"), torch.__version__; print("torch", torch.__version__, "(cpu)")'
 
 # Bare versions ('2026.1.1'), not specifiers: empty means "whatever PyPI serves
 # today", which is the default and what the release workflow overrides with the
@@ -356,6 +322,7 @@ COPY --from=builder /usr/local/bin/deno /usr/local/bin/deno
 ENV VIRTUAL_ENV=/venv \
     PATH="/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1
 
 RUN --mount=type=bind,source=docker/essentia_check.py,target=/tmp/essentia_check.py \

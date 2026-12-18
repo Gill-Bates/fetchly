@@ -40,7 +40,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Python tests:** `/tests/test_*.py` — 60 files. pytest is the runner, but the tests are **unittest-style classes**; there are no pytest fixtures. Subclass `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py`.
 - **JavaScript tests:** `/tests/js/*.test.mjs` — 22 files using `node:test` + `node:assert/strict` with the shared fake DOM in `/tests/js/helpers/fake-dom.mjs`
 - **UI audit:** `/tools/ui-lint/` — a separate Playwright suite run via `npm run ui-lint`, not part of `npm test`
-- **CI gate:** ruff (`ruff check` and `ruff format --check`), pytest, ESLint, Stylelint, source contracts, and `node --test` must all pass; the pytest job installs the prebuilt `gillbates-*` wheels of the `wheels` job (`.github/workflows/wheels.yml`, built once per run and architecture from `docker/Dockerfile.wheels`) and runs `pip check` on the installed dependencies; the release image builds from those same wheels
+- **CI gate:** ruff (`ruff check` and `ruff format --check`), pytest, ESLint, Stylelint, source contracts, and `node --test` must all pass; the pytest job installs the prebuilt `gillbates-*` wheels of the `wheels` job (`.github/workflows/wheels.yml`, built once per run and architecture from `docker/Dockerfile.wheels`) and installs the public dependencies from `uv export --frozen` with `--require-hashes --only-binary :all: --no-deps`, verifies the artifact with `tools/private_wheels.py verify` and runs `pip check`; the release image builds from those same wheels and the same lock
 
 ### Common Patterns
 - **Job lifecycle:** API enqueues job → governor checks resource headroom → in-process worker picks it up → status written to database → clients receive SSE updates
@@ -68,11 +68,11 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - `pyproject.toml` is the authoritative manifest for the version, Python compatibility, dependencies, lint and test configuration. Do not copy package lists or versions into other files.
 - **Renovate and Dependabot are out of scope.** The repository carries no `renovate.json`, `.github/dependabot.yml` or other update-bot configuration, and agents must not add one. Updating a dependency version is a deliberate manual commit.
 - Fetchly runs on Python 3.14.x: `requires-python = ">=3.14,<3.15"`. Before changing the interpreter, check the Docker base, CI, the release workflow and the Ruff target together.
-- `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. Transitive packages are resolved once per release by the release workflow's constraints step for both architectures and never committed. Update declared versions deliberately. The existing tag format is checked by the manifest test.
-- Installing those packages from git needs read access to the private repository: `RELEASE_TOKEN` in the wheel build (`wheels.yml`, `tools/docker-build.sh`) and the release dependency resolution, a git credential helper locally. The image build never reads git: it takes the wheels as the named build context `wheels`, and a build without it fails.
-- `torch` and `torchaudio` must come from the PyTorch CPU index only. `[tool.uv.sources]` binds them for `uv`; for `pip`, `--extra-index-url` alone does not guarantee CPU wheels (a newer PyPI build can win), so install the two from `--index-url https://download.pytorch.org/whl/cpu` first, as `docker/Dockerfile` does, and check that `torch.version.cuda` is `None`.
+- `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. `uv.lock` (committed) pins the whole transitive set for both architectures, with hashes, and the commits of the private packages; CI runs `uv lock --check`. To add or update a dependency, edit `pyproject.toml`, then run `uvx uv@0.14.0 lock` and commit both files. Update declared versions deliberately. The existing tag format is checked by the manifest test.
+- Installing those packages from git needs read access to the private repository: `RELEASE_TOKEN` in the wheel build only (`wheels.yml`, `tools/docker-build.sh`), a git credential helper locally. The image build never reads git: it takes the `wheels/` directory of the verified artifact as the named build context `wheels`, and a build without it fails.
+- `torch` and `torchaudio` must come from the PyTorch CPU index only. `[tool.uv.sources]` binds them for `uv`; for `pip`, `--extra-index-url` alone does not guarantee CPU wheels (a newer PyPI build can win), so install the two from `--index-url https://download.pytorch.org/whl/cpu` first with the hashes of `uv.lock`, as `docker/Dockerfile` does, and check that `torch.version.cuda` is `None`.
 - Essentia is the exception to the pins: the Docker build compiles upstream master on both architectures (no aarch64 wheel) and drops its `pyproject.toml` line, which only serves installs outside Docker.
-- Docker-managed tools (yt-dlp, yt-dlp-ejs, FFmpeg, Deno, WaveSurfer.js, Essentia master) follow their newest upstream release ("latest is greatest"), resolved once per release for architecture parity. Generated constraints are temporary build inputs and stay untracked.
+- Docker-managed tools (yt-dlp, yt-dlp-ejs, FFmpeg, Deno, WaveSurfer.js, Essentia master) follow their newest upstream release ("latest is greatest"), resolved once per release for architecture parity. 
 - `pip install -e .` is a local convenience (no console script); the container runs the copied source tree.
 - Quality gates: `ruff check .`, `ruff format --check .`, `pytest -q`. Read the matching `pyproject.toml` sections (Ruff rules and ignores, pytest options, coverage) before changing exceptions, warning filters, test discovery or coverage.
 
@@ -103,11 +103,12 @@ from hash-checked wheels in tests and the image.
 **Current implementation**
 
 `ci.yml` calls `wheels.yml` and pytest installs `wheels-amd64`. `docker-build.yml` calls that
-CI gate and uses its `wheels-<arch>` for each architecture. The wheel builder still resolves Git
-tags and the release keeps public constraints per run. Essentia is a separate native build in
-the image builder. The wheel handoff still needs a file hash list. The release resolves the
-platform digest by tag after the push and Trivy uses a moving scanner version and filtered
-reports.
+CI gate and uses its `wheels-<arch>` for each architecture, verified on the runner with
+`tools/private_wheels.py verify` before only its `wheels/` directory becomes the build context.
+The wheel builder and the runtime image share one digest-pinned Python base. Essentia is a
+separate native build in the image builder. The image ID is recorded right after the build and
+every check uses it. The release still resolves the platform digest by tag after the push and
+Trivy uses a moving scanner version and filtered reports (open work of a later step).
 
 ## Manual
 

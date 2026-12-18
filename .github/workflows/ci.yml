@@ -133,7 +133,7 @@ jobs:
           ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
         run: |
           set -euo pipefail
-          audio=(beat-this einops essentia fsspec mpmath networkx rotary-embedding-torch setuptools six soxr sympy torch torchaudio)
+          mapfile -t audio < .github/audio-packages.txt
           uv export --frozen --extra dev --no-emit-project --no-annotate --no-header \
             "${audio[@]/#/--no-emit-package=}" \
             | { grep -v '^gillbates-' || true; } > "$RUNNER_TEMP/requirements-ci.txt"

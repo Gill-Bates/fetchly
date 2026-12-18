@@ -119,7 +119,7 @@ python3.14 -m venv .venv
 source .venv/bin/activate
 
 pip install --index-url https://download.pytorch.org/whl/cpu --no-deps \
-    $(python tools/pyproject-deps.py | grep -iE '^(torch|torchaudio)==')
+    $(uvx uv@0.14.0 export --frozen --no-hashes --no-emit-project --no-annotate --no-header | grep -iE '^(torch|torchaudio)==' | sed 's/ ;.*//')
 pip install -e .
 pip install yt-dlp yt-dlp-ejs
 

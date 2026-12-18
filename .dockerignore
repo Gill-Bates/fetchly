@@ -67,6 +67,7 @@ package.json
 package-lock.json
 setup.conf
 tools/
+!tools/private_wheels.py
 
 # Tests: the image copies app/ and middleware/ only, so these are pure context.
 tests/
