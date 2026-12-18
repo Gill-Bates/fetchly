@@ -9,6 +9,7 @@ Both gates are exercised directly: the wheel/tree allowlist and the registry cac
 """
 
 import importlib.util
+import struct
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -86,6 +87,14 @@ class AllowlistTests(unittest.TestCase):
     def test_unstripped_and_non_elf_files_fail(self):
         self.assertTrue(allowlist.unstripped_sections(b"not an elf"))
 
+    def test_compressed_debug_sections_fail(self):
+        data = bytearray(0x40 + 2 * 64)
+        data[:6] = b"\x7fELF\x02\x01"
+        struct.pack_into("<Q10xHHH", data, 0x28, 0x40, 64, 2, 1)
+        struct.pack_into("<I20xQQ", data, 0x40 + 64, 1, len(data), 0)
+        data.extend(b"\0.zdebug_info\0")
+        self.assertIn(".zdebug_info", allowlist.unstripped_sections(bytes(data)))
+
     def test_malformed_elf_tables_report_a_problem_instead_of_raising(self):
         header = b"\x7fELF\x02\x01" + bytes(0x40 - 6)
         self.assertTrue(allowlist.unstripped_sections(header[:0x30]))
@@ -112,6 +121,7 @@ PACKAGE = {
 FLAGS_LICENSE = b"flags license"
 FLAGS = {
     "gillbates_country_flags/__init__.py": b"",
+    "gillbates_country_flags/_flags.cpython-314-x86_64-linux-gnu.so": b"\x7fELF",
     "gillbates_country_flags/flags/LICENSE": FLAGS_LICENSE,
     "gillbates_country_flags-0.2.0.dist-info/METADATA": (
         b"License-Expression: MIT\nLicense-File: LICENSE\nLicense-File: src/gillbates_country_flags/flags/LICENSE\n"
@@ -127,6 +137,20 @@ class LicenseAndStripTests(unittest.TestCase):
 
     def test_a_package_with_its_declared_licenses_passes(self):
         self.assertEqual(self.analyse({**PACKAGE, **FLAGS}), ([], 2))
+
+    def test_each_package_requires_a_native_module(self):
+        files = {
+            name: content
+            for name, content in {**PACKAGE, **FLAGS}.items()
+            if not name.startswith("gillbates_country_flags/_flags.")
+        }
+        self.assertTrue(
+            any("gillbates_country_flags: no native module" in problem for problem in self.analyse(files)[0])
+        )
+        metadata_only = {name: content for name, content in PACKAGE.items() if ".dist-info/" in name}
+        self.assertTrue(
+            any("gillbates_geoip: no native module" in problem for problem in self.analyse(metadata_only)[0])
+        )
 
     def test_a_missing_or_undeclared_license_file_fails(self):
         missing = {k: v for k, v in PACKAGE.items() if not k.endswith("licenses/LICENSE")}

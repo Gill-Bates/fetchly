@@ -105,7 +105,7 @@ def unstripped_sections(data: bytes) -> list[str]:
     if strtab_offset > len(data):
         return ["ELF64 section name table is out of bounds"]
     names = [data[strtab_offset + n :].split(b"\0", 1)[0].decode("ascii", "replace") for n, _, _ in headers]
-    return [n for n in names if n == ".symtab" or n.startswith(".debug")]
+    return [n for n in names if n == ".symtab" or n.startswith((".debug", ".zdebug"))]
 
 
 def read_checks(name: str, data: bytes, *, require_stripped: bool = False) -> list[str]:
@@ -169,7 +169,15 @@ def analyse(files: dict[str, bytes], *, installed: bool, require_stripped: bool)
         else:
             problems += read_checks(name, data, require_stripped=require_stripped)
     problems += license_problems(files)
-    return problems, len({name.split("/", 1)[0] for name in files if PACKAGE_DIR.fullmatch(name.split("/", 1)[0])})
+    packages = {name.split("/", 1)[0] for name in files if PACKAGE_DIR.fullmatch(name.split("/", 1)[0])}
+    packages.update(match.group(1) for name in files if (match := DIST_INFO_DIR.fullmatch(name.split("/", 1)[0])))
+    for package in sorted(packages):
+        if not any(
+            name.startswith(f"{package}/") and name.endswith(".so") and not file_problem(name, installed=installed)
+            for name in files
+        ):
+            problems.append(f"{package}: no native module")
+    return problems, len(packages)
 
 
 def check_wheels(directory: Path, *, require_stripped: bool = False) -> tuple[list[str], int]:

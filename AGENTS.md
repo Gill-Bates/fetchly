@@ -68,13 +68,46 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - `pyproject.toml` is the authoritative manifest for the version, Python compatibility, dependencies, lint and test configuration. Do not copy package lists or versions into other files.
 - **Renovate and Dependabot are out of scope.** The repository carries no `renovate.json`, `.github/dependabot.yml` or other update-bot configuration, and agents must not add one. Updating a dependency version is a deliberate manual commit.
 - Fetchly runs on Python 3.14.x: `requires-python = ">=3.14,<3.15"`. Before changing the interpreter, check the Docker base, CI, the release workflow and the Ruff target together.
-- `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. Transitive packages are resolved once per release by the release workflow's constraints step for both architectures and never committed. Updating a pinned version is a deliberate manual commit; the tag lines stay as written.
+- `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. Transitive packages are resolved once per release by the release workflow's constraints step for both architectures and never committed. Update declared versions deliberately. The existing tag format is checked by the manifest test.
 - Installing those packages from git needs read access to the private repository: `RELEASE_TOKEN` in the wheel build (`wheels.yml`, `tools/docker-build.sh`) and the release dependency resolution, a git credential helper locally. The image build never reads git: it takes the wheels as the named build context `wheels`, and a build without it fails.
 - `torch` and `torchaudio` must come from the PyTorch CPU index only. `[tool.uv.sources]` binds them for `uv`; for `pip`, `--extra-index-url` alone does not guarantee CPU wheels (a newer PyPI build can win), so install the two from `--index-url https://download.pytorch.org/whl/cpu` first, as `docker/Dockerfile` does, and check that `torch.version.cuda` is `None`.
 - Essentia is the exception to the pins: the Docker build compiles upstream master on both architectures (no aarch64 wheel) and drops its `pyproject.toml` line, which only serves installs outside Docker.
 - Docker-managed tools (yt-dlp, yt-dlp-ejs, FFmpeg, Deno, WaveSurfer.js, Essentia master) follow their newest upstream release ("latest is greatest"), resolved once per release for architecture parity. Generated constraints are temporary build inputs and stay untracked.
 - `pip install -e .` is a local convenience (no console script); the container runs the copied source tree.
 - Quality gates: `ruff check .`, `ruff format --check .`, `pytest -q`. Read the matching `pyproject.toml` sections (Ruff rules and ignores, pytest options, coverage) before changing exceptions, warning filters, test discovery or coverage.
+
+## Build and release artifacts
+
+Use the `ci-pipelines` release and Trivy gate rules for pipeline changes. Build each release
+image once per target platform. Smoke-test and scan that image in the local Docker store, verify
+its image ID before pushing, and build the multi-arch index from the platform digests returned by
+the pushes. Attach attestations to the published digest. Use the scanner supplied by a reviewed,
+SHA-pinned Trivy action, or a release CLI verified by checksum or signature. Retain the full
+vulnerability report before filtering the blocking verdict. A scheduled rescan, where configured,
+scans the published platform digests.
+
+Use the `python` compiled-distributions, `docker`, and `ci-pipelines` rules for `gillbates-*`.
+Build the stripped Cython wheels once per run, source revision, target platform and Python ABI.
+Use the locked source commit or an explicitly pinned commit for the build. Release tags name the
+versions. Before export, check the expected names and versions, the wheel content allowlist,
+and native ELF modules without `.symtab`, `.debug_*` or `.zdebug_*` sections. Use the producer
+repository's versioned wheel and installed-tree checker. Where a local copy is still needed,
+generate it from the shared source and check it for drift. Tests and the image build reuse the
+same artifact for their variant and verify the exact file set and SHA-256 hashes.
+Pass wheels as a named build context and scope Git credentials to the wheel builder as a BuildKit
+secret. Keep private implementation sources out of all shipped layers. Check the installed
+packages and native imports in the finished image on each shipped platform. Align the builder
+and runtime base by digest. Use the same locked public runtime dependencies and install them
+from hash-checked wheels in tests and the image.
+
+**Current implementation**
+
+`ci.yml` calls `wheels.yml` and pytest installs `wheels-amd64`. `docker-build.yml` calls that
+CI gate and uses its `wheels-<arch>` for each architecture. The wheel builder still resolves Git
+tags and the release keeps public constraints per run. Essentia is a separate native build in
+the image builder. The wheel handoff still needs a file hash list. The release resolves the
+platform digest by tag after the push and Trivy uses a moving scanner version and filtered
+reports.
 
 ## Manual
 

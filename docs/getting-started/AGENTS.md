@@ -81,7 +81,7 @@ docker run --rm -it ubuntu:latest bash
 ### Docker container won't start
 - Check logs: `docker-compose logs`
 - Verify port not in use: `lsof -i :8000`
-- Rebuild image: `docker-compose build --no-cache`
+- For a local rebuild, use `tools/docker-build.sh -t fetchly:local` from the repository root. It builds the private wheel context before the image.
 ```
 
 ### Testing Docker Instructions
