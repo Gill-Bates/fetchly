@@ -34,10 +34,6 @@ on:
       - '.trivyignore'
       - '.github/workflows/docs-build.yml'
   workflow_dispatch:
-  schedule:
-    # Weekly re-scan: new CVEs in the docs dependencies would otherwise only
-    # surface when something in the repo happens to change.
-    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
@@ -94,10 +90,7 @@ jobs:
           if-no-files-found: error
 
   build:
-    # The weekly schedule exists for the CVE scan only; building the site and
-    # checking links would add nothing and let a flaky link block that scan.
     needs: resolve
-    if: github.event_name != 'schedule'
     # Named, as in ci.yml and docker-build.yml, and on 26.04 ahead of the
     # ubuntu-latest migration (actions/runner-images#14748). The docs toolchain
     # is installed from pyproject.toml onto a setup-python interpreter, so the

@@ -311,6 +311,11 @@ jobs:
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+      IMAGE_SUFFIX: ${{ matrix.image_suffix }}
+      TEST_IMAGE: ${{ matrix.test_image }}
+      CONTAINER_NAME: ${{ matrix.container_name }}
     strategy:
       fail-fast: false
       # Native runners, no QEMU, so essentia is compiled the same way on both. The list lives in
@@ -382,7 +387,7 @@ jobs:
           docker buildx build \
             --pull \
             --build-context "wheels=${WHEELS_DIR}" \
-            --platform "${{ matrix.platform }}" \
+            --platform "${PLATFORM}" \
             --target runtime \
             --load \
             --build-arg "APT_CACHE_DATE=${{ needs.meta.outputs.apt_cache_date }}" \
@@ -399,15 +404,15 @@ jobs:
             --build-arg "YTDLP_EJS_VERSION=${{ needs.meta.outputs.ytdlp_ejs_version }}" \
             --build-arg "DENO_VERSION=${{ needs.meta.outputs.deno_version }}" \
             --build-arg "WAVESURFER_VERSION=${{ needs.meta.outputs.wavesurfer_version }}" \
-            --cache-from "type=registry,ref=${IMAGE_NAME}:buildcache-${{ matrix.image_suffix }}" \
-            --cache-to "type=registry,ref=${IMAGE_NAME}:buildcache-${{ matrix.image_suffix }},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
+            --cache-from "type=registry,ref=${IMAGE_NAME}:buildcache-${IMAGE_SUFFIX}" \
+            --cache-to "type=registry,ref=${IMAGE_NAME}:buildcache-${IMAGE_SUFFIX},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
             --label "org.opencontainers.image.title=fetchly" \
             --label "org.opencontainers.image.description=Multi-platform video downloader with live dashboard, waveform trimming and BPM analysis" \
             --label "org.opencontainers.image.version=${{ needs.meta.outputs.version }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
             --label "org.opencontainers.image.created=${{ needs.meta.outputs.build_date }}" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            -t "${{ matrix.test_image }}" \
+            -t "${TEST_IMAGE}" \
             -f docker/Dockerfile \
             .
 
@@ -431,8 +436,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          docker run -d --name "${{ matrix.container_name }}" \
-            --platform "${{ matrix.platform }}" \
+          docker run -d --name "${CONTAINER_NAME}" \
+            --platform "${PLATFORM}" \
             -e FETCHLY_SECRET_KEY="ci-smoke-test-key-not-for-production" \
             -e LOG_LEVEL="info" \
             "$IMAGE_ID"
@@ -443,14 +448,14 @@ jobs:
           # is wide because Gunicorn's first worker imports torch and essentia.
           echo "Waiting for in-container health endpoint..."
           for i in $(seq 1 120); do
-            if ! docker ps -q -f name="${{ matrix.container_name }}" | grep -q .; then
+            if ! docker ps -q -f name="${CONTAINER_NAME}" | grep -q .; then
               echo "✗ Container exited during startup after ${i}s"
               echo "=== Container logs ==="
-              docker logs "${{ matrix.container_name }}" 2>&1 || echo "Could not retrieve logs"
+              docker logs "${CONTAINER_NAME}" 2>&1 || echo "Could not retrieve logs"
               exit 1
             fi
 
-            if docker exec "${{ matrix.container_name }}" python -c \
+            if docker exec "${CONTAINER_NAME}" python -c \
                 "import os, urllib.request as u; u.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/health', timeout=2)" \
                 > /dev/null 2>&1; then
               echo "✓ Health endpoint answered after ${i}s"
@@ -462,9 +467,9 @@ jobs:
 
           echo "✗ Health check timeout after 120s"
           echo "=== Container logs ==="
-          docker logs "${{ matrix.container_name }}" 2>&1 || echo "Could not retrieve logs"
+          docker logs "${CONTAINER_NAME}" 2>&1 || echo "Could not retrieve logs"
           echo "=== Container status ==="
-          docker ps -a -f name="${{ matrix.container_name }}"
+          docker ps -a -f name="${CONTAINER_NAME}"
           exit 1
 
       # A healthy /health only proves FastAPI came up. These two checks cover
@@ -475,10 +480,10 @@ jobs:
       - name: Verify unprivileged user
         run: |
           set -euo pipefail
-          owner_uid="$(docker exec "${{ matrix.container_name }}" stat -c '%u' /proc/1)"
+          owner_uid="$(docker exec "${CONTAINER_NAME}" stat -c '%u' /proc/1)"
           if [[ "$owner_uid" != "1000" ]]; then
             echo "✗ PID 1 runs as uid ${owner_uid}, expected 1000 (appuser)"
-            docker logs "${{ matrix.container_name }}" 2>&1 | tail -50 || true
+            docker logs "${CONTAINER_NAME}" 2>&1 | tail -50 || true
             exit 1
           fi
           echo "✓ Container runs as appuser (uid 1000)"
@@ -489,7 +494,7 @@ jobs:
       - name: Verify no build artefacts in the image
         run: |
           set -euo pipefail
-          docker exec -i "${{ matrix.container_name }}" bash -s <<'SH'
+          docker exec -i "${CONTAINER_NAME}" bash -s <<'SH'
           set -u
           bad=0
           for tool in gcc cc g++ c++ make cmake git nasm pkg-config; do
@@ -538,7 +543,7 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: python3 .github/scripts/scan_cache_layers.py "${IMAGE_NAME}" "buildcache-${{ matrix.image_suffix }}"
+        run: python3 .github/scripts/scan_cache_layers.py "${IMAGE_NAME}" "buildcache-${IMAGE_SUFFIX}"
 
       - name: Verify toolchain and build metadata
         run: |
@@ -560,7 +565,7 @@ jobs:
           docker exec -i \
             -e EXPECTED_VERSION="${VERSION}" \
             -e EXPECTED_BUILD_INFO="${{ github.sha }}" \
-            "${{ matrix.container_name }}" /entrypoint.sh python - <<'PY'
+            "${CONTAINER_NAME}" /entrypoint.sh python - <<'PY'
           import os
           import sys
 
@@ -622,13 +627,13 @@ jobs:
         run: |
           set -euo pipefail
           expected="${{ needs.meta.outputs.essentia_ref }}"
-          actual="$(docker exec "${{ matrix.container_name }}" cat /venv/.essentia-commit)"
+          actual="$(docker exec "${CONTAINER_NAME}" cat /venv/.essentia-commit)"
           echo "essentia commit: expected ${expected}, image carries ${actual}"
           if [[ "$actual" != "$expected" ]]; then
             echo "ERROR: the image was not built from the resolved essentia commit"
             exit 1
           fi
-          docker exec -i "${{ matrix.container_name }}" python - < docker/essentia_check.py
+          docker exec -i "${CONTAINER_NAME}" python - < docker/essentia_check.py
       # What actually proves the two images agree. Each architecture writes the
       # resolved version of everything that rolls into an artifact; the
       # manifest job compares those files and refuses to publish an index whose
@@ -643,8 +648,8 @@ jobs:
           # Through /entrypoint.sh for WAVESURFER_VERSION - see the reasoning in
           # the "Verify toolchain and build metadata" step. The entrypoint logs
           # to stderr only, so the redirect below captures just python's output.
-          docker exec -i "${{ matrix.container_name }}" /entrypoint.sh python - \
-            > "toolchain/${{ matrix.image_suffix }}.txt" <<'PY'
+          docker exec -i "${CONTAINER_NAME}" /entrypoint.sh python - \
+            > "toolchain/${IMAGE_SUFFIX}.txt" <<'PY'
           import platform
           import sys
           from importlib import metadata
@@ -688,8 +693,8 @@ jobs:
               print(f"{name}={value}")
           PY
 
-          echo "=== ${{ matrix.arch }} toolchain ==="
-          cat "toolchain/${{ matrix.image_suffix }}.txt"
+          echo "=== ${ARCH} toolchain ==="
+          cat "toolchain/${IMAGE_SUFFIX}.txt"
 
       - name: Upload toolchain versions (${{ matrix.arch }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -701,14 +706,14 @@ jobs:
 
       - name: Remove smoke-test container
         if: always()
-        run: docker rm -f "${{ matrix.container_name }}" 2>/dev/null || true
+        run: docker rm -f "${CONTAINER_NAME}" 2>/dev/null || true
 
       - name: Tag image for push
         env:
           IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
-          docker tag "$IMAGE_ID" "${IMAGE_NAME}:${VERSION}-${{ matrix.image_suffix }}"
+          docker tag "$IMAGE_ID" "${IMAGE_NAME}:${VERSION}-${IMAGE_SUFFIX}"
 
       # Complete report first: no severity, fix-state, ignore or version input. The scanner is the
       # default of the SHA-pinned action revision; the verdict is derived in the next step.
@@ -771,7 +776,7 @@ jobs:
       - name: Declare fragment tag (${{ matrix.arch }})
         run: |
           mkdir -p intents
-          printf '%s' "${{ matrix.image_suffix }}" > "intents/${{ matrix.image_suffix }}"
+          printf '%s' "${IMAGE_SUFFIX}" > "intents/${IMAGE_SUFFIX}"
 
       - name: Upload fragment tag intent (${{ matrix.arch }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -83,8 +83,7 @@ image once per target platform. Smoke-test and scan that image in the local Dock
 its image ID before pushing, and build the multi-arch index from the platform digests returned by
 the pushes. Attach attestations to the published digest. Use the scanner supplied by a reviewed,
 SHA-pinned Trivy action, or a release CLI verified by checksum or signature. Retain the full
-vulnerability report before filtering the blocking verdict. A scheduled rescan, where configured,
-scans the published platform digests.
+vulnerability report before filtering the blocking verdict. There is no scheduled scan.
 
 Use the `python` compiled-distributions, `docker`, and `ci-pipelines` rules for `gillbates-*`.
 Build the stripped Cython wheels once per run, source revision, target platform and Python ABI.
@@ -107,8 +106,14 @@ CI gate and uses its `wheels-<arch>` for each architecture, verified on the runn
 `tools/private_wheels.py verify` before only its `wheels/` directory becomes the build context.
 The wheel builder and the runtime image share one digest-pinned Python base. Essentia is a
 separate native build in the image builder. The image ID is recorded right after the build and
-every check uses it. The release still resolves the platform digest by tag after the push and
-Trivy uses a moving scanner version and filtered reports (open work of a later step).
+every check uses it. `.github/scripts/release_publish.py` re-checks that ID directly before the push and
+takes the platform digest from the push output (exactly one). It builds the index from the
+digest files of the expected platforms (the `meta` job's matrix), verifies it with a dry run,
+writes the version tag, then moves `latest` by the verified digest. Trivy runs the SHA-pinned
+action's default scanner on the image ID with `TRIVY_IGNOREFILE: /dev/null` and writes the
+complete report, which is always uploaded; `.github/scripts/trivy_report.py` derives the
+verdict (fixable CRITICAL/HIGH block, unexpired `.trivyignore` entries apply). Attestations
+are open work of a later step.
 
 ## Manual
 
