@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG PYTHON_BASE=python:3.14-slim
+ARG PYTHON_BASE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 ARG VCS_REF=dev
 # APT cache invalidation: pass --build-arg APT_CACHE_DATE="$(date -u +%Y-%m-%d)"
 # to refresh apt packages daily (prevents using stale cached layers).

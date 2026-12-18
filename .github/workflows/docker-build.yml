@@ -499,7 +499,11 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: wheels-${{ matrix.arch }}
-          path: ${{ runner.temp }}/wheels
+          path: ${{ runner.temp }}/wheel-artifact
+
+      # Hash list verified on the runner; only the wheels subdirectory becomes the build context.
+      - name: Verify the wheel artifact
+        run: python3 tools/private_wheels.py --lock uv.lock verify "$RUNNER_TEMP/wheel-artifact" >/dev/null
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -518,7 +522,7 @@ jobs:
       - name: Build image for smoke tests
         env:
           VCS_REF: ${{ github.sha }}
-          WHEELS_DIR: ${{ runner.temp }}/wheels
+          WHEELS_DIR: ${{ runner.temp }}/wheel-artifact/wheels
         run: |
           set -euo pipefail
           docker buildx build \
@@ -647,10 +651,15 @@ jobs:
       # compiled modules, re-export stubs and data only, so a new file type
       # fails here instead of going out unnoticed.
       - name: Verify private packages ship compiled code only
+        env:
+          TEST_IMAGE: ${{ matrix.test_image }}
         run: |
           set -euo pipefail
-          docker exec -i "${{ matrix.container_name }}" \
-            python - --require-stripped tree /venv/lib/python3.14/site-packages < docker/check_private_packages.py
+          python3 tools/private_wheels.py --lock uv.lock expected > "$RUNNER_TEMP/expected-private.txt"
+          docker run --rm --network none --entrypoint python \
+            -v "$RUNNER_TEMP/wheel-artifact/checker:/check:ro" -v "$RUNNER_TEMP/expected-private.txt:/expected.txt:ro" \
+            "$TEST_IMAGE" /check/check_private_packages.py tree /venv/lib/python3.14/site-packages \
+            --expected /expected.txt --local-wheel-prefix file:///tmp/libs-wheels/
 
       # mode=max exports every stage, and the cache tag is public. The private wheels never
       # enter a build stage as a layer, so this confirms from the outside what the registry serves.

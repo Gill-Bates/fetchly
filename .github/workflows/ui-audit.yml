@@ -49,7 +49,8 @@ on:
       - 'app/utils/assets.py'
       - 'app/utils/template_filters.py'
       - 'tools/ui-lint/**'
-      - 'tools/pyproject-deps.py'
+      - 'tools/private_wheels.py'
+      - 'uv.lock'
       - 'package.json'
       - 'run.py'
       - 'pyproject.toml'
@@ -136,19 +137,34 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: wheels-amd64
-          path: ${{ runner.temp }}/wheels
+          path: ${{ runner.temp }}/wheel-artifact
 
-      # The web profile drops the gigabytes of audio toolchain, which no page the audit opens touches.
-      # The gillbates-* packages come from the prebuilt wheels: no git, no token.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      - name: uv.lock is current
+        run: uv lock --check
+
+      # No page the audit opens touches the audio toolchain, so it and the packages only it needs are
+      # left out of the export; `pip check` fails when that list no longer matches uv.lock. The
+      # gillbates-* packages come from the verified wheels: no git, no token.
       - name: Install Python dependencies
         env:
-          WHEELS_DIR: ${{ runner.temp }}/wheels
+          ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile web --without-private > requirements-audit.txt
-          cat requirements-audit.txt
-          pip install -r requirements-audit.txt "${WHEELS_DIR}"/gillbates_*.whl
+          audio=(beat-this einops essentia fsspec mpmath networkx rotary-embedding-torch setuptools six soxr sympy torch torchaudio)
+          uv export --frozen --no-emit-project --no-annotate --no-header \
+            "${audio[@]/#/--no-emit-package=}" \
+            | { grep -v '^gillbates-' || true; } > "$RUNNER_TEMP/requirements-audit.txt"
+          python tools/private_wheels.py --lock uv.lock verify "$ARTIFACT_DIR" > "$RUNNER_TEMP/private-wheels.txt"
+          mapfile -t private_wheels < "$RUNNER_TEMP/private-wheels.txt"
+          pip install --require-hashes --only-binary :all: --no-deps -r "$RUNNER_TEMP/requirements-audit.txt"
+          pip install --no-deps "${private_wheels[@]}"
+          pip check
 
       # app/main.py:_check_dependencies() aborts the lifespan when yt-dlp or
       # ffmpeg is missing from PATH, so the server would never come up without

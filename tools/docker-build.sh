@@ -6,13 +6,13 @@
 
 # Local image build: resolves the newest BtbN autobuild, the current essentia
 # master and the newest stable FFTW 3.x once, then runs `docker build` with them.
-# The private gillbates-* wheels are built first (docker/Dockerfile.wheels) and handed to the
-# image build as the build context `wheels`. Extra arguments go to docker build.
+# The private gillbates-* wheels are built first (docker/Dockerfile.wheels), verified against uv.lock
+# and handed to the image build as the build context `wheels`. Extra arguments go to docker build.
 # Usage: RELEASE_TOKEN=<token> tools/docker-build.sh -t fetchly:dev
 set -euo pipefail
 
 # Global, so the EXIT trap still sees it after main returns.
-wheels=
+artifact=
 
 main() {
 	local root tag ref releases fftw fftw_version fftw_md5
@@ -40,13 +40,14 @@ for r in json.load(sys.stdin):
 	[[ "$tag" =~ ^autobuild-[0-9-]+$ ]] || { echo "cannot resolve a BtbN autobuild tag" >&2; return 1; }
 
 	cd "$root"
-	wheels="$(mktemp -d)"
-	trap 'rm -rf "${wheels:-}"' EXIT
+	artifact="$(mktemp -d)"
+	trap 'rm -rf "${artifact:-}"' EXIT
 	DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.wheels --target export \
 		--secret id=python_libraries_token,env=RELEASE_TOKEN \
-		--output "type=local,dest=${wheels}" .
+		--output "type=local,dest=${artifact}" .
+	python3 tools/private_wheels.py --lock uv.lock verify "$artifact" >/dev/null
 	DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile \
-		--build-context "wheels=${wheels}" \
+		--build-context "wheels=${artifact}/wheels" \
 		--build-arg "ESSENTIA_REF=${ref}" \
 		--build-arg "FFTW_VERSION=${fftw_version}" \
 		--build-arg "FFTW_MD5=${fftw_md5}" \

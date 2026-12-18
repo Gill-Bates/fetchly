@@ -3,9 +3,9 @@
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 # Reusable: builds the private gillbates-* wheels once per run and architecture, in the base image
-# family of the runtime image (docker/Dockerfile.wheels), checks them with the allowlist and
-# uploads them as the artifact wheels-<arch>. ci.yml tests with those wheels and docker-build.yml
-# builds its images from them, so the wheels that pass the tests are the wheels that ship.
+# family of the runtime image (docker/Dockerfile.wheels), checks them with the shared checker and
+# uploads wheels/, checker/ and SHA256SUMS as the artifact wheels-<arch>. ci.yml tests with those
+# wheels and docker-build.yml builds its images from them, so the tested wheels are the shipped ones.
 #
 
 name: Wheels
@@ -28,7 +28,7 @@ permissions:
 jobs:
   wheels:
     name: Wheels (${{ matrix.arch }})
-    # Native runners, no QEMU; the image family is python:3.14-slim in docker/Dockerfile.wheels,
+    # Native runners, no QEMU; the image family is the pinned Python base of docker/Dockerfile.wheels,
     # because a wheel built on a runner (Ubuntu glibc) is not valid for the Debian image.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -48,13 +48,13 @@ jobs:
         with:
           cache-binary: false
 
-      # The token is a BuildKit secret, never an ARG or ENV. The export target holds only the
-      # checked wheels, written flat into the directory uploaded below.
+      # The token is a BuildKit secret, never an ARG or ENV. The export target holds the checked
+      # wheels, the checker and SHA256SUMS, written flat into the directory uploaded below.
       - name: Build and check the gillbates wheels
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           PLATFORM: ${{ matrix.platform }}
-          WHEELS_DIR: ${{ runner.temp }}/wheels
+          ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
         run: |
           set -euo pipefail
           : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret (not available to pull requests from forks)}"
@@ -63,15 +63,15 @@ jobs:
             --secret id=python_libraries_token,env=RELEASE_TOKEN \
             --platform "${PLATFORM}" \
             --target export \
-            --output "type=local,dest=${WHEELS_DIR}" \
+            --output "type=local,dest=${ARTIFACT_DIR}" \
             -f docker/Dockerfile.wheels \
             .
-          ls -l "${WHEELS_DIR}"
+          ls -lR "${ARTIFACT_DIR}"
 
       - name: Upload wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels-${{ matrix.arch }}
-          path: ${{ runner.temp }}/wheels/
+          path: ${{ runner.temp }}/wheel-artifact/
           retention-days: 1
           if-no-files-found: error

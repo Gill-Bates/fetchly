@@ -105,28 +105,44 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      # The wheels of this run's native amd64 leg, the build the image takes; the other
+      # The wheel artifact of this run's native amd64 leg, the build the image takes; the other
       # architecture is covered by the arm64 build and the image smoke test.
       - name: Download wheels
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: wheels-amd64
-          path: ${{ runner.temp }}/wheels
+          path: ${{ runner.temp }}/wheel-artifact
 
-      # The tests import the app, so the web stack has to be present, but not the
-      # gigabytes of audio toolchain: the ci profile of pyproject-deps.py drops it.
-      # The gillbates-* packages come from the prebuilt wheels: no git, no token.
+      # uv is pinned and used only to read uv.lock; the packages are installed by pip.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      # Token-free: a lock that already satisfies pyproject.toml needs no git access, a stale one fails.
+      - name: uv.lock is current
+        run: uv lock --check
+
+      # The suite never imports the audio toolchain, so it and the packages only it needs are left out
+      # of the export; `pip check` fails when that list no longer matches uv.lock. The public
+      # dependencies come from uv.lock with hashes, wheels only. The gillbates-* wheels are verified
+      # (locked set, versions, SHA256SUMS) and installed as files.
       - name: Install dependencies
         env:
-          WHEELS_DIR: ${{ runner.temp }}/wheels
+          ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile ci --without-private > requirements-ci.txt
-          cat requirements-ci.txt
-          pip install --only-binary=:all: -r requirements-ci.txt "${WHEELS_DIR}"/gillbates_*.whl
+          audio=(beat-this einops essentia fsspec mpmath networkx rotary-embedding-torch setuptools six soxr sympy torch torchaudio)
+          uv export --frozen --extra dev --no-emit-project --no-annotate --no-header \
+            "${audio[@]/#/--no-emit-package=}" \
+            | { grep -v '^gillbates-' || true; } > "$RUNNER_TEMP/requirements-ci.txt"
+          python tools/private_wheels.py --lock uv.lock verify "$ARTIFACT_DIR" > "$RUNNER_TEMP/private-wheels.txt"
+          mapfile -t private_wheels < "$RUNNER_TEMP/private-wheels.txt"
+          pip install --require-hashes --only-binary :all: --no-deps -r "$RUNNER_TEMP/requirements-ci.txt"
+          pip install --no-deps "${private_wheels[@]}"
           pip check
-          python -c 'import gillbates_country_flags, gillbates_geoip, gillbates_lalal, gillbates_logging, gillbates_shutdown_handler'
+          python -c 'import importlib, pathlib, sys; [importlib.import_module(w.name.split("-")[0]) for w in pathlib.Path(sys.argv[1]).glob("gillbates_*.whl")]' "$ARTIFACT_DIR/wheels"
 
       # The real-ffmpeg tests in test_mp3_tags.py need ffmpeg and ffprobe on PATH.
       - name: Install ffmpeg

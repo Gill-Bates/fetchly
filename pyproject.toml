@@ -64,11 +64,11 @@ classifiers = [
 # TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
 # wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
 dependencies = [
-    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.3.0#subdirectory=packages/country-flags",
-    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.13.0#subdirectory=packages/geoip",
-    "gillbates-lalal @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-v0.2.0#subdirectory=packages/lalal",
-    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.12.0#subdirectory=packages/logging",
-    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.12.0#subdirectory=packages/shutdown-handler",
+    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.5.1#subdirectory=packages/country-flags",
+    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.15.1#subdirectory=packages/geoip",
+    "gillbates-lalal @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-v0.4.1#subdirectory=packages/lalal",
+    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.14.2#subdirectory=packages/logging",
+    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.14.1#subdirectory=packages/shutdown-handler",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
     "fastapi==0.168.1",
@@ -147,6 +147,11 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 torchaudio = [{ index = "pytorch-cpu" }]
+
+# uv.lock covers Linux (x86_64 and aarch64), not macOS or Windows. essentia has no aarch64
+# wheel, so an aarch64 export must leave it out; docker/Dockerfile builds it from source.
+[tool.uv]
+environments = ["sys_platform == 'linux'"]
 
 # --------------------------------------------------------------------------- #
 # Ruff - lint + format for every Python file in the repo
