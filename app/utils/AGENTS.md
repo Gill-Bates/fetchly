@@ -10,8 +10,8 @@ Utilities here are imported across the app and provide a single source of truth 
 
 | File | Purpose |
 | --- | --- |
-| `version.py` | Reads the version from `pyproject.toml` and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the committed pin file |
-| `updates.py` | Checks GitHub releases (and BtbN ffmpeg autobuilds) for newer versions, reporting `status` and a `reason` per component; a failed lookup is cached for 15 min and retried for the failed components only; backs `/api/updates` and the Settings → System update tile |
+| `version.py` | Reads the version (`gillbates-github-release-checker`: `pyproject.toml`, then installed metadata) and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the committed pin file |
+| `updates.py` | Checks GitHub releases (ordering and stable-tag selection from `gillbates-github-release-checker`; and BtbN ffmpeg autobuilds) for newer versions, reporting `status` and a `reason` per component; a failed lookup is cached for 15 min and retried for the failed components only; backs `/api/updates` and the Settings → System update tile |
 | `changelog.py` | Renders `CHANGELOG.md` for display (markdown → sanitized HTML) |
 | `host_stats.py` | Host metrics for the Settings → System tiles: CPU, memory, uptime, storage. Reads `/proc` and the filesystem directly. |
 | `watermark.py` | Watermark compositing onto video via FFmpeg |

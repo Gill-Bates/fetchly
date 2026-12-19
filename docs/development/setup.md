@@ -41,8 +41,8 @@ The first `pip install` takes the exact `torch` and `torchaudio` requirements fr
 as satisfied and takes everything else from PyPI. The last command fails when a CUDA
 build slipped in.
 
-`gillbates-country-flags`, `gillbates-geoip`, `gillbates-lalal`, `gillbates-logging` and
-`gillbates-shutdown-handler` are compiled packages from the private
+`gillbates-country-flags`, `gillbates-geoip`, `gillbates-github-release-checker`,
+`gillbates-lalal`, `gillbates-logging` and `gillbates-shutdown-handler` are compiled packages from the private
 `Gill-Bates/python-libraries` repository, installed by git tag. The `pip install` above needs
 GitHub read access to it (a git credential helper or SSH-rewritten URL). CI builds the wheels
 once per run and architecture from the commits in `uv.lock` (`docker/Dockerfile.wheels`, using the

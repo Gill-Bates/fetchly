@@ -74,7 +74,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Security:** nh3 (HTML sanitizing), stdlib `hmac`/`secrets` for tokens
 - **HTTP:** httpx2 (outbound calls to Lalal.ai and GitHub)
 - **Templating:** Jinja2, markupsafe, markdown
-- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-lalal (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs)
+- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-github-release-checker (version lookup, ordering and stable-tag selection in `utils/version.py` and `utils/updates.py`), gillbates-lalal (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs)
 
 ## Manual
 

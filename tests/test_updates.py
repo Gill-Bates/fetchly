@@ -247,29 +247,35 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(versions["wavesurfer"]["version"], "1.0.0")
 
 
-class VersionComparisonTests(unittest.TestCase):
-    def test_calendar_versions_compare_numerically_whatever_the_padding(self):
-        self.assertTrue(updates._is_newer("2026.10.21", "2026.08.19"))
-        self.assertTrue(updates._is_newer("2026.8.20", "2026.08.19"))
-        self.assertFalse(updates._is_newer("2026.08.19", "2026.8.19"))
+class VersionComparisonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_highest_stable_tag_is_picked_across_pages_and_prereleases_are_skipped(self):
+        pages = {
+            "https://api.github.com/repos/o/r/tags?per_page=100": (
+                [{"name": "v2.1.0-rc1"}, {"name": "v2.0.0"}],
+                '<https://api.github.com/repos/o/r/tags?page=2>; rel="next"',
+            ),
+            "https://api.github.com/repos/o/r/tags?page=2": ([{"name": "v2.0.1"}, {"name": "v1.9.0"}], None),
+        }
 
-    def test_v_prefixed_tags_match_plain_installed_versions(self):
-        self.assertFalse(updates._is_newer("v2.7.13", "2.7.13"))
-        self.assertTrue(updates._is_newer("v2.9.8", "2.7.13"))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            entries, link = pages[str(request.url)]
+            return httpx2.Response(200, json=entries, headers={"link": link} if link else {})
 
-    def test_prerelease_markers_are_not_treated_as_stable(self):
-        for tag in (
-            "v8.0.0-preview.1",
-            "v8.0.0-nightly",
-            "v8.0.0-canary",
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            self.assertEqual(await updates._fetch_latest_tag(client, "o/r"), "v2.0.1")
+
+    async def test_calendar_versions_compare_numerically_whatever_the_padding(self):
+        for latest, installed, expected in (
+            ("2026.10.21", "2026.08.19", "available"),
+            ("2026.08.19", "2026.8.19", "current"),
+            ("v2.9.8", "2.7.13", "available"),
+            ("v2.7.13", "2.7.13", "current"),
         ):
-            with self.subTest(tag=tag):
-                self.assertTrue(updates._is_prerelease_tag(tag))
-
-    def test_stable_tags_and_ffmpeg_build_metadata_are_not_prereleases(self):
-        for tag in ("v8.0.0", "n9.0-4-gabc1234", "7.1.5-0+deb13u1"):
-            with self.subTest(tag=tag):
-                self.assertFalse(updates._is_prerelease_tag(tag))
+            with self.subTest(latest=latest, installed=installed):
+                entry = _entry({"ytdlp": latest})
+                with mock.patch.object(updates, "_get_latest_versions", mock.AsyncMock(return_value=entry)):
+                    status = await updates.get_update_status({"ytdlp": installed})
+                self.assertEqual(status["components"]["ytdlp"]["status"], expected)
 
 
 class NegativeCacheTests(unittest.IsolatedAsyncioTestCase):
