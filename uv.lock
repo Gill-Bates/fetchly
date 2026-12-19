@@ -361,7 +361,7 @@ requires-dist = [
     { name = "fastapi", specifier = "==0.168.1" },
     { name = "gillbates-country-flags", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.5.1" },
     { name = "gillbates-geoip", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgeoip&rev=gillbates-geoip-v0.15.1" },
-    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.1.1" },
+    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.2.0" },
     { name = "gillbates-lalal", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flalal&rev=gillbates-lalal-v0.4.1" },
     { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.15.0" },
     { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.14.1" },
@@ -465,8 +465,8 @@ dependencies = [
 
 [[package]]
 name = "gillbates-github-release-checker"
-version = "0.1.1"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.1.1#2f7f2cb1e68a051d0e427d9f33e5c0058a26bd19" }
+version = "0.2.0"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.2.0#8dabbc8c9810622a49bb5977348df3ae4f5d6710" }
 
 [[package]]
 name = "gillbates-lalal"

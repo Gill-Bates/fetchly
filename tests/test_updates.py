@@ -118,6 +118,14 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ffmpeg["latest"], "")
         self.assertEqual(ffmpeg["reason"], "latest_unknown")
 
+    async def test_four_part_nightly_versions_compare_numerically(self):
+        components = await self._status({"ytdlp": "2026.03.17.232904"}, {"ytdlp": "2026.03.17.1000000"})
+        self.assertEqual(components["ytdlp"]["status"], "available")
+        components = await self._status({"ytdlp": "2026.03.17.232904"}, {"ytdlp": "2026.03.17.232904"})
+        self.assertEqual(components["ytdlp"]["status"], "current")
+        components = await self._status({"ytdlp": "2026.03.17.1000000"}, {"ytdlp": "2026.03.17.232904"})
+        self.assertEqual(components["ytdlp"]["status"], "current")
+
     async def test_unparseable_installed_version_is_unknown_not_available(self):
         components = await self._status(
             {"ffmpeg": "N-128100-gceb466cbcd", "ytdlp": "unavailable"},
