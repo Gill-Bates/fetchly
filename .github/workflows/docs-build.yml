@@ -49,7 +49,7 @@ jobs:
   # the build and the CVE scan install or read, so the scanner always sees the
   # environment the site was built in, transitive dependencies included.
   resolve:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Checkout repository
@@ -91,11 +91,10 @@ jobs:
 
   build:
     needs: resolve
-    # Named, as in ci.yml and docker-build.yml, and on 26.04 ahead of the
-    # ubuntu-latest migration (actions/runner-images#14748). The docs toolchain
+    # Named, as in ci.yml and docker-build.yml (actions/runner-images#14748). The docs toolchain
     # is installed from pyproject.toml onto a setup-python interpreter, so the
     # host only has to provide git for the revision dates.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -179,7 +178,7 @@ jobs:
     needs:
       - build
       - security-scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       pages: write
@@ -194,7 +193,7 @@ jobs:
 
   security-scan:
     needs: resolve
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       # Only the report scripts and the ignore file are needed, not the project.

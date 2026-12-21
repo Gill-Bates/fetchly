@@ -38,9 +38,9 @@ concurrency:
 jobs:
   ruff:
     name: Ruff
-    # Named image instead of ubuntu-latest, so two runs of one commit never disagree about the OS.
+    # Named image instead of a moving label, so two runs of one commit never disagree about the OS.
     # Python comes from setup-python and Node from setup-node, not from the runner image.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
@@ -89,7 +89,7 @@ jobs:
   python:
     name: pytest
     needs: wheels
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
@@ -157,7 +157,7 @@ jobs:
 
   frontend:
     name: ESLint + Stylelint + contracts + node --test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
 
     steps:
@@ -226,7 +226,7 @@ jobs:
 
   container:
     name: Dockerfile + entrypoint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
@@ -280,7 +280,7 @@ jobs:
 
   actionlint:
     name: Workflow lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:
@@ -299,8 +299,7 @@ jobs:
       - name: shellcheck is available
         run: command -v shellcheck && shellcheck --version
 
-      # actionlint-py wraps the actionlint binary and picks up .github/actionlint.yaml (the
-      # ubuntu-latest labels) on its own. PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
+      # actionlint-py wraps the actionlint binary; PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
       - name: actionlint
         run: |
           set -euo pipefail
@@ -310,7 +309,7 @@ jobs:
 
   manifest:
     name: pyproject.toml is the only manifest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:

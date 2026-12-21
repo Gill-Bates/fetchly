@@ -16,7 +16,7 @@ on:
       platforms:
         description: JSON include list of the architectures to build (arch, runner, platform).
         type: string
-        default: '[{"arch":"amd64","runner":"ubuntu-latest","platform":"linux/amd64"},{"arch":"arm64","runner":"ubuntu-26.04-arm","platform":"linux/arm64"}]'
+        default: '[{"arch":"amd64","runner":"ubuntu-26.04","platform":"linux/amd64"},{"arch":"arm64","runner":"ubuntu-26.04-arm","platform":"linux/arm64"}]'
     secrets:
       RELEASE_TOKEN:
         description: Read access to the private gillbates-* git dependencies.

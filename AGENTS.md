@@ -99,6 +99,9 @@ packages and native imports in the finished image on each shipped platform. Alig
 and runtime base by digest. Use the same locked public runtime dependencies and install them
 from hash-checked wheels in tests and the image.
 
+
+- Runner labels are concrete OS-version labels, never `-latest`: `ubuntu-26.04` for amd64 and `ubuntu-26.04-arm` for arm64, so both architectures run the same Ubuntu version. Use the newest stable label confirmed in GitHub's runner table and re-check it with each pipeline change. Changing the version means changing the workflows, the tests or scripts that mirror the label and this bullet together. actionlint labels registered in `.github/actionlint.yaml` need the maintainer's agreement and a removal note.
+
 **Current implementation**
 
 `ci.yml` calls `wheels.yml` and pytest installs `wheels-amd64`. `docker-build.yml` calls that
