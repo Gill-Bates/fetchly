@@ -203,7 +203,7 @@ RUN --mount=type=bind,from=wheels,target=/tmp/libs-wheels \
     find "$VIRTUAL_ENV" -type d -name __pycache__ -path '*/gillbates_*' -prune -exec rm -rf {} +; \
     rm -rf /tmp/essentia-wheels /tmp/wheel-paths; \
     python -c 'import importlib, pathlib; [importlib.import_module(w.name.split("-")[0]) for w in pathlib.Path("/tmp/libs-wheels").glob("gillbates_*.whl")]'; \
-    python -c "from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
+    python -c "from gillbates_lalal_ai import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
     python -c 'import torch; assert torch.version.cuda is None and torch.__version__.endswith("+cpu"), torch.__version__; print("torch", torch.__version__, "(cpu)")'
 
 # Bare versions ('2026.1.1'), not specifiers: empty means "whatever PyPI serves

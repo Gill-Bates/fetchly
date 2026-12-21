@@ -59,7 +59,7 @@ The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` 
 
 ### Working with External Services
 - **yt-dlp:** invoked as a subprocess; never pass an unvalidated URL straight through. The thumbnail fallback in `api.py` is bounded by a local two-slot semaphore (`503` + `Retry-After` when busy); the slot is held until the subprocess ends
-- **Lalal.ai:** `gillbates_lalal.LalalClient` with the guards in `app/integrations/lalal/policy.py`
+- **Lalal.ai:** `gillbates_lalal_ai.LalalClient` with the guards in `app/integrations/lalal/policy.py`
 - **Watermark:** `app/utils/watermark.py`; uploads validated by `app/utils/watermark_logo.py`
 
 ### Common Patterns

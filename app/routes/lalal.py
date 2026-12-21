@@ -527,7 +527,7 @@ async def api_lalal_status(force_refresh: bool = False, _user: str = Depends(req
     should_validate = force_refresh or checked_at <= 0 or (now_ts - checked_at) >= _LALAL_AUTH_VALIDATION_CACHE_SECONDS
 
     if should_validate:
-        from gillbates_lalal import (
+        from gillbates_lalal_ai import (
             LalalClient,
             LalalError,
             LalalUnavailableError,
@@ -605,7 +605,7 @@ async def api_lalal_auth_activation_key(
 
     _validate_email(email)
 
-    from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, parse_minutes_left
+    from gillbates_lalal_ai import LalalClient, LalalError, LalalUnavailableError, parse_minutes_left
 
     client = LalalClient(activation_key)
     try:
@@ -733,7 +733,7 @@ async def lalal_split(
     )
     lock_file = output_dir / f".lalal_{base_name}.lock"
 
-    from gillbates_lalal import LalalClient, LalalError, StemType
+    from gillbates_lalal_ai import LalalClient, LalalError, StemType
 
     settings = await asyncio.to_thread(get_settings, include_secrets=True)
     auth_key = settings.get("lalalaai_auth_key")

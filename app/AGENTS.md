@@ -19,7 +19,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 | `routes/`             | HTTP endpoint handlers: `api.py`, `auth.py`, `media.py`, `trim.py`, `cookies.py`, `lalal.py`, `share.py`, `events.py` (SSE)                         |
 | `workers/`            | `worker.py` (download/transcode job processor) and `analysis_worker.py` (audio analysis submission)                                                 |
 | `audio/`              | BPM and audio analysis: `analysis.py`, `cache.py`, `hashing.py`, `bpm.py`, `beat_this.py`, `cluster.py`, `naming.py`, `normalization.py`, `tags.py` |
-| `integrations/lalal/` | Lalal.ai: `policy.py` (duration, quota and size guards); the API client is the `gillbates-lalal` package                                                                |
+| `integrations/lalal/` | Lalal.ai: `policy.py` (duration, quota and size guards); the API client is the `gillbates-lalal-ai` package                                                                |
 | `auth/`               | `session.py` (HMAC session tokens), `credentials.py` (admin account), `rate_limit.py` (trusted proxies, client IP, sliding-window limiter)               |
 | `runtime/`            | `governor.py` (resource governor) and `gunicorn_logging.py` (`FetchlyGunicornLogger`)                                                               |
 | `utils/`              | Utilities: version, changelog, host stats, watermark, cookies (`cookie_import.py`, `cookie_status.py`, `cookie_args.py`), platform quirks, GeoLite2 lookups (`geoip.py`), static-asset cache busting (`assets.py`), startup banner, template filters, housekeeping, public URL, SQLite access (`db.py`)                          |
@@ -34,7 +34,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Audio analysis:** `audio/` and `workers/analysis_worker.py`. Both detectors produce tempo: `audio/bpm.py` runs essentia's `RhythmExtractor2013` first, then beat-this, and fuses the two by confidence. The only results are `bpm` and `bpm_confidence` — there is no separate "audio features" stage. MP3 ID3 tags (cover, Fetchly comment, `TBPM`) come from `audio/tags.py`: written by `routes/media.py` when the MP3 is made, and `TBPM` is added in place later once the analysis result exists; the audio hash covers the stored source, not the MP3.
 - **Database schema:** edit the `CREATE TABLE` statements in `db.py`'s `init_db()`. There are no migrations and no schema version: a database from an older release is not upgraded. `init_db()` checks existing tables against the `CREATE` statements (columns via `PRAGMA table_info`, extras tolerated) and raises `DatabaseSchemaError` with removal instructions (also for a file that is not a SQLite database or is corrupt; locked/busy errors pass through); `lifespan` logs it as `FATAL` and aborts startup. There is no `migration_version` table and no `_migrate_*` convention.
 - **Authentication:** `auth/session.py` for tokens, `auth/credentials.py` for the admin account, `auth/rate_limit.py` for login limits; contract tests in `tests/test_auth_flow.py` and `tests/test_auth_credentials.py`
-- **External APIs:** Lalal.ai: client from `gillbates_lalal`, guards in `integrations/lalal/policy.py`; platform quirks in `utils/platform.py` and `utils/youtube.py`
+- **External APIs:** Lalal.ai: client from `gillbates_lalal_ai`, guards in `integrations/lalal/policy.py`; platform quirks in `utils/platform.py` and `utils/youtube.py`
 
 ### Working on Frontend Integration
 - **Rendering job states:** the valid status set lives in `db.py`; update templates and `static/js/` if you add one
@@ -74,7 +74,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Security:** nh3 (HTML sanitizing), stdlib `hmac`/`secrets` for tokens
 - **HTTP:** httpx2 (outbound calls to Lalal.ai and GitHub)
 - **Templating:** Jinja2, markupsafe, markdown
-- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-github-release-checker (version lookup, ordering and stable-tag selection in `utils/version.py` and `utils/updates.py`), gillbates-lalal (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs)
+- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-github-release-checker (version lookup, ordering and stable-tag selection in `utils/version.py` and `utils/updates.py`), gillbates-lalal-ai (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs)
 
 ## Manual
 

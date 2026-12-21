@@ -47,7 +47,7 @@ Utilities here are imported across the app and provide a single source of truth 
 
 ### Working with External Services
 - **yt-dlp / FFmpeg:** subprocesses. Ruff's `S603`/`S607` are deliberately ignored because binaries are resolved from `PATH` with no shell; keep it that way.
-- **Lalal.ai:** credentials come from the `settings` table; the HTTP calls live in the `gillbates-lalal` package
+- **Lalal.ai:** credentials come from the `settings` table; the HTTP calls live in the `gillbates-lalal-ai` package
 - **GitHub API:** `updates.py` for the release check
 
 ### Common Patterns

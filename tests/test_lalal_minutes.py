@@ -10,7 +10,7 @@ from typing import Any, Self
 from unittest.mock import patch
 
 import httpx2
-from gillbates_lalal import LalalError
+from gillbates_lalal_ai import LalalError
 
 from app.utils import db
 from tests._support import WebAppTestCase
@@ -46,7 +46,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         FakeLalalClient.calls = 0
         FakeLalalClient.quota = {"minutes_left": 261.5}
         FakeLalalClient.error = None
-        client_patcher = patch("gillbates_lalal.LalalClient", FakeLalalClient)
+        client_patcher = patch("gillbates_lalal_ai.LalalClient", FakeLalalClient)
         client_patcher.start()
         self.addCleanup(client_patcher.stop)
 
@@ -160,7 +160,7 @@ class LalalActivationKeyMinutesTests(WebAppTestCase):
         FakeLalalClient.calls = 0
         FakeLalalClient.quota = {"minutes_left": 42.0}
         FakeLalalClient.error = None
-        client_patcher = patch("gillbates_lalal.LalalClient", FakeLalalClient)
+        client_patcher = patch("gillbates_lalal_ai.LalalClient", FakeLalalClient)
         client_patcher.start()
         self.addCleanup(client_patcher.stop)
 

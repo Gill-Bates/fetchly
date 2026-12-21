@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx2
 from fastapi import HTTPException
-from gillbates_lalal import LalalError, LalalUnavailableError
+from gillbates_lalal_ai import LalalError, LalalUnavailableError
 
 from app.integrations.lalal.policy import max_result_download_bytes
 from app.routes import lalal
@@ -142,7 +142,7 @@ class LalalTrimSelectionTests(unittest.TestCase):
 class LalalCredentialValidationTests(unittest.TestCase):
     def _activate(self, error: BaseException) -> HTTPException:
         body = lalal.ActivationKeyRequest(email="a@example.com", activation_key="key")
-        with patch("gillbates_lalal.LalalClient.check_quota", AsyncMock(side_effect=error)):
+        with patch("gillbates_lalal_ai.LalalClient.check_quota", AsyncMock(side_effect=error)):
             with self.assertRaises(HTTPException) as raised:
                 asyncio.run(lalal.api_lalal_auth_activation_key(body, _user="admin"))
         return raised.exception
@@ -172,7 +172,7 @@ class LalalCredentialValidationTests(unittest.TestCase):
                 self.subTest(error=str(error)),
                 patch.object(lalal, "get_settings", return_value=settings),
                 patch.object(lalal, "_commit_auth_settings", AsyncMock(return_value=True)),
-                patch("gillbates_lalal.LalalClient.check_quota", AsyncMock(side_effect=error)),
+                patch("gillbates_lalal_ai.LalalClient.check_quota", AsyncMock(side_effect=error)),
             ):
                 result = asyncio.run(lalal.api_lalal_status(force_refresh=True, _user="admin"))
                 self.assertEqual(result.token_valid, expected_valid)
@@ -200,8 +200,8 @@ class LalalQuotaInvalidationTests(unittest.TestCase):
             with (
                 patch.object(lalal, "get_settings", return_value=settings),
                 patch.object(lalal, "set_settings", side_effect=stored.append),
-                patch("gillbates_lalal.LalalClient.check_quota", slow_quota),
-                patch("gillbates_lalal.parse_minutes_left", return_value=40.0),
+                patch("gillbates_lalal_ai.LalalClient.check_quota", slow_quota),
+                patch("gillbates_lalal_ai.parse_minutes_left", return_value=40.0),
             ):
                 status = asyncio.create_task(lalal.api_lalal_status(force_refresh=True, _user="admin"))
                 await started.wait()
@@ -312,7 +312,7 @@ class LalalFinalizeCleanupTests(unittest.TestCase):
                 patch.object(lalal, "transcode_to_mp3", fake_transcode),
                 patch.object(lalal, "update_job"),
                 patch.object(lalal, "_invalidate_auth_validation_cache", AsyncMock()),
-                patch("gillbates_lalal.LalalClient", FakeClient),
+                patch("gillbates_lalal_ai.LalalClient", FakeClient),
             ):
                 try:
                     asyncio.run(lalal.lalal_split(uuid.uuid4(), _user="admin"))
