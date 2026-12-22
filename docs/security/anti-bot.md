@@ -18,9 +18,7 @@ positives.
 ### 2. Signed time-trap token
 
 The login page embeds a token minted when the page is served, signed with
-`FETCHLY_SECRET_KEY` — the same anchor the session cookie uses, but under a distinct
-signing salt (`fetchly-hidden-captcha`) so a value minted for one can never be replayed
-as the other.
+`FETCHLY_SECRET_KEY`. It cannot be used as a session cookie.
 
 On submit the token must:
 
@@ -46,25 +44,12 @@ expired, token too fresh — produces the **same** message:
 A caller can never learn which invisible check tripped, which is what keeps the checks
 from being tuned around one at a time.
 
-## Why not a CAPTCHA
+## No third-party CAPTCHA
 
-| | Hidden check | Third-party CAPTCHA |
-|---|---|---|
-| User interaction | None | Puzzles or image grids |
-| External dependency | None | A vendor endpoint on every login |
-| Privacy | Nothing leaves the instance | Client data sent to the vendor |
-| Accessibility | Unaffected | A known barrier |
-| Offline / air-gapped | Works | Breaks |
-
-The trade-off is that this stops opportunistic and scripted abuse, not a determined
-attacker who studies the form. That is what the login [rate limit](rate-limiting.md) of
-5/minute is for.
-
-## Implementation notes
-
-No third-party dependency is involved. fetchly already hand-rolls HMAC-based token
-signing for sessions, so the anti-bot token follows the same
-`base64url(payload + hmac)` shape rather than pulling in a package for one small use.
+The check needs no user interaction and no external service: nothing about your users
+leaves the instance, and it works offline. It stops scripted and opportunistic abuse, not
+an attacker who studies the form. The login [rate limit](rate-limiting.md) of 5/minute
+bounds that.
 
 ## Interaction with the secret key
 

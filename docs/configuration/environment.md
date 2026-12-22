@@ -27,7 +27,7 @@ runtime limits, the Lalal.ai key — lives in the database instead; see
 
 | Variable | Default | Description |
 |---|---|---|
-| `HOST` | `0.0.0.0` | Bind address |
+| `HOST` | `0.0.0.0` in the container, `127.0.0.1` for `python run.py` | Bind address |
 | `PORT` | `8000` | Bind port; also probed by the container health check |
 | `FETCHLY_BEHIND_HTTPS` | `0` | Set to `1` when serving over HTTPS so session cookies are marked `Secure` |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1,::1` | Comma-separated trusted proxy IPs or CIDRs |
@@ -46,7 +46,7 @@ for compatibility with images that set them.
 | Variable | Default | Description |
 |---|---|---|
 | `DATA_DIR` | `data/` locally, `/app/data` in Docker | Database, per-job media directories, cookie jars, caches, model cache. See [Storage](storage.md#layout). Use an absolute path in Docker. |
-| `TORCH_HOME` | `${DATA_DIR}/.cache/torch` | Where the `beat_this` checkpoint is cached. Keep it on the volume so the ~81 MB download survives a container recreate. The entrypoint creates and chowns this directory as root, so — like `DATA_DIR` — it must be an absolute path and the container refuses to start if it resolves to a system directory (`/`, `/etc`, `/usr`, …). Its parent is left untouched. |
+| `TORCH_HOME` | `${DATA_DIR}/.cache/torch` | Where the `beat_this` checkpoint is cached. Keep it on the volume so the ~81 MB download survives a container recreate. Like `DATA_DIR`, it must be an absolute path that UID 1000 can write to; the container refuses to start if it resolves to a system directory (`/`, `/etc`, `/usr`, …). |
 
 ## Runtime
 
@@ -96,10 +96,10 @@ reason.
 |---|---|
 | `ANALYSIS_SEMAPHORE_LIMIT` | Concurrent BPM analyses |
 | `TRANSCODE_SEMAPHORE_LIMIT` | Concurrent ffmpeg transcodes |
-| `CPU_SEMAPHORE_LIMIT` | Sizes the CPU semaphore. **Reserved:** no code path takes a slot from it today, so setting it changes nothing. |
-| `IO_SEMAPHORE_LIMIT` | Sizes the I/O semaphore. **Reserved:** no code path takes a slot from it today, so setting it changes nothing. |
-| `MEMORY_THRESHOLD_MB` | Memory headroom below which backpressure engages |
-| `ENABLE_BACKPRESSURE` | Whether to shed load under pressure |
+| `CPU_SEMAPHORE_LIMIT` | Reserved; setting it has no effect |
+| `IO_SEMAPHORE_LIMIT` | Reserved; setting it has no effect |
+| `MEMORY_THRESHOLD_MB` | New jobs are rejected below this much available memory (default `256`) |
+| `ENABLE_BACKPRESSURE` | Bounds the job queue (default on) |
 
 See [Resources & Workers](resources.md).
 
@@ -125,7 +125,7 @@ needs a terminal. `CLICOLOR_FORCE` affects only the `run.py` log lines.
 
 | Variable | Description |
 |---|---|
-| `WAVESURFER_VERSION` | Shown in **Settings → System**. The image build resolves whichever WaveSurfer release unpkg served and records it in `/app/.wavesurfer_version`; the entrypoint reads that file and exports this variable, unless it is already set. There is no build argument for it, and the vendored bundle carries no version marker of its own, if the variable is unset, the app falls back to that file and only reads `unavailable` when neither exists, as in a plain checkout. |
+| `WAVESURFER_VERSION` | Shown in **Settings → System**. The container sets it automatically; you do not need to. A plain checkout shows `unavailable`. |
 
 ## Compose-file variables
 

@@ -1,88 +1,48 @@
 # Audio Trimming
 
-Cut a segment out of a downloaded audio track visually, without re-downloading it and
-without touching `ffmpeg` yourself.
+Cut a section out of a downloaded audio track on a waveform, without downloading the
+source again.
 
-## How it works
+## Trim a track
 
-The job page renders the downloaded audio as an interactive waveform using
-[wavesurfer.js](https://wavesurfer.xyz/). Drag a region, adjust the handles, preview
-it, and export.
+1. On a finished audio job on the dashboard, open the arrow next to **Download** and
+   choose **Trim**.
+2. Select the section: click the waveform once for the start and once for the end, or
+   adjust the preselected region by dragging it or its handles.
+3. Check it with **Play**, **Pause**, and **Loop**.
+4. Choose **Download** to get the section as a WAV file.
 
-| Gesture | Effect |
+| Control | Effect |
 |---|---|
-| Drag | Create or move the selection |
-| Scroll | Zoom |
-| Drag (outside a region) | Pan |
-| Double-click / double-tap | Reset the zoom |
+| Mouse wheel | Zoom |
+| ++shift++ + wheel, or drag outside the selection | Move along the track |
+| Double-click | Clear the selection and show the whole track |
+| ++space++ | Play or pause |
+| ++l++ | Loop on or off |
+| Arrow keys on a focused handle | Move the handle; hold ++shift++ for larger steps |
 
-Server-side, `POST /api/trim/{job_id}` re-encodes the selected range with ffmpeg and
-writes a WAV file next to the source.
-
-## Constraints
+## Limits
 
 | Rule | Value |
 |---|---|
 | Job type | Audio only |
-| Job status | Must be downloadable (`done`, `analysis_done`, or `analysis`) |
+| Job status | File is ready (`done`, `analysis_done`, or `analysis`) |
 | Minimum selection | 1 second |
 | Maximum selection | 10 minutes |
-| Start and end | Bounded; absurdly large values are rejected with `422` |
-| Rate limit | 10/minute |
+| Trim requests | 10 per minute |
 
-The maximum matches the Lalal.ai per-request duration cap, so any trim you produce can
-be fed straight into [stem separation](stems.md).
+Trimming the same section again reuses the existing file. If that section is still being
+trimmed, you get **Trim already in progress**; try again shortly.
 
-## Deterministic trim IDs
+## Output format
 
-Start and end are quantized to milliseconds and used verbatim as the trim identifier:
-
-```text
-trim_<start_ms>_<end_ms>.wav
-```
-
-The same selection therefore always resolves to the same file. Asking for a range you
-already trimmed returns the existing output instead of re-encoding it, and a file lock
-around the output path keeps two parallel requests for the same segment from racing
-each other: the second one gets `409` (`Trim already in progress`), unless the first has
-finished by then and its output can be returned from the cache.
-
-## Why WAV
-
-The trim output is PCM WAV, not a stream copy of the source:
-
-- **Accuracy** — the seek is placed after the input so the cut lands where you put it,
-  which requires a re-encode
-- **Compatibility** — WAV is what Lalal.ai accepts most reliably
-
-This is lossless relative to the decoded source, but it is not bit-exact with the
-original encoded stream.
-
-## Downloading a trim
-
-```http
-GET /api/trim/{job_id}/{trim_id}/download
-```
-
-The filename handed to the browser carries the detected tempo when one is known —
-`Some Track_94bpm...` — while the file on disk keeps its plain name. See
-[BPM Analysis](bpm.md).
-
-## Deleting a trim
-
-```http
-DELETE /api/trim/{job_id}
-```
-
-Removes the trim outputs for that job. The source download is untouched.
+The trim is a WAV file, so it is larger than the MP3. It carries no ID3 tags. The file
+name includes the detected tempo when one is known (see [BPM Analysis](bpm.md)).
 
 ## Trims and stems
 
-A trim can be sent to Lalal.ai directly:
+In the trim dialog, **A Cappella** and **Instrumental** send only the selected section
+to Lalal.ai. This saves Lalal.ai minutes on long recordings. See
+[Stem Separation](stems.md).
 
-```http
-POST /api/lalal/{job_id}?trimmed=true&trim_id=<start_ms>_<end_ms>
-```
-
-This is the usual workflow for long recordings: trim the section you care about, stay
-under the 10-minute cap, and only spend Lalal.ai minutes on that section.
+To script trimming, see the [API endpoints](../api/endpoints.md).

@@ -65,7 +65,7 @@ example.com {
 			keepalive 1s
 		}
 	}
-	# HSTS is the TLS terminator's job; add includeSubDomains or preload only as a deliberate operator decision.
+	# Add includeSubDomains or preload only as a deliberate decision.
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
@@ -88,6 +88,10 @@ example.com {
 
 If Caddy runs in Docker on a shared network, use the service name instead:
 `reverse_proxy fetchly:8000`.
+
+fetchly itself already sends `Strict-Transport-Security` with `includeSubDomains` for HTTPS
+requests, see [Security headers](../security/overview.md#security-headers). For a policy without
+subdomains, make sure the proxy replaces that header instead of adding a second one.
 
 !!! note "Do not set a Content-Security-Policy in the proxy"
     fetchly sends its own policy with a per-request nonce for the one stylesheet
@@ -174,9 +178,10 @@ SSE stream are cut off mid-way:
 # TLS terminates and the app answers
 curl -fsS https://fetchly.example.com/health
 
-# The session cookie is marked Secure
-curl -sI https://fetchly.example.com/login | grep -i set-cookie
+# Cookies are marked Secure
+curl -s -D - -o /dev/null https://fetchly.example.com/login | grep -i set-cookie
 
-# SSE streams instead of buffering (expect a keep-alive within ~5 s)
+# SSE streams instead of buffering (expect a keep-alive within ~5 s).
+# With authentication enabled this needs a session cookie.
 curl -N https://fetchly.example.com/events
 ```

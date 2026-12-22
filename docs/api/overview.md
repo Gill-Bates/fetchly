@@ -17,7 +17,7 @@ and `/share/{token}` sit at the root).
 The API uses the **session cookie**, exactly like the browser. There is no API token
 and no bearer scheme. See [API Authentication](authentication.md).
 
-When authentication is disabled, every endpoint is open.
+When authentication is disabled, every endpoint is open. CSRF protection still applies.
 
 ## OpenAPI
 
@@ -39,6 +39,7 @@ https://fetchly.example.com/openapi.json   # Raw schema
 | Family | Purpose |
 |---|---|
 | `/health` | Unauthenticated health probe |
+| `/job/{id}` | Job detail page |
 | `/login`, `/logout` | Session lifecycle |
 | `/api/submit`, `/api/jobs/*` | Create, list, cancel, retry, and remove jobs |
 | `/api/info` | Resolve metadata for a URL before submitting |
@@ -61,7 +62,7 @@ The full list is in [Endpoints](endpoints.md).
 |---|---|
 | Most requests | `application/json` |
 | `POST /api/submit` | `application/x-www-form-urlencoded` |
-| Cookie file upload | `multipart/form-data` |
+| Cookie file and watermark logo upload | `multipart/form-data` |
 | SSE responses | `text/event-stream` |
 | Media responses | The file's own type |
 
@@ -78,24 +79,30 @@ A mismatch returns `403`. Safe methods (`GET`, `HEAD`, `OPTIONS`) are never chec
 | Code | Meaning |
 |---|---|
 | `200` | Success |
-| `303` | Redirect after a successful form login |
+| `303` | A page or `/download/{id}` without a session: redirect to `/login` |
 | `400` | Validation error — the message says what |
-| `401` / `403` | No valid session, or a CSRF failure |
+| `401` | No valid session, or wrong login credentials |
+| `403` | CSRF failure |
 | `404` | Not found, or deliberately indistinguishable (share links) |
-| `409` | Duplicate job; the existing job is attached |
+| `409` | Conflict: duplicate job (the existing job is attached), or the state changed |
 | `413` | Upload too large |
+| `422` | A parameter or body field is missing or malformed |
 | `429` | Rate limit exceeded |
-| `503` | Job queue full |
+| `500`, `502`, `504` | Processing failed, or an upstream service failed or timed out |
+| `503` | Queue full, low memory, too many event streams, or a busy or unavailable service |
 
-Errors are FastAPI's shape:
+Most errors use this shape:
 
 ```json
 {"detail": "Invalid type. Allowed: audio, video"}
 ```
 
+The download, audio source, thumbnail, trim, and share-creation routes use
+`{"error": "..."}` for their own errors.
+
 ## Rate limits
 
-Every route is limited per client IP. See [Rate Limiting](../security/rate-limiting.md).
+Routes that do work are limited per client IP. See [Rate Limiting](../security/rate-limiting.md).
 
 ## Example session
 

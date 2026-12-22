@@ -1,7 +1,7 @@
 # Resources & Workers
 
 fetchly runs downloads, transcodes, and audio analysis concurrently inside a single
-process, bounded by a resource governor that sizes itself to the host.
+process, with limits that are sized to the host automatically.
 
 ## Why a single process
 
@@ -11,14 +11,12 @@ process memory with no cross-process coordination:
 - A second Gunicorn worker would process the same job twice
 - Clients would subscribe for events to a process that never sees their job
 
-This is a correctness constraint, not a throughput trade-off, and the container
-entrypoint enforces it. Parallelism comes from worker threads and semaphores inside the
-one process.
+The container refuses to start with any other value. Parallelism comes from the download
+workers inside the one process.
 
 ## CPU detection
 
-The governor detects the **effective** CPU allocation, not just `nproc`. It is
-cgroup-aware, so a container limited to `--cpus=1.5` is sized for 1.5 CPUs rather than
+fetchly detects the **effective** CPU allocation, so a container limited to `--cpus=1.5` is sized for 1.5 CPUs rather than
 for the host's core count.
 
 ## Auto-sizing
@@ -27,31 +25,25 @@ With every variable left at its default:
 
 | Limit | Formula | Bounds |
 |---|---|---|
-| Worker threads | `ceil(cpus × 1.5)` | 1–4 |
+| Download workers | `ceil(cpus × 1.5)` | 1–4 |
 | Queue depth | `workers × 2` | — |
-| CPU semaphore | `ceil(cpus)` | ≥ 1 |
-| Analysis semaphore | `min(2, ceil(cpus))` | ≥ 1 |
-| I/O semaphore | `ceil(cpus × 4)` | ≥ 2 |
-| Transcode semaphore | `min(2, ceil(cpus))` | ≥ 1 |
+| Concurrent BPM analyses | `min(2, ceil(cpus))` | ≥ 1 |
+| Concurrent transcodes | `min(2, ceil(cpus))` | ≥ 1 |
 | Parallel fragments | `ceil(cpus × 1.5)`, capped by `free MB ÷ 64` | 2–8 |
 
-The shapes reflect the workloads: downloads are I/O-bound and get a generous limit,
-while transcoding and BPM analysis are CPU- and memory-hungry and are held to at most
-two at a time.
+Downloads get the most parallelism; transcoding and BPM analysis are CPU- and
+memory-hungry and are held to at most two at a time. You can raise the download workers
+to 8 in Runtime limits.
 
 ### Worked example
 
-| Effective CPUs | Workers | Queue | CPU | Analysis | I/O | Transcode |
-|---:|---:|---:|---:|---:|---:|---:|
-| 0.5 | 1 | 2 | 1 | 1 | 2 | 1 |
-| 1 | 2 | 4 | 1 | 1 | 4 | 1 |
-| 2 | 3 | 6 | 2 | 2 | 8 | 2 |
-| 4 | 4 | 8 | 4 | 2 | 16 | 2 |
-| 8 | 4 | 8 | 8 | 2 | 32 | 2 |
-
-Worker threads cap at 4 regardless of CPU count: SQLite has a single writer, so more
-threads add contention rather than throughput past that point. The other limits keep
-scaling with the CPU quota because they bound different, less contended resources.
+| Effective CPUs | Workers | Queue | Analysis | Transcode |
+|---:|---:|---:|---:|---:|
+| 0.5 | 1 | 2 | 1 | 1 |
+| 1 | 2 | 4 | 1 | 1 |
+| 2 | 3 | 6 | 2 | 2 |
+| 4 | 4 | 8 | 2 | 2 |
+| 8 | 4 | 8 | 2 | 2 |
 
 Parallel fragments are the one limit re-evaluated per download rather than at startup:
 with **Parallel fragments per download** on `Automatic`, a host that is currently short
@@ -75,11 +67,7 @@ The remaining resource-governor limits are operator-level overrides. `0` means "
 | `ANALYSIS_SEMAPHORE_LIMIT` | Concurrent BPM analyses |
 | `TRANSCODE_SEMAPHORE_LIMIT` | Concurrent ffmpeg transcodes |
 
-`CPU_SEMAPHORE_LIMIT` and `IO_SEMAPHORE_LIMIT` size two further semaphores that the
-governor creates and reports, but no code path currently acquires either one. They are
-reserved for a future gate — setting them has no effect on how much work runs in
-parallel. Download parallelism is shaped by **Download workers** and **Parallel
-fragments per download** instead.
+`CPU_SEMAPHORE_LIMIT` and `IO_SEMAPHORE_LIMIT` are reserved and have no effect.
 
 ```yaml
 environment:
@@ -90,13 +78,12 @@ environment:
 
 | Variable | Default | Description |
 |---|---|---|
-| `ENABLE_BACKPRESSURE` | on | Reject new jobs when resources are short |
+| `ENABLE_BACKPRESSURE` | on | Bound the job queue. Off makes the queue unlimited |
 | `MEMORY_THRESHOLD_MB` | `256` | Stop accepting jobs below this much available memory |
 
-With backpressure on, the queue is bounded and a submission that arrives with a full
-queue is rejected with `503 Service Unavailable` rather than being accepted into a
-backlog that will never drain. Turning it off makes the queue unbounded — which trades
-a clear error for an eventual out-of-memory kill.
+A submission that finds the queue full, or too little available memory, is rejected with
+`503 Service Unavailable`. Turning backpressure off makes the queue unbounded, which
+trades a clear error for a possible out-of-memory kill.
 
 ## Timeouts
 
@@ -145,9 +132,8 @@ message you can act on.
 
 ## Observing
 
-**Settings → System → Host resources** shows storage, CPU, RAM, and uptime, sampled
-from `/proc`. Metrics that are unavailable degrade to empty rather than failing the
-panel.
+**Settings → System** shows storage, CPU, memory, and uptime of the host. A metric that
+cannot be read stays empty.
 
 ```bash
 curl -s http://127.0.0.1:8000/api/system/host    # requires a session

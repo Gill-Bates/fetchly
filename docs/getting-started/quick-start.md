@@ -25,7 +25,14 @@ export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
     Store it somewhere durable — an `.env` file next to your Compose file, or your
     secret manager.
 
-## 2. Start the container
+## 2. Create the data directory and start the container
+
+The container runs as UID 1000 and does not change file ownership. Create the data
+directory for it first, or the container exits with a permission error:
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data
+```
 
 === "docker run"
 

@@ -5,6 +5,9 @@ signed-in browser session, imported per platform.
 
 **Settings → Integrations → Cookies**
 
+Platforms can also be switched off entirely under
+[Settings → Integrations → Platforms](../configuration/settings.md#platforms).
+
 ## Importing a session
 
 The reliable path is a *Copy as cURL* from your browser's dev tools:
@@ -41,7 +44,7 @@ mode `0600`.
 |---|---|
 | Max input size | 256 KiB |
 | Encoding | UTF-8 |
-| Rate limit | 10/minute (import, delete), 30/minute (status) |
+| Rate limit | 10/minute (import, delete) |
 
 ## Validity checking
 
@@ -76,8 +79,8 @@ hold a prepared jar.
 |---|---|
 | On import | The paste or upload is parsed, converted, and judged **before** anything is written. A paste without a session cookie is rejected and nothing is stored |
 | On opening Settings | The server re-reads every jar from disk and renders the tiles from that snapshot |
-| On `GET /api/cookies` | The same snapshot as JSON. The page refetches it once on load and after each import or removal |
-| Before every download | The worker re-checks the jar matching the submitted URL and skips it unless it still holds unexpired session cookies |
+| After an import or removal | The tiles are read again |
+| Before every download | fetchly re-checks the jar matching the submitted URL and skips it unless it still holds unexpired session cookies |
 
 Nothing runs on a timer and nothing is cached: every badge you see was derived from the
 file on disk at that moment. A jar that expires while a Settings tab sits open keeps its
@@ -126,7 +129,7 @@ jar going stale never breaks a queue mid-run.
 
 ## Deleting
 
-Each tile has a remove action (`DELETE /api/cookies/{platform}`). Deleting a jar reverts
+Each tile has a **Remove** action. Deleting a jar reverts
 that platform to signed-out downloads.
 
 ## Security

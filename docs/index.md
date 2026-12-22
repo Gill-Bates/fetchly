@@ -122,6 +122,9 @@ a volume you control.
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 
+# The container runs as UID 1000 and needs a data directory it can write to
+mkdir -p data && sudo chown 1000:1000 data
+
 docker run --rm \
   -p 127.0.0.1:8000:8000 \
   -e FETCHLY_SECRET_KEY \

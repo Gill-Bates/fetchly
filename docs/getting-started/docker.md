@@ -4,16 +4,7 @@ Everything specific to running fetchly as a container.
 
 ## Image layout
 
-The image is built in stages so the runtime layer carries only what the app needs:
-
-| Stage | Produces |
-|---|---|
-| `ffmpeg` | A static ffmpeg/ffprobe build |
-| `essentia` | Essentia, compiled from source on every architecture from one upstream commit |
-| `builder` | The Python virtualenv and the vendored wavesurfer.js bundle |
-| `runtime` | The final image |
-
-Application code is copied **root-owned and read-only**. The container runs as the
+Application code is **root-owned and read-only**. The container runs as the
 unprivileged `appuser` (UID 1000) from its first process on; it never starts as root and
 changes no ownership. A compromised application process cannot rewrite its own Python
 modules, templates, or JavaScript — only `/app/data` is writable.
@@ -42,6 +33,7 @@ under it:
 ├── logo/                 # Uploaded watermark logo, if any
 ├── thumb-cache/          # Cached remote thumbnails
 ├── watermark-cache/      # Rendered video watermark badges
+├── geolite2/             # GeoLite2 databases for the job page's requester tile
 ├── update_check.json     # Cached upstream release check (24 h)
 └── .cache/torch/         # beat_this model checkpoint (~81 MB)
 ```
@@ -81,8 +73,7 @@ set in the UI, see [Application Settings](../configuration/settings.md).
     cross-process coordination. A second Gunicorn worker means the same job processed
     twice, and clients subscribed to a process that never sees their job's events.
     This is a correctness failure, not a throughput trade-off — the entrypoint
-    enforces it. CPU parallelism comes from the Governor's worker threads and
-    semaphores instead; see [Resources & Workers](../configuration/resources.md).
+    enforces it. CPU parallelism comes from the download workers instead; see [Resources & Workers](../configuration/resources.md).
 
 ## Health check
 
@@ -104,6 +95,8 @@ services:
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "127.0.0.1:8000:8000"   # bind to loopback; publish via a reverse proxy
     environment:

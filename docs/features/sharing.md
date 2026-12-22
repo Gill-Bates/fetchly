@@ -5,80 +5,32 @@ opening the rest of it up.
 
 ## Creating a link
 
-From a completed job, choose **Share**:
+On a finished job, open the arrow next to **Download** and choose **Share Video** or
+**Share Audio**. The link is copied to your clipboard. If the browser refuses clipboard
+access, the link is shown instead.
 
-```http
-POST /api/share/{job_id}
-```
-
-```json
-{
-  "ok": true,
-  "url": "https://fetchly.example.com/share/aB3xY7_q",
-  "max_uses": 5
-}
-```
-
-The file is resolved **before** a token is issued, so a job whose artifacts are missing
-or not yet downloadable never gets a link handed out for it.
-
-## Token shape
-
-| Property                   | Value                                           |
-| -------------------------- | ----------------------------------------------- |
-| Length                     | 22 URL-safe characters (128 bits of randomness) |
-| Scope                      | One job's output file                           |
-| Session required to redeem | No                                              |
-| Rate limit                 | 20/minute on both create and redeem             |
-
-Short enough to paste into a chat, long enough that guessing a token is infeasible.
-The rate limit on the redeem route is a second line of defence, not the primary one.
-
-## Link reuse
-
-Clicking **Share** repeatedly on the same job returns the **same** token, as long as a
-still-usable link exists whose snapshotted use limit matches the current setting.
-Without that, every click would litter the table and burn quota on links you never
-handed out.
-
-Changing the use limit always yields a **fresh** link under the new limit — the old one
-keeps the limit it was created with.
+A link gives access to that one job's file, without signing in. Choosing **Share** again
+returns the same link while it is still usable and the use limit setting is unchanged.
+After you change the limit, you get a new link; the old one keeps its own limit.
 
 ## Use limits
 
-**Settings → General → Share link max uses** (`0`–`10000`, default `0` = unlimited)
+**Settings → General → Sharing → Max. uses per share link** sets how many downloads a
+link allows (`0`–`10000`; default `0`, unlimited).
 
-The value is **snapshotted onto each link at creation time**. Lowering the setting
-later never retroactively closes links you already handed out, and raising it never
-re-opens exhausted ones. Both directions are deliberate: a link's terms are fixed when
-you share it.
+The limit is fixed when the link is created. Changing the setting does not affect links
+you already shared. A request for a file that is already gone does not count as a use.
 
-A use is counted only after the file is confirmed servable, so a request that 404s
-because housekeeping already removed the artifacts does not consume quota.
+## Opening a link
 
-## Redeeming
-
-```http
-GET /share/{token}
-```
-
-Anonymous visitors get the file directly. Everything that can go wrong returns the
-**same** page with the same `404`:
-
-- unknown token
-- malformed token
-- use limit exhausted
-- artifacts removed by retention or a manual delete
-
-!!! info "Why one error page"
-    Naming the actual reason would tell an anonymous visitor whether a given token
-    exists. One indistinguishable response for every failure keeps a token from being
-    probed for existence.
+The recipient gets the file directly. An unknown link, a used-up link, and a removed
+file all show the same "not found" page, so a visitor cannot tell whether a link ever
+existed. Creating and opening links is limited to 20 requests per minute each.
 
 ## Public hostname
 
-Share links are built from the `Host` of the request that created them. Behind a
-reverse proxy that is often an internal name (`fetchly:8000`, `10.0.0.5`) that the
+Without this setting, share links use the address you opened fetchly with. Behind a
+reverse proxy that can be an internal name (`fetchly:8000`, `10.0.0.5`) that the
 recipient cannot resolve.
 
 **Settings → General → Sharing → Public hostname**
@@ -93,16 +45,13 @@ See [Reverse Proxy](../configuration/reverse-proxy.md).
 
 ## Revoking
 
-There is no per-link revoke button, and no per-job delete action either. To invalidate
-links:
+You cannot revoke a single link. A link stops working when:
 
-- Let [retention](../configuration/storage.md) sweep the artifacts
-- Use **Settings → System → Remove all jobs** — every link dies immediately, but this
-  removes every job at once, not just one
-- Change the share-link use limit, then create a new link (the old token keeps working
-  under its own snapshotted limit until exhausted)
+- its use limit is reached,
+- [retention](../configuration/storage.md) removes the job, or
+- you use **Settings → General → Retention → Remove all Jobs**, which removes every job
+  and every link.
 
 !!! warning "Anyone with the URL has the file"
-    A share link is a bearer token. Treat it like a password in a chat window: it is
-    forwardable, it may end up in link previews or proxy logs, and it works until its
-    use limit runs out or the job is gone.
+    Treat a share link like a password: it can be forwarded, may show up in link
+    previews or proxy logs, and works until its use limit is reached or the job is gone.

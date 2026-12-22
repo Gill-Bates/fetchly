@@ -61,8 +61,8 @@ choice matters far less. The trade-off is mostly a YouTube question.
 
 -   **H.265** needs *HEVC playback support*
 
-    Produces HEVC/AAC in MP4. Fetchly copies compatible streams and uses `libx265`
-    when the video codec has to change.
+    Produces HEVC/AAC in MP4. Fetchly keeps compatible streams and converts the video
+    only when the codec has to change.
 
 -   **AV1** costs *CPU time and compatibility*
 
@@ -82,23 +82,11 @@ choice matters far less. The trade-off is mostly a YouTube question.
 | CPU cost | Stream copy unless a watermark is enabled | Encodes incompatible streams | Encodes incompatible streams | Often high when source video is not AV1 |
 | Playback | Depends on the source streams and container | Broad device support | HEVC support required | AV1 support required |
 
-## Where re-encoding happens (and where it does not)
+## When fetchly re-encodes
 
-Fetchly prefers a matching rendition before downloading. It then checks the downloaded
-streams against the output format and applies the watermark if enabled.
-
-```mermaid
-flowchart TD
-    A[Job starts, quality = max] --> B[Download the preferred rendition]
-    B --> C{What does the downloaded file need?}
-    C -->|Nothing| D[Keep the file]
-    C -->|Container or HEVC tag only| E[Remux and copy the streams]
-    C -->|Incompatible codec or watermark| F[Encode only the affected streams in one pass]
-```
-
-The consequence: **quality is lost only when an encoder runs**, and an encoder runs only
-when the source has no rendition in the codec you asked for, or when the
-[watermark](downloads.md#video-watermark) is burned in.
+fetchly first tries to download a version that already matches your choice. **Quality is
+lost only when a file is re-encoded**, which happens when the source has no version in
+the codec you chose, or when the [watermark](downloads.md#video-watermark) is on.
 
 ## Why there is no "4K H.264" mode
 
@@ -146,9 +134,8 @@ device or machine that needs it, with your own settings.
 === "I run fetchly on a small server"
 
     Prefer **H.264** or **Source**. AV1 can spend many minutes per video in
-    `transcoding`, which blocks a transcode slot (see
-    [Resources & Workers](../configuration/resources.md)) and delays everything queued
-    behind it.
+    `transcoding` and delay the jobs queued behind it (see
+    [Resources & Workers](../configuration/resources.md)).
 
 ## Notes and caveats
 
@@ -173,7 +160,7 @@ device or machine that needs it, with your own settings.
 
 ## Related
 
-- [Downloads → Video output format](downloads.md#video-output-format): mechanics and yt-dlp sort expressions
-- [Application Settings → Processing](../configuration/settings.md#processing): the `download_output_mode` key
+- [Downloads → Video output format](downloads.md#video-output-format): the setting
+- [Application Settings → Processing](../configuration/settings.md#processing): all settings
 - [Job Dashboard](jobs.md): the **Limited playback** marker
 - [Troubleshooting](../troubleshooting.md): "Video will not play on my device"

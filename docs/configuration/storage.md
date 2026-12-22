@@ -66,37 +66,24 @@ and its numbers leave the statistics.
 
 ## The housekeeping sweep
 
-A background task runs **every hour** and, in one pass:
+A background task runs **every hour**. It:
 
-1. Restores or removes directories staged by an interrupted earlier sweep
-2. Reads the current retention setting. `0` disables expiry but keeps the other cleanup steps
-3. For expired jobs, atomically moves each directory aside while deleting its **job row** and
-   **share links** in the same SQLite transaction
-4. Removes the staged directory after the transaction commits. Failed removals are retried on
-   the next sweep
-5. Removes thumbnail cache entries and rendered watermark badges older than **7 days**
-6. Removes **orphaned directories** — directories on disk with no matching job row
-
-!!! info "Why directories are staged"
-    A failed move leaves the job row and share links intact. After a successful move, the
-    transaction removes them and releases the database writer lock before recursive deletion.
-    If the process stops between the move and commit, the next sweep restores the directory;
-    if it stops after commit, the next sweep completes its deletion.
-
-!!! info "The orphan sweep has a grace period"
-    Step 6 only removes directories with no corresponding job record, and it skips
-    anything younger than 15 minutes, so a directory being written by a running job is
-    never mistaken for an orphan.
+- removes expired jobs completely (job entry, files, share links) according to the
+  retention setting; with unlimited retention nothing expires
+- finishes or undoes a removal that was interrupted, for example by a restart
+- removes cached thumbnails and watermark badges older than **7 days**
+- removes job directories that no job refers to anymore, once they are older than 15
+  minutes
 
 ## Manual cleanup
 
 | Action          | Where             | Effect                                 |
 | --------------- | ----------------- | -------------------------------------- |
-| Remove all jobs | Settings → System | Removes every row and every directory  |
+| Remove all Jobs | Settings → General → Retention | Removes every row and every directory  |
 | Delete a trim   | Job page          | Removes trim outputs, keeps the source |
 
 There is no per-job delete action in the UI or API — only the bulk
-**Remove all jobs** action and the automatic retention sweep remove job rows and their
+**Remove all Jobs** action and the automatic retention sweep remove job rows and their
 directories.
 
 !!! warning "Removing jobs breaks their share links"

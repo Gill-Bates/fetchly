@@ -2,9 +2,8 @@
 
 Every route that costs work carries a per-client limit, enforced by an
 in-house sliding-window limiter and keyed on the client IP (IPv6: the /64). The
-dashboard (`GET /`), the settings page (`GET /settings`), `GET /favicon.ico` and the
-`GET /health` probe carry no limit — they render a template or return a constant, and
-the data behind them is fetched by the `/api/*` routes below, which are limited.
+dashboard (`GET /`), the settings page (`GET /settings`), the API documentation pages,
+static assets, and the `GET /health` probe carry no limit.
 
 ## Client identification
 
@@ -112,8 +111,9 @@ is bounded only by the password strength, so use a long, unique admin password.
 | `GET /api/jobs/{id}/events` | 30/minute |
 
 Independently of the rate limit, at most **200** concurrent SSE connections are
-accepted, with a 32-event queue per client. A client that cannot keep up is
-disconnected rather than allowed to grow its queue without bound.
+accepted; further connections get `503`. Each client has a 32-event queue. When it is
+full, older events are dropped and the client receives a `resync_required` event, after
+which it should re-read the job state.
 
 ### Cookies
 

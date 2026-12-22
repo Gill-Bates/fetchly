@@ -33,8 +33,8 @@ settings API refuses to set the flag while no username and password hash exist, 
 
 ```text
 salt   = SHA-256(FETCHLY_SECRET_KEY : username : "salt")
-pepper = SHA-256(FETCHLY_SECRET_KEY : "pepper")
-hash   = PBKDF2-HMAC-SHA256(password + pepper, salt, 200_000)
+pepper = hex(SHA-256(FETCHLY_SECRET_KEY : "pepper"))
+hash   = PBKDF2-HMAC-SHA256(password : pepper, salt, 200_000)
 ```
 
 | Property | Value |
@@ -44,9 +44,6 @@ hash   = PBKDF2-HMAC-SHA256(password + pepper, salt, 200_000)
 | Salt | Derived per username from the secret key |
 | Pepper | Derived from the secret key |
 | Comparison | Constant-time, on both username and hash |
-
-The candidate hash is computed against the **stored** username, not the submitted one,
-because the salt is username-derived.
 
 !!! warning "Rotating `FETCHLY_SECRET_KEY` invalidates the password"
     Salt and pepper come from the key. Change it and the stored hash can never match
@@ -111,12 +108,10 @@ also what makes a copied session cookie useless the moment its owner signs out.
 
 ## Authorization
 
-Every route requires the session. Because there is exactly one identity and the jobs
+Every route except those listed below requires the session. Because there is exactly one identity and the jobs
 table has no owner column, "is there a valid session?" is the complete check.
 
-When authentication is **off**, the dependencies still need a principal, so requests
-run as the internal identity `local`. That is never a login name — with authentication
-off there is no login at all.
+When authentication is **off**, every route is open and there is no login.
 
 Unauthenticated by design:
 
@@ -125,7 +120,7 @@ Unauthenticated by design:
 | `GET /health` | Orchestrator health probes |
 | `GET /login`, `POST /login` | The login itself |
 | `GET /share/{token}` | Share links are meant for people without accounts |
-| `GET /static/*` | Assets |
+| `GET /static/*`, `GET /favicon.ico`, `GET /flags/{code}.svg` | Assets without user data |
 
 ## API access
 

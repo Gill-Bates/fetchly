@@ -34,7 +34,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TZ: Etc/UTC
       TIMEOUT: ${TIMEOUT:-60}
-      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?required}"
+      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?required - generate with openssl rand -base64 32}"
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}
     logging:
       driver: json-file
       options:
@@ -42,8 +43,15 @@ services:
         max-file: "5"
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
-      - ./data:/app/data
+      - type: bind
+        source: ./data
+        target: /app/data
+        read_only: false
+        bind:
+          create_host_path: true
 ```
 
 Create an `.env` file next to it:
@@ -76,7 +84,7 @@ docker compose up -d
 
 ### Building the image yourself
 
-The Dockerfile is multi-stage and multi-architecture, and requires BuildKit:
+Building requires Docker with BuildKit.
 
 The private `gillbates-*` packages come from `Gill-Bates/python-libraries`.
 Export `RELEASE_TOKEN` with a GitHub token that can read that repository;
@@ -108,6 +116,7 @@ Supported for development and for hosts where Docker is not an option.
 | `ffmpeg` | On `PATH` — transcoding, trimming, waveform peaks |
 | `yt-dlp` | On `PATH` |
 | `deno` | On `PATH` — solves YouTube JS challenges via `yt-dlp-ejs` |
+| `git` access to `Gill-Bates/python-libraries` | The `gillbates-*` dependencies come from this private repository; without read access `pip install -e .` fails |
 
 ### Steps
 
@@ -127,14 +136,17 @@ export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 python run.py
 ```
 
-`run.py` binds `HOST:PORT` (`0.0.0.0:8000` by default) and writes its data to `data/`
-relative to the working directory unless `DATA_DIR` says otherwise.
+`run.py` binds `HOST:PORT` (`127.0.0.1:8000` by default) and writes its data to the
+`data/` directory of the checkout unless `DATA_DIR` says otherwise.
 
 !!! note "Optional dependencies degrade gracefully"
     Essentia and `beat_this` are only needed for [BPM analysis](../features/bpm.md).
     If they are missing, downloads still work and analysis is skipped.
 
 ## First-run downloads
+
+fetchly downloads GeoLite2 databases from GitHub at startup and checks daily for updates.
+The job page uses them to show the requester's country, city and network.
 
 The first BPM analysis downloads the `beat_this` model checkpoint (~81 MB) from
 `cloud.cp.jku.at`. The container pins `TORCH_HOME` to `${DATA_DIR}/.cache/torch`, so

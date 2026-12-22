@@ -82,14 +82,12 @@ python tools/pyproject-deps.py dev                          # pytest, ruff, pre-
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 export LOG_LEVEL=debug
 export UVICORN_RELOAD=1
-export UVICORN_RELOAD_EXCLUDES="data,.git"
 
 python run.py
 ```
 
-`UVICORN_RELOAD=1` restarts on code changes. Exclude `data/` and `.git/` from the
-watch — the database and job files change constantly and would otherwise trigger
-reload loops.
+`UVICORN_RELOAD=1` restarts on code changes in `app/` and `middleware/`. The server
+listens on `127.0.0.1:8000`; set `HOST` and `PORT` to change that.
 
 Data lands in `data/` relative to the working directory unless `DATA_DIR` says
 otherwise.
@@ -126,7 +124,7 @@ Note the glob: `node --test tests/js/` (the directory form) needs Node 24, so th
 
 ## Linting
 
-Three linters:
+Linters:
 
 | Target       | Config                            | Run with           |
 | ------------ | --------------------------------- | ------------------ |
@@ -134,8 +132,9 @@ Three linters:
 | Front-end JS | `tools/eslint.config.mjs`         | `npm run lint:js`  |
 | CSS          | `tools/stylelint.config.mjs`      | `npm run lint:css` |
 
-`npm run lint` runs both front-end linters; `npm run lint:fix` applies what is safely
-fixable. All three run on every push and pull request via
+`npm run lint` runs both front-end linters and the source contracts
+(`npm run lint:contracts`); `npm run lint:fix` applies what is safely
+fixable. CI runs them on every push and on pull requests to `main` via
 `.github/workflows/ci.yml`.
 
 Ruff's version is set in the `dev` extra in `pyproject.toml`. CI generates its
@@ -152,29 +151,6 @@ A few rules encode project decisions rather than style:
   collapsing toolbar makes `100vh` overflow on iPhone and in iPad Split View.
 - **`-webkit-*` prefixes are kept.** `property-no-vendor-prefix` is off: those
   prefixes are load-bearing on iOS and iPadOS, not legacy.
-
-## Git hooks
-
-[pre-commit](https://pre-commit.com/) catches ruff and pytest failures before CI does.
-It needs the Python 3.14 virtual environment from [Clone and install](#clone-and-install),
-including the `dev` extra and access to the private `gillbates-*` packages. An older
-system Python cannot install the project. With the environment activated, run once:
-
-```bash
-pre-commit install
-```
-
-| When         | What runs                                                           |
-| ------------ | ------------------------------------------------------------------- |
-| `git commit` | `ruff check --fix`, then `ruff format`, on the staged Python files   |
-| `git push`   | `pytest -q`, the whole Python suite                                 |
-
-The hooks use `ruff` and `pytest` from `PATH`, so commit and push from a shell with the
-virtual environment activated.
-
-The commit hooks rewrite files: `ruff check --fix` applies safe fixes only, and `ruff format`
-reformats. A commit stops when a hook changed a file or a finding remains. pre-commit does
-not stage the changes, so review them, `git add` the files and commit again.
 
 ## Browser audit (ui-lint)
 
@@ -223,7 +199,7 @@ records cumulative layout shift (Chromium only — WebKit and Firefox report
 | Variable                      | Default      | Effect                                                  |
 | ----------------------------- | ------------ | ------------------------------------------------------- |
 | `UI_LINT_BROWSERS`            | all three    | which engines run, comma-separated                      |
-| `UI_LINT_BROWSER_CONCURRENCY` | engine count | engines audited in parallel                             |
+| `UI_LINT_BROWSER_CONCURRENCY` | 2 | engines audited in parallel                             |
 | `UI_LINT_DEVICE_CONCURRENCY`  | 2            | pages in flight per engine                              |
 | `UI_LINT_AXE`                 | 1            | set to 0 to skip the accessibility pass                 |
 | `UI_LINT_AXE_FAIL_ON`         | `critical`   | `serious` widens the gate, `none` makes axe report-only |

@@ -1,6 +1,7 @@
 # Endpoints
 
-Every route, grouped by family. All limits are per client IP.
+Every route, grouped by family. All limits are per client IP. Static assets under
+`/static/*` are not listed.
 
 !!! info "Generated schema"
     FastAPI publishes the live schema at `/openapi.json`, with Swagger UI at `/docs`.
@@ -24,7 +25,9 @@ Unauthenticated liveness probe. Used by the container health check.
 | `GET /settings` | — | Settings page |
 | `GET /login` | 20/min | Login page (sets the CSRF cookie, embeds the anti-bot token) |
 | `GET /job/{job_id}` | 120/min | Job detail page: player, waveform, metadata |
-| `GET /favicon.ico` | — | Favicon |
+| `GET /favicon.ico` | — | Favicon (public) |
+| `GET /flags/{code}.svg` | — | Country flag image (public) |
+| `GET /docs`, `/redoc`, `/openapi.json` | — | Generated API documentation |
 
 ## Authentication
 
@@ -46,11 +49,12 @@ Form-encoded, CSRF-protected. 10/minute. Like every other mutating route under
 | Field | Values |
 |---|---|
 | `url` | A [supported platform](../features/downloads.md#supported-platforms) URL |
-| `type` | `audio`, `video` |
-| `quality` | `max`, `medium`, `small` |
+| `type` | `audio`, `video`; audio-only platforms accept `audio` only |
+| `quality` | `max`, `medium`, `small`; audio-only platforms accept `max` only |
 | `confirm_duplicate` | `true` to accept a duplicate |
 
-Returns the created job. `409` with `{"detail": "duplicate_job", "existing_job": {...}}`
+Returns the created job. `400` for an invalid value, an unsupported URL, or a disabled
+platform. `409` with `{"detail": "duplicate_job", "existing_job": {...}}`
 when an active or completed job already matches; the check and the insert are one
 atomic database step, so parallel submits of the same link create only one job (unless
 `confirm_duplicate` is `true`). `503` when the queue is full or memory headroom is low;
@@ -84,11 +88,15 @@ Returns an array of job objects:
 
 ### `GET /api/jobs/{job_id}`
 
-60/minute. One job, same shape. `404` if unknown.
+60/minute. One job, same shape. `404` if unknown. It adds a `requester` object with the
+IP address of the submitter and, when known, country, city, and network (`asn`, `as_org`).
+While a job is downloading or transcoding, both job routes and the list also report
+`progress` and `eta_seconds`.
 
 ### `POST /api/jobs/{job_id}/cancel`
 
-30/minute. Terminates the running subprocess.
+30/minute. Stops a queued or running job and returns it. `400` for a finished job,
+`409` if the state changed meanwhile.
 
 ### `POST /api/jobs/{job_id}/retry`
 
@@ -96,11 +104,12 @@ Returns an array of job objects:
 successful job would race the worker or duplicate a finished download. The **existing
 row is reset in place**, keeping its id and its position in the list, and every result
 field from the failed attempt (message, filesize, codec, …) is cleared so no stale data
-shows while the retry runs.
+shows while the retry runs. `409` while the previous attempt is still shutting down.
 
 ### `POST /api/jobs/remove-all`
 
-2/minute. Deletes every job row and its artifacts. No undo.
+2/minute. Cancels running jobs and deletes every job, its files, and its share links. No
+undo. If some files cannot be removed, those jobs are kept and the answer is `500`.
 
 ### `GET /api/info`
 
@@ -115,7 +124,8 @@ shows while the retry runs.
 
 `text/event-stream`, keep-alive every 5 s, 32-event queue per client, 200 concurrent
 connections maximum. The limit is reserved before the stream starts, so parallel
-connects cannot exceed it; further requests get `503`.
+connects cannot exceed it; further requests get `503`. A `resync_required` event means
+events were dropped; re-read the job state.
 
 ## Media
 
@@ -176,7 +186,7 @@ back. See [Stem Separation](../features/stems.md).
 | `GET /share/{token}` | 20/min | **Public.** Redeem a link |
 
 ```json
-{"ok": true, "url": "https://.../share/aB3xY7_q", "max_uses": 5}
+{"ok": true, "url": "https://.../share/<22-character token>", "max_uses": 5}
 ```
 
 Every redeem failure returns the same `404` page. See
@@ -225,7 +235,7 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 
 | Route | Limit | Description |
 |---|---|---|
-| `GET /api/stats` | 30/min | Aggregate dashboard counters (short-TTL cache) |
+| `GET /api/stats` | 30/min | Aggregate dashboard counters |
 | `POST /api/stats/reset` | 5/min | Stamp a reset marker; job history is kept |
 | `GET /api/stats/bpm-clusters` | 30/min | `limit` 1–2000; 5-BPM buckets, count-sorted |
 | `GET /api/updates` | 30/min | Version check for fetchly and bundled components (24 h cache, 15 min after a failed lookup). `refresh=true` forces a new lookup, at most once per 15 min across all clients; otherwise `429` with `Retry-After`. `refresh_retry_after` (seconds) tells when a refresh is allowed again |
@@ -233,17 +243,5 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 
 ## Error shape
 
-```json
-{"detail": "Invalid type. Allowed: audio, video"}
-```
-
-| Code | Meaning |
-|---|---|
-| `400` | Validation error |
-| `401` | Invalid credentials or no session |
-| `403` | CSRF failure or forbidden |
-| `404` | Not found (or deliberately indistinguishable) |
-| `409` | Duplicate job |
-| `413` | Payload too large |
-| `429` | Rate limited |
-| `503` | Queue full |
+Error shape and status codes are described in the
+[API Overview](overview.md#status-codes).

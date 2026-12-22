@@ -97,6 +97,8 @@ request.
 
 ```bash
 pip install $(python tools/pyproject-deps.py docs)
+cp CHANGELOG.md docs/changelog.md   # git-ignored copies the navigation expects
+cp LICENSE docs/license.md
 zensical serve -f zensical.toml
 ```
 

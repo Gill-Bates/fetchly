@@ -79,7 +79,6 @@ the FastAPI process's memory and GIL. Running them in a `spawn`ed child:
 - keeps a crash or a memory spike from taking down the web server
 - lets the governor bound concurrent analyses independently of concurrent
   downloads/transcodes (`ANALYSIS_SEMAPHORE_LIMIT`)
-- makes the model checkpoint load once per child rather than per request
 - starts the child in its own session so timeout or shutdown can stop it and
   any `ffmpeg` subprocesses together
 
@@ -87,7 +86,8 @@ the FastAPI process's memory and GIL. Running them in a `spawn`ed child:
 
 The FastAPI `lifespan` context does, in order:
 
-1. Check optional dependencies, create `DATA_DIR` and `DATA_DIR/cookies`
+1. Check that `yt-dlp` and `ffmpeg` are installed, create `DATA_DIR`, `DATA_DIR/jobs`, and
+   `DATA_DIR/cookies`
 2. Initialize the database (`init_db`) — schema creation (no migrations)
 3. Cancel jobs left `processing`/`downloading`/`transcoding` from a previous run
    (the subprocess is gone; there is nothing to resume)
@@ -96,8 +96,8 @@ The FastAPI `lifespan` context does, in order:
    `init_*` call instead of importing global state)
 6. Start the download worker threads and the analysis process pool
 7. Requeue jobs that were `queued` on disk but lost from the in-memory queue on restart
-8. Start five background `asyncio` tasks: the event broadcaster, the hourly
-   housekeeping sweep, a backlog scanner for analysis, a backlog scanner for
+8. Start six background `asyncio` tasks: the event broadcaster, the hourly
+   housekeeping sweep, the daily GeoIP database refresh, a backlog scanner for analysis, a backlog scanner for
    downloads, and a settings-cache refresher
 
 Shutdown reverses this: stop accepting new SSE connections, cancel background tasks,

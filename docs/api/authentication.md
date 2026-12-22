@@ -22,7 +22,7 @@ Public regardless of the setting:
 | `GET /health` | Orchestrator probes |
 | `GET /login`, `POST /login` | The login itself |
 | `GET /share/{token}` | Share links target people without accounts |
-| `GET /static/*` | Assets |
+| `GET /static/*`, `GET /favicon.ico`, `GET /flags/{code}.svg` | Assets without user data |
 
 ## Logging in
 
@@ -39,12 +39,16 @@ Public regardless of the setting:
 
 | Field | Required | Notes |
 |---|---|---|
-| `username` | yes | Letters, hyphens, and underscores only; at most 64 characters |
-| `password` | yes | 8–1024 characters |
+| `username` | yes | 1–128 characters |
+| `password` | yes | 1–1024 characters |
 | `captcha_token` | yes, when authentication is on | Rendered into the login page as a hidden input |
-| `honeypot` | yes, and must be empty | The field name comes from the page; leaving it out entirely also passes |
+| `honeypot` | no | Must be empty if sent |
 
-Extra fields are **rejected** — the model forbids them.
+Extra fields are rejected with `422`. With authentication disabled, `POST /login` returns
+success without checking the values.
+
+The username and password rules for creating the account are under
+[Enabling it](../security/authentication.md#enabling-it).
 
 Response:
 
@@ -56,7 +60,7 @@ with `Set-Cookie: fetchly_session=...`.
 
 | Failure | Status | Body |
 |---|---|---|
-| Anti-bot check failed | `400` | Generic "couldn't verify your submission" |
+| Anti-bot check failed | `400` | `ok: false`, generic "couldn't verify your submission" |
 | Wrong credentials | `401` | `Invalid credentials` |
 | CSRF failure | `403` | `detail` explains |
 | Too many attempts | `429` | Rate limited (5/minute) |
@@ -104,7 +108,8 @@ The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when
 | Absolute | `session_max_days` (1–7, default 7), counted from login |
 
 It is enforced server-side and reflected in the cookie's `Max-Age`. Activity does not
-extend it: once the lifetime elapses the client gets `401`/`403` and must log in again.
+extend it: once the lifetime elapses the client gets `401` (pages redirect to
+`/login`) and must log in again.
 
 ## Logging out
 
