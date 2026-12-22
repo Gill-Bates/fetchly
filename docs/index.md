@@ -3,13 +3,15 @@ hide:
   - navigation
 ---
 
-<p align="center">
-  <img src="assets/img/fetchly_black.svg#only-light" width="400" alt="fetchly Logo">
-  <img src="assets/img/fetchly_white.svg#only-dark" width="400" alt="fetchly Logo">
-</p>
+# fetchly { .hero-title }
 
-<p align="center">
-  <strong>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud, Bandcamp &amp; Apple Podcasts</strong>
+<div class="hero" markdown>
+
+![fetchly](assets/img/fetchly_black.svg#only-light){ .hero__logo }
+![fetchly](assets/img/fetchly_white.svg#only-dark){ .hero__logo }
+
+<p class="hero__tagline">
+Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud, Bandcamp &amp; Apple Podcasts
 </p>
 
 <p align="center">
@@ -17,6 +19,11 @@ hide:
   <a href="https://hub.docker.com/r/giiibates/fetchly"><img src="https://img.shields.io/docker/pulls/giiibates/fetchly?logo=docker&logoColor=white" alt="Docker Pulls"></a>
   <a href="https://github.com/Gill-Bates/fetchly/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MPL%202.0-green.svg" alt="License"></a>
 </p>
+
+[Get started](getting-started/quick-start.md){ .md-button .md-button--primary }
+[View on GitHub](https://github.com/Gill-Bates/fetchly){ .md-button }
+
+</div>
 
 ---
 

@@ -81,8 +81,8 @@ invalid_link_anchors = true
 variant = "classic"
 language = "en"
 favicon = "assets/favicon.svg"
-font.text = "Roboto"
-font.code = "Roboto Mono"
+# System font stack from stylesheets/extra.css; nothing is fetched from a font CDN.
+font = false
 features = [
   "navigation.instant",
   "navigation.tracking",
