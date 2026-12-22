@@ -118,14 +118,14 @@ for i in {1..20}; do curl -X POST https://fetchly.example.com/login; done
 ```
 
 ### Testing the Anti-Bot Check
-`app/utils/hidden_captcha.py` is an **invisible, no-interaction** check on the
+The `gillbates-auth-toolkit` honeypot, used in `app/routes/auth.py`, is an **invisible, no-interaction** check on the
 login form — not a visible challenge. There is nothing for a human to solve, and
 it is not triggered after N failed attempts; it is present on every login form.
 
 Two signals must both pass:
 1. A CSS-hidden honeypot input must be left empty. A form-filler that populates
    every field trips `HONEYPOT_FILLED`.
-2. A signed, timestamped token minted by `issue_captcha_token()` must come back
+2. A signed, timestamped token minted by `issue_honeypot_challenge()` must come back
    present, correctly signed and unexpired.
 
 To test it: submit the login form with the honeypot field filled (expect

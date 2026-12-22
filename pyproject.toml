@@ -64,12 +64,15 @@ classifiers = [
 # TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
 # wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
 dependencies = [
-    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.5.1#subdirectory=packages/country-flags",
-    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.15.1#subdirectory=packages/geoip",
-    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.0#subdirectory=packages/github-release-checker",
-    "gillbates-lalal-ai @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-ai-v0.1.0#subdirectory=packages/lalal-ai",
-    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.0#subdirectory=packages/logging",
-    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.14.1#subdirectory=packages/shutdown-handler",
+    "gillbates-auth-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-auth-toolkit-v0.2.2#subdirectory=packages/auth-toolkit",
+    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.6.1#subdirectory=packages/country-flags",
+    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.17.0#subdirectory=packages/geoip",
+    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.2#subdirectory=packages/github-release-checker",
+    "gillbates-lalal-ai @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-ai-v0.1.2#subdirectory=packages/lalal-ai",
+    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.2#subdirectory=packages/logging",
+    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.15.2#subdirectory=packages/shutdown-handler",
+    "gillbates-smtp-client @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-smtp-client-v0.14.0#subdirectory=packages/smtp-client",
+    "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.0#subdirectory=packages/sqlite-toolkit",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
     "fastapi==0.168.1",

@@ -113,7 +113,7 @@ JAR=$(mktemp)
 # 1. Fetch the login page: sets the CSRF cookie and embeds the anti-bot token
 curl -sc "$JAR" "$BASE/login" -o /tmp/login.html
 CSRF=$(awk '$6 ~ /^(__Host-)?fetchly_csrf$/ {print $7}' "$JAR")
-CAPTCHA=$(grep -oP 'name="captcha_token"[^>]*value="\K[^"]+' /tmp/login.html)
+PROOF=$(grep -oP 'name="form_proof"[^>]*value="\K[^"]+' /tmp/login.html)
 
 # 2. Log in. POST /login takes JSON; wait ~1 s, because a submission that
 #    arrives faster than that trips the time trap.
@@ -121,7 +121,7 @@ sleep 1
 curl -sb "$JAR" -c "$JAR" -X POST "$BASE/login" \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: $CSRF" \
-  -d "{\"username\":\"admin\",\"password\":\"...\",\"captcha_token\":\"$CAPTCHA\",\"honeypot\":\"\"}"
+  -d "{\"username\":\"admin\",\"password\":\"...\",\"form_proof\":\"$PROOF\",\"contact_reference\":\"\"}"
 
 # 3. Use the session
 curl -sb "$JAR" "$BASE/api/jobs?limit=10"

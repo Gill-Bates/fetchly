@@ -19,6 +19,7 @@ from time import time
 from typing import Any, Final
 
 from fastapi import Request, Response
+from gillbates_sqlite_toolkit import MIN_KEY_BYTES
 
 from ..utils.boolean import parse_bool_text
 from ..utils.db import (
@@ -43,6 +44,11 @@ _SECRET_KEY = os.environ.get("FETCHLY_SECRET_KEY", "")
 if not _SECRET_KEY:
     raise RuntimeError("FETCHLY_SECRET_KEY is not set. Cannot start with an empty session signing key.")
 _SECRET_KEY_BYTES = _SECRET_KEY.encode("utf-8")
+if len(_SECRET_KEY_BYTES) < MIN_KEY_BYTES:
+    raise RuntimeError(
+        f"FETCHLY_SECRET_KEY is too short: at least {MIN_KEY_BYTES} bytes are required. "
+        "Generate one with: openssl rand -base64 32"
+    )
 _COOKIE_SECURE_ENV: Final = "FETCHLY_BEHIND_HTTPS"
 _SESSION_SETTINGS_DEFAULTS: Final[dict[str, Any]] = {
     "session_version": 0,

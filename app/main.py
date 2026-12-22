@@ -431,7 +431,8 @@ def _install_shutdown_signal_hook() -> Callable[[], None]:
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(signal_sse_shutdown)
 
-    return chain_signal_handlers(_signal_streams, reraise_default=True)
+    # Uvicorn handles a repeated signal itself; the package's forced exit would skip its cleanup.
+    return chain_signal_handlers(_signal_streams, reraise_default=True, force_exit_on_second_signal=False)
 
 
 def _log_background_task_completion(task: asyncio.Task[None]) -> None:

@@ -28,11 +28,9 @@ from .fs import get_data_dir
 
 __all__ = [
     "REFRESH_INTERVAL_SECONDS",
-    "IPInfo",
     "RequesterInfo",
     "build_requester_info",
     "ensure_geoip_databases_async",
-    "lookup_ip",
 ]
 
 # The P3TERX mirror refreshes its GeoLite2 build roughly daily; there is no
@@ -43,13 +41,6 @@ _GEOIP_SUBDIR = "geolite2"
 _CHECK_INTERVAL_HOURS = REFRESH_INTERVAL_SECONDS / 3600 - 1
 # Deadline for one whole download; the City database is about 60 MB.
 _DOWNLOAD_TIMEOUT_SECONDS = 600.0
-
-
-class IPInfo(TypedDict, total=False):
-    country: str | None
-    city: str | None
-    asn: int | None
-    as_org: str | None
 
 
 class RequesterInfo(TypedDict, total=False):
@@ -79,22 +70,6 @@ def _databases() -> GeoIPDatabases:
     return _databases_in(get_data_dir() / _GEOIP_SUBDIR)
 
 
-def lookup_ip(ip: str) -> IPInfo | None:
-    """Resolve *ip* to country/city/ASN, or None if unresolvable.
-
-    Returns None for non-global addresses, when neither database is present,
-    or when the address has no record in either one.
-    """
-    info = _databases().lookup(ip)
-    result = IPInfo(
-        country=info.get("country"),
-        city=info.get("city"),
-        asn=info.get("asn"),
-        as_org=info.get("provider"),
-    )
-    return result if any(value is not None for value in result.values()) else None
-
-
 def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
     """Build the "requester" tile data for a job, or None to omit it.
 
@@ -114,16 +89,15 @@ def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
         return None
 
     info: RequesterInfo = {"ip": display_ip}
-    geo = lookup_ip(display_ip)
-    if geo:
-        if geo.get("country"):
-            info["country"] = geo["country"]
-        if geo.get("city"):
-            info["city"] = geo["city"]
-        if geo.get("asn"):
-            info["asn"] = geo["asn"]
-        if geo.get("as_org"):
-            info["as_org"] = geo["as_org"]
+    geo = _databases().lookup(display_ip)
+    if country := geo.get("country"):
+        info["country"] = country
+    if city := geo.get("city"):
+        info["city"] = city
+    if asn := geo.get("asn"):
+        info["asn"] = asn
+    if provider := geo.get("provider"):
+        info["as_org"] = provider
     return info
 
 

@@ -16,6 +16,13 @@ from typing import TYPE_CHECKING, Final
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from gillbates_auth_toolkit import (
+    HONEYPOT_FIELD_NAME,
+    PROOF_FIELD_NAME,
+    HoneypotOutcome,
+    issue_honeypot_challenge,
+    verify_honeypot,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth.rate_limit import rate_limit
@@ -29,12 +36,6 @@ from ..auth.session import (
     validate_session,
 )
 from ..utils.db import get_settings
-from ..utils.hidden_captcha import (
-    HONEYPOT_FIELD_NAME,
-    CaptchaOutcome,
-    issue_captcha_token,
-    verify_captcha_token,
-)
 
 if TYPE_CHECKING:
     from fastapi.templating import Jinja2Templates
@@ -43,14 +44,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# One generic message for every Hidden_Captcha failure (honeypot, bad/expired
+# One generic message for every honeypot failure (filled, bad/expired
 # token, too-fast submit) so a caller cannot tell which check tripped.
-_CAPTCHA_REJECTED_MESSAGE = "We couldn't verify your submission. Please reload the page and try again."
+_HONEYPOT_REJECTED_MESSAGE = "We couldn't verify your submission. Please reload the page and try again."
 
 # Stand-in principal while authentication is off - the auth dependencies just
 # need some stable truthy value. Never a login name (the real one comes from
 # the admin_username setting when authentication is on).
 LOCAL_USER: Final = "local"
+
+_HONEYPOT_PURPOSE: Final = "login"
 
 _templates: Jinja2Templates | None = None
 _SECRET_KEY: str = ""
@@ -240,8 +243,7 @@ async def login_page(request: Request):
         name="login.html",
         context=_login_template_context(
             request,
-            captcha_token=issue_captcha_token(_SECRET_KEY),
-            honeypot_field=HONEYPOT_FIELD_NAME,
+            honeypot=issue_honeypot_challenge(_SECRET_KEY.encode(), _HONEYPOT_PURPOSE),
         ),
     )
 
@@ -251,26 +253,27 @@ class LoginRequest(BaseModel):
 
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)
-    honeypot: str = Field(default="", max_length=1024)
-    captcha_token: str = Field(default="", max_length=1024)
+    contact_reference: str = Field(default="", max_length=1024)
+    form_proof: str = Field(default="", max_length=1024)
 
 
 @router.post("/login", dependencies=[Depends(rate_limit("5/minute"))])
 async def login(request: Request, body: LoginRequest):
     if not is_authentication_enabled():
-        # No login gate: skip CAPTCHA/credential checks; current_user() grants
+        # No login gate: skip honeypot/credential checks; current_user() grants
         # LOCAL_USER anyway.
         return JSONResponse(content={"ok": True, "redirect": "/"})
 
-    captcha_outcome = verify_captcha_token(
-        token=body.captcha_token,
-        honeypot=body.honeypot,
-        secret_key=_SECRET_KEY,
+    outcome = verify_honeypot(
+        _SECRET_KEY.encode(),
+        _HONEYPOT_PURPOSE,
+        token=getattr(body, PROOF_FIELD_NAME),
+        honeypot=getattr(body, HONEYPOT_FIELD_NAME),
     )
-    if captcha_outcome is not CaptchaOutcome.OK:
+    if outcome is not HoneypotOutcome.OK:
         return JSONResponse(
             status_code=400,
-            content={"ok": False, "detail": _CAPTCHA_REJECTED_MESSAGE},
+            content={"ok": False, "detail": _HONEYPOT_REJECTED_MESSAGE},
         )
 
     verified_version = await asyncio.to_thread(verify_login_version, body.username, body.password)

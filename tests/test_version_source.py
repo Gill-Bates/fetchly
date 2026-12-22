@@ -113,7 +113,7 @@ class VersionSourceTests(unittest.TestCase):
         # A tag reference is the pin for these packages; the release resolution drops their
         # resolved commit from constraints.txt, so a branch reference would float unnoticed.
         direct = [r for r in _pyproject()["project"]["dependencies"] if Requirement(r).name.startswith("gillbates-")]
-        self.assertEqual(len(direct), 6)
+        self.assertEqual(len(direct), 9)
         for requirement in direct:
             with self.subTest(dependency=requirement):
                 name = Requirement(requirement).name

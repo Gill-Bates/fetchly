@@ -33,7 +33,7 @@ Unauthenticated liveness probe. Used by the container health check.
 
 | Route | Limit | Body |
 |---|---|---|
-| `POST /login` | 5/min | JSON: `username`, `password`, `captcha_token`, `honeypot` |
+| `POST /login` | 5/min | JSON: `username`, `password`, `form_proof`, `contact_reference` |
 | `POST /logout` | 20/min | — |
 
 See [API Authentication](authentication.md).

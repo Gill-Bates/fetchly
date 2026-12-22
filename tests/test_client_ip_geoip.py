@@ -4,8 +4,8 @@
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 
-"""The job detail page's "requester" tile: client_ip persistence, the adapter
-over gillbates_geoip, and graceful degradation when no GeoLite2 database is
+"""The job detail page's "requester" tile: client_ip persistence, the binding
+to gillbates_geoip, and graceful degradation when no GeoLite2 database is
 present (the default in this test environment)."""
 
 from __future__ import annotations
@@ -13,13 +13,19 @@ from __future__ import annotations
 import asyncio
 import uuid
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app import main as app_main
 from app.routes import media
 from app.utils import db, geoip
 from app.utils.geoip import build_requester_info
 from tests._support import IsolatedDbTestCase, WebAppTestCase
+
+
+def patch_lookup(found: dict[str, object]):
+    databases = MagicMock()
+    databases.lookup.return_value = found
+    return patch.object(geoip, "_databases", return_value=databases)
 
 
 class InsertJobClientIpTests(IsolatedDbTestCase):
@@ -65,20 +71,7 @@ class InsertJobClientIpTests(IsolatedDbTestCase):
         self.assertIsNone(job["client_ip"])
 
 
-class LookupAdapterTests(IsolatedDbTestCase):
-    def test_non_global_and_unknown_addresses_resolve_to_none(self) -> None:
-        for ip in ("127.0.0.1", "10.0.0.5", "fc00::1", "not-an-ip"):
-            with self.subTest(ip=ip):
-                self.assertIsNone(geoip.lookup_ip(ip))
-
-    def test_provider_is_reported_as_as_org(self) -> None:
-        found = {"country": "DE", "city": None, "asn": 3320, "provider": "Deutsche Telekom"}
-        with patch.object(geoip, "_databases") as databases:
-            databases.return_value.lookup.return_value = found
-            info = geoip.lookup_ip("8.8.8.8")
-
-        self.assertEqual(info, {"country": "DE", "city": None, "asn": 3320, "as_org": "Deutsche Telekom"})
-
+class DatabaseBindingTests(IsolatedDbTestCase):
     def test_databases_live_under_the_data_dir(self) -> None:
         with patch.object(geoip, "get_data_dir", lambda: Path(self._tmp.name)):
             directory = geoip._databases().directory()
@@ -111,13 +104,13 @@ class BuildRequesterInfoTests(IsolatedDbTestCase):
         self.assertIsNone(build_requester_info(""))
 
     def test_shows_the_ip_alone_when_geoip_has_no_data(self) -> None:
-        with patch.object(geoip, "lookup_ip", return_value=None):
+        with patch_lookup({}):
             info = build_requester_info("203.0.113.10")
 
         self.assertEqual(info, {"ip": "203.0.113.10"})
 
     def test_ipv6_is_rendered_in_compressed_form(self) -> None:
-        with patch.object(geoip, "lookup_ip", return_value=None):
+        with patch_lookup({}):
             info = build_requester_info("2001:0db8:0000:0000:0000:0000:0000:0001")
 
         assert info is not None
@@ -126,15 +119,13 @@ class BuildRequesterInfoTests(IsolatedDbTestCase):
     def test_geo_fields_are_included_when_present_and_omitted_when_missing(
         self,
     ) -> None:
-        with patch.object(
-            geoip,
-            "lookup_ip",
-            return_value={
+        with patch_lookup(
+            {
                 "country": "DE",
                 "city": "Berlin",
                 "asn": 3320,
-                "as_org": "Deutsche Telekom",
-            },
+                "provider": "Deutsche Telekom",
+            }
         ):
             info = build_requester_info("203.0.113.10")
 
@@ -149,8 +140,8 @@ class BuildRequesterInfoTests(IsolatedDbTestCase):
             },
         )
 
-        empty_geo = {"country": None, "city": None, "asn": None, "as_org": None}
-        with patch.object(geoip, "lookup_ip", return_value=empty_geo):
+        empty_geo = {"country": None, "city": None, "asn": None, "provider": None}
+        with patch_lookup(empty_geo):
             info = build_requester_info("203.0.113.10")
 
         self.assertEqual(info, {"ip": "203.0.113.10"})
@@ -184,7 +175,7 @@ class JobPageRequesterTileTests(WebAppTestCase):
     def test_tile_shows_the_ip_when_geoip_has_no_data(self) -> None:
         job_id = self._job(client_ip="203.0.113.10")
 
-        with patch("app.utils.geoip.lookup_ip", return_value=None):
+        with patch_lookup({}):
             response = self.client.get(f"/job/{job_id}")
 
         self.assertEqual(response.status_code, 200)
@@ -194,14 +185,13 @@ class JobPageRequesterTileTests(WebAppTestCase):
     def test_tile_shows_ipv6_country_and_asn_when_geoip_resolves(self) -> None:
         job_id = self._job(client_ip="2001:db8::1")
 
-        with patch(
-            "app.utils.geoip.lookup_ip",
-            return_value={
+        with patch_lookup(
+            {
                 "country": "DE",
                 "city": "Berlin",
                 "asn": 3320,
-                "as_org": "Deutsche Telekom",
-            },
+                "provider": "Deutsche Telekom",
+            }
         ):
             response = self.client.get(f"/job/{job_id}")
 

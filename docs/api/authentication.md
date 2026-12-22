@@ -32,8 +32,8 @@ Public regardless of the setting:
 {
   "username": "admin",
   "password": "...",
-  "captcha_token": "<from the login page>",
-  "honeypot": ""
+  "form_proof": "<from the login page>",
+  "contact_reference": ""
 }
 ```
 
@@ -41,8 +41,8 @@ Public regardless of the setting:
 |---|---|---|
 | `username` | yes | 1–128 characters |
 | `password` | yes | 1–1024 characters |
-| `captcha_token` | yes, when authentication is on | Rendered into the login page as a hidden input |
-| `honeypot` | no | Must be empty if sent |
+| `form_proof` | yes, when authentication is on | Rendered into the login page as a hidden input |
+| `contact_reference` | no | Must be empty if sent |
 
 Extra fields are rejected with `422`. With authentication disabled, `POST /login` returns
 success without checking the values.
@@ -134,7 +134,7 @@ trap 'rm -f "$JAR" "$PAGE"' EXIT
 curl -sc "$JAR" "$BASE/login" -o "$PAGE"
 # Column 6 is the cookie name, column 7 the value; accept the __Host- prefix too
 CSRF="$(awk '$6 ~ /^(__Host-)?fetchly_csrf$/ {print $7}' "$JAR")"
-CAPTCHA="$(grep -oP 'name="captcha_token"[^>]*value="\K[^"]+' "$PAGE")"
+PROOF="$(grep -oP 'name="form_proof"[^>]*value="\K[^"]+' "$PAGE")"
 
 # The time trap rejects anything faster than a second
 sleep 1.5
@@ -142,8 +142,8 @@ sleep 1.5
 curl -sb "$JAR" -c "$JAR" -X POST "$BASE/login" \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: $CSRF" \
-  -d "$(jq -nc --arg u "$USER" --arg p "$PASS" --arg c "$CAPTCHA" \
-        '{username:$u, password:$p, captcha_token:$c, honeypot:""}')" \
+  -d "$(jq -nc --arg u "$USER" --arg p "$PASS" --arg c "$PROOF" \
+        '{username:$u, password:$p, form_proof:$c, honeypot:""}')" \
   >/dev/null
 
 # Authenticated from here on

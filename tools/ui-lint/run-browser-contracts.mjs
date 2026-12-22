@@ -99,7 +99,7 @@ export async function runMatrixRow(browser, row, env) {
             }
             if (env.session) return;
             await page.goto(`${env.baseUrl}/login`, { waitUntil: 'domcontentloaded' });
-            // The login form rejects a submit younger than one second (hidden captcha).
+            // The login form rejects a submit younger than one second (honeypot time trap).
             await page.waitForTimeout(1500);
             await page.fill('#username', env.username);
             await page.fill('#password', env.password);

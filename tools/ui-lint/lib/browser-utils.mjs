@@ -71,7 +71,7 @@ export async function login(page, { baseUrl, username, password, motionResetCss 
 
     await page.fill('#username', username);
     await page.fill('#password', password);
-    // The server rejects a login submitted faster than a human could (app/auth/captcha.py, 1 s).
+    // The server rejects a login submitted faster than a human could (login honeypot time trap, 1 s).
     await page.waitForTimeout(1200);
     await Promise.all([
         page.waitForURL((url) => !url.toString().includes('/login'), { timeout: 10000 }),

@@ -8,7 +8,7 @@
 docker logs fetchly
 ```
 
-**`FETCHLY_SECRET_KEY is not set`** — the app refuses to start without it.
+**`FETCHLY_SECRET_KEY is not set` or `is too short`** — the app refuses to start without a key of at least 16 bytes.
 
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"

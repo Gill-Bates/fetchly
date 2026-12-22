@@ -8,7 +8,7 @@ no user interaction — no puzzles, no images, no third-party service.
 
 ### 1. Honeypot field
 
-The login form renders a field named `website`, hidden from humans with CSS
+The login form renders a field named `contact_reference`, hidden from humans with CSS
 (`.hp-field`, positioned off-screen) but present in the DOM.
 
 A real user never sees it and never fills it. Many automated form-fillers populate every

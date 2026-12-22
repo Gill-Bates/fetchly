@@ -21,7 +21,7 @@ class AuthFlowTests(WebAppTestCase):
     def _sign_in_as(self, username: str) -> None:
         """Attach a valid session cookie without going through the login form.
 
-        The login route is guarded by the hidden CAPTCHA's minimum-dwell check,
+        The login route is guarded by the honeypot's minimum-dwell check,
         which would make this test sleep; the token minted here is the exact
         one the app would hand out after a successful sign-in.
         """
@@ -199,7 +199,7 @@ class LoginVersionBindingTests(WebAppTestCase):
             return verified
 
         with (
-            patch.object(auth, "verify_captcha_token", return_value=auth.CaptchaOutcome.OK),
+            patch.object(auth, "verify_honeypot", return_value=auth.HoneypotOutcome.OK),
             patch.object(auth, "verify_login_version", side_effect=verify_then_change),
         ):
             response = self.client.post(

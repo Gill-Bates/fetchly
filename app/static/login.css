@@ -250,7 +250,7 @@ body::after {
 }
 
 
-/* Honeypot field (Hidden Captcha) -- visually hidden from humans, tempting to bots */
+/* Honeypot field: visually hidden from humans, tempting to bots */
 .hp-field {
     position: absolute;
     left: -9999px;

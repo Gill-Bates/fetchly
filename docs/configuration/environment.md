@@ -17,7 +17,7 @@ runtime limits, the Lalal.ai key — lives in the database instead; see
 
 | Variable | Description |
 |---|---|
-| `FETCHLY_SECRET_KEY` | **Required.** Signs session cookies and the invisible anti-bot token. Generate with `openssl rand -base64 32`. The app refuses to start without it. |
+| `FETCHLY_SECRET_KEY` | **Required.** Signs session cookies and the invisible anti-bot token. Generate with `openssl rand -base64 32`. The app refuses to start without it. It must be at least 16 bytes long; a shorter key stops startup. |
 
 !!! danger "Treat the key as a secret and keep it stable"
     Rotating it invalidates every session and every pending login form. Never commit it

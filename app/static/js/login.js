@@ -23,7 +23,7 @@ function initLogin() {
     const usernameIn = document.getElementById("username");
     const passwordIn = document.getElementById("password");
     const honeypotIn = document.getElementById("hp-field");
-    const captchaTokenIn = document.getElementById("captcha-token");
+    const proofIn = document.getElementById("form-proof");
     const messageEl = document.getElementById("login-message");
     const messageText = document.getElementById("message-text");
 
@@ -148,8 +148,8 @@ function initLogin() {
                 body: JSON.stringify({
                     username,
                     password,
-                    honeypot: honeypotIn ? honeypotIn.value : "",
-                    captcha_token: captchaTokenIn ? captchaTokenIn.value : "",
+                    contact_reference: honeypotIn ? honeypotIn.value : "",
+                    form_proof: proofIn ? proofIn.value : "",
                 }),
                 signal: controller.signal,
             });

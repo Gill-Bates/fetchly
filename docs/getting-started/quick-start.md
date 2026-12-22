@@ -13,7 +13,7 @@ Get fetchly running in under five minutes with Docker.
 
 ## 1. Generate a secret key
 
-`FETCHLY_SECRET_KEY` signs the session cookie and the invisible anti-bot token.
+`FETCHLY_SECRET_KEY` signs the session cookie and the invisible anti-bot token. It must be at least 16 bytes long; a shorter key stops startup.
 fetchly refuses to start without it.
 
 ```bash

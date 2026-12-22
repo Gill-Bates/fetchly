@@ -73,7 +73,6 @@ and expensive once shipped:
 - `middleware/csrf.py`
 - `app/auth/session.py`
 - `app/routes/auth.py`
-- `app/utils/hidden_captcha.py`
 - `app/auth/rate_limit.py`
 - `app/utils/public_url.py` (host validation)
 
