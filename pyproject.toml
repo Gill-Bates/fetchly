@@ -66,9 +66,9 @@ classifiers = [
 dependencies = [
     "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.5.1#subdirectory=packages/country-flags",
     "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.15.1#subdirectory=packages/geoip",
-    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.2.0#subdirectory=packages/github-release-checker",
-    "gillbates-lalal @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-v0.4.1#subdirectory=packages/lalal",
-    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.15.0#subdirectory=packages/logging",
+    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.0#subdirectory=packages/github-release-checker",
+    "gillbates-lalal-ai @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-ai-v0.1.0#subdirectory=packages/lalal-ai",
+    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.0#subdirectory=packages/logging",
     "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.14.1#subdirectory=packages/shutdown-handler",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",

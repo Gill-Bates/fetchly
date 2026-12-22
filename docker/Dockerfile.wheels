@@ -4,7 +4,7 @@
 ARG PYTHON_BASE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 FROM ${PYTHON_BASE} AS build
 # The one pin of the shared private-package checker (python-libraries .github/scripts); full commit ID.
-ARG SHARED_CHECKER_COMMIT=e59380693398daf422c4dd602e3ead8ba872fd25
+ARG SHARED_CHECKER_COMMIT=ac4df7444f8c4e874f7c05cf0369c50f89a1bfd4
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1

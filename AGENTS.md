@@ -59,7 +59,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 
 ### External
 - **Python:** the dependency groups (`[project].dependencies`, the `dev` and `docs` extras) live only in `pyproject.toml`; see *Python and dependency policy* below. `yt-dlp` and `yt-dlp-ejs` stay outside it and follow the newest release.
-- **Private packages:** `gillbates-country-flags`, `-geoip`, `-github-release-checker`, `-lalal`, `-logging`, `-shutdown-handler`.
+- **Private packages:** `gillbates-country-flags`, `-geoip`, `-github-release-checker`, `-lalal-ai`, `-logging`, `-shutdown-handler`.
 - **Frontend tooling:** ESLint, Stylelint, Playwright, @axe-core/playwright, pixelmatch, pngjs
 - **Vendored in-tree:** Bootstrap 5, WaveSurfer.js (+ regions plugin)
 
