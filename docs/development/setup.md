@@ -283,17 +283,9 @@ tests/
 └── js/*.test.mjs            # front-end contract tests
 ```
 
-See [Architecture](architecture.md) for how these pieces fit together.
-
 ## Where to next
 
 <div class="grid cards" markdown>
-
--   :material-sitemap:{ .lg .middle } **How it fits together**
-
-    ---
-
-    [:octicons-arrow-right-24: Architecture](architecture.md)
 
 -   :material-source-pull:{ .lg .middle } **Submitting changes**
 

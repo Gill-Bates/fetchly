@@ -15,10 +15,11 @@ site_dir = "site"
 use_directory_urls = true
 copyright = "Copyright &copy; 2026 Gill-Bates | Licensed under MPL-2.0"
 extra_css = ["stylesheets/extra.css"]
-# AGENTS.md files are contributor notes, not site content.
+# AGENTS.md and the architecture notes are for contributors, not site content.
 exclude_docs = """
 AGENTS.md
 **/AGENTS.md
+development/architecture.md
 """
 # changelog.md and license.md are copied from the repository root by docs-build.yml.
 nav = [
@@ -60,7 +61,6 @@ nav = [
   ] },
   { "Development" = [
     { "Setup" = "development/setup.md" },
-    { "Architecture" = "development/architecture.md" },
     { "Essentia Build" = "development/essentia.md" },
     { "Contributing" = "development/contributing.md" },
   ] },
