@@ -400,6 +400,7 @@ dependencies = [
     { name = "gillbates-shutdown-handler" },
     { name = "gillbates-smtp-client" },
     { name = "gillbates-sqlite-toolkit" },
+    { name = "gillbates-watchdog" },
     { name = "gunicorn" },
     { name = "httpx2" },
     { name = "jinja2" },
@@ -443,6 +444,7 @@ requires-dist = [
     { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.2" },
     { name = "gillbates-smtp-client", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsmtp-client&rev=gillbates-smtp-client-v0.14.0" },
     { name = "gillbates-sqlite-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.0" },
+    { name = "gillbates-watchdog", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.0" },
     { name = "gunicorn", specifier = "==27.0.1" },
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "jinja2", specifier = "==3.1.6" },
@@ -583,6 +585,11 @@ source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirector
 name = "gillbates-sqlite-toolkit"
 version = "0.6.0"
 source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.0#64f7539d2d11edd61145b1177b536105b739ad8e" }
+
+[[package]]
+name = "gillbates-watchdog"
+version = "0.2.0"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.0#64f7539d2d11edd61145b1177b536105b739ad8e" }
 
 [[package]]
 name = "gunicorn"

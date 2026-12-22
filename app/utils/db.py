@@ -10,9 +10,12 @@ import math
 import secrets
 import sqlite3
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Final
+
+from gillbates_sqlite_toolkit import checkpoint_truncate, connect
 
 from ..auth.credentials import normalize_admin_username
 from .boolean import parse_bool_text
@@ -422,36 +425,19 @@ def setting_default(key: str) -> Any:
     return _SETTINGS_TYPES.get(key, str)(_SETTINGS_DEFAULTS[key])
 
 
-def _configure_connection(con: sqlite3.Connection) -> None:
-    con.row_factory = sqlite3.Row
-    # Enforce share_links.job_id -> jobs(id) ON DELETE CASCADE. SQLite defaults
-    # foreign-key enforcement off and it is per-connection, so it has to be set
-    # on every connection before any statement runs.
-    con.execute("PRAGMA foreign_keys=ON")
-    con.execute("PRAGMA synchronous=NORMAL")
-    con.execute("PRAGMA busy_timeout=30000")
-
-
-def _configure_database(con: sqlite3.Connection) -> None:
-    """Configure persistent database pragmas (run once at startup)."""
-    row = con.execute("PRAGMA journal_mode=WAL").fetchone()
-    mode = str(row[0]).lower() if row else ""
-    if mode != "wal":
-        raise RuntimeError(f"SQLite WAL mode unavailable; active journal mode is {mode!r}")
+def _connect() -> sqlite3.Connection:
+    # isolation_level="" keeps implicit transactions; multi-statement writes rely on commit().
+    return connect(DB_PATH, busy_timeout_ms=30_000, synchronous="NORMAL", isolation_level="")
 
 
 _database_path_prepared: str | None = None
 
 
 def _prepare_database_path() -> None:
-    """Create the database file and its directory with owner-only permissions.
+    """Make the database directory and existing database files owner-only.
 
-    Memoised per resolved path: the mkdir/chmod/touch/chmod sequence runs once
-    per process instead of on every get_db() call (which also stops Path.touch()
-    from bumping the DB file's mtime on every read and waking file watchers).
-    It re-runs only if DB_PATH is repointed, which the tests do. Deliberately
-    lock-free - every step is idempotent, so a startup race just repeats
-    harmless work.
+    Memoised per resolved path, so it runs once per process. Lock-free: every step
+    is idempotent, and the connection itself creates a missing file with mode 0600.
     """
     global _database_path_prepared
     target = str(DB_PATH)
@@ -459,8 +445,9 @@ def _prepare_database_path() -> None:
         return
     DB_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     DB_PATH.parent.chmod(0o700)
-    DB_PATH.touch(exist_ok=True, mode=0o600)
-    DB_PATH.chmod(0o600)
+    for suffix in ("", "-wal", "-shm"):
+        with suppress(FileNotFoundError):
+            Path(f"{DB_PATH}{suffix}").chmod(0o600)
     _database_path_prepared = target
 
 
@@ -472,8 +459,7 @@ def get_db() -> Generator[sqlite3.Connection]:
     async event loop should wrap database access in asyncio.to_thread().
     """
     _prepare_database_path()
-    con = sqlite3.connect(DB_PATH)
-    _configure_connection(con)
+    con = _connect()
     try:
         yield con
     except Exception:
@@ -494,14 +480,11 @@ def close_db() -> None:
         return
     con: sqlite3.Connection | None = None
     try:
-        con = sqlite3.connect(DB_PATH)
-        _configure_connection(con)
-        # row = (busy, wal_pages, checkpointed_pages); busy != 0 means another
-        # connection still held the WAL so the -wal file was left for the next
-        # start to replay - safe for durability, but worth surfacing.
-        row = con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if row is not None and row[0] != 0:
-            logger.warning("WAL checkpoint on shutdown was incomplete: %s", tuple(row))
+        con = _connect()
+        # A busy result leaves the -wal file for the next start to replay.
+        result = checkpoint_truncate(con)
+        if result.busy:
+            logger.warning("WAL checkpoint on shutdown was incomplete: %s", result)
         else:
             logger.debug("WAL checkpoint on shutdown complete")
     # Shutdown checkpoint failure must not mask shutdown.
@@ -671,7 +654,6 @@ def init_db() -> None:
     """
     try:
         with get_db() as con:
-            _configure_database(con)
             # Verify before creating anything, so a rejected database is left untouched.
             _verify_schema(con)
             _create_tables(con)

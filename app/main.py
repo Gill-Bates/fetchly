@@ -22,6 +22,7 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 from gillbates_shutdown_handler import chain_signal_handlers
+from gillbates_watchdog import ServiceSpec, ServiceSupervisor
 from starlette.datastructures import MutableHeaders
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -395,27 +396,6 @@ def _check_dependencies() -> None:
         raise RuntimeError(msg)
 
 
-async def _cancel_background_tasks(tasks: list[asyncio.Task[None]], *, timeout: float = 2.0) -> None:
-    """Cancel long-lived background tasks and wait briefly for them to exit."""
-    if not tasks:
-        return
-
-    for task in tasks:
-        task.cancel()
-
-    try:
-        async with asyncio.timeout(timeout):
-            await asyncio.gather(*tasks, return_exceptions=True)
-    except TimeoutError:
-        for task in tasks:
-            if not task.done():
-                logger.warning(
-                    "Background task %s did not stop within %.1fs",
-                    task.get_name(),
-                    timeout,
-                )
-
-
 def _install_shutdown_signal_hook() -> Callable[[], None]:
     """Close SSE streams as soon as a termination signal arrives.
 
@@ -435,20 +415,10 @@ def _install_shutdown_signal_hook() -> Callable[[], None]:
     return chain_signal_handlers(_signal_streams, reraise_default=True, force_exit_on_second_signal=False)
 
 
-def _log_background_task_completion(task: asyncio.Task[None]) -> None:
-    try:
-        exc = task.exception()
-    except asyncio.CancelledError:
-        return
-
-    if exc is not None:
-        logger.critical("Background task %s crashed", task.get_name(), exc_info=exc)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _ = app
-    background_tasks: list[asyncio.Task[None]] = []
+    supervisor: ServiceSupervisor | None = None
     restore_shutdown_signals: Callable[[], None] | None = None
     disable_event_dispatch: Callable[[], None] | None = None
     database_ready = False
@@ -517,10 +487,9 @@ async def lifespan(app: FastAPI):
             ("download_backlog_daemon", _download_backlog_daemon),
             ("session_settings_refresh_daemon", _session_settings_refresh_daemon),
         )
+        supervisor = ServiceSupervisor()
         for name, factory in background_factories:
-            task = asyncio.create_task(factory(), name=name)
-            background_tasks.append(task)
-            task.add_done_callback(_log_background_task_completion)
+            supervisor.add(ServiceSpec(name, factory))
 
         yield
     except BaseException as exc:
@@ -562,10 +531,11 @@ async def lifespan(app: FastAPI):
                 logger.exception("Lifespan cleanup failed: %s", label)
 
         if database_ready:
-            if background_tasks:
+            if supervisor is not None:
+                # The loops have no stop request, so they are cancelled without a grace wait.
                 await cleanup_async(
-                    "cancel background tasks",
-                    lambda: _cancel_background_tasks(background_tasks, timeout=2.0),
+                    "stop background services",
+                    lambda: supervisor.stop(timeout=0, cancel_timeout=2.0),
                 )
             if analysis_workers_started:
                 await cleanup_async(

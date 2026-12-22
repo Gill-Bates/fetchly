@@ -12,6 +12,9 @@
 - ``Fix`` Many simultaneous live updates can no longer be overwritten by an older job list, and dialogs no longer get stuck when reopened quickly.
 - ``Fix`` Job statistics on the Settings → System tab refresh by the same layout rule that shows them.
 - ``Changed`` The container now runs as an unprivileged user from the start, without `gosu` or any added capability. If `./data` is not writable by UID 1000 (Docker creates a missing one as root), startup stops and prints the `chown` command to run on the host.
+- ``Changed`` `FETCHLY_SECRET_KEY` must be at least 16 bytes; a shorter key stops startup.
+- ``Changed`` Scripts that call `POST /login` must send `form_proof` and `contact_reference` instead of `captcha_token` and `honeypot`.
+- ``Fix`` A crashed background service (live updates, housekeeping, queue refill) is restarted automatically.
 - ``Security`` Downloads use platform-specific extractors and validate resolved share links.
 
 <details markdown="1">

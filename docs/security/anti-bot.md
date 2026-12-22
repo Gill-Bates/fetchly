@@ -44,7 +44,7 @@ expired, token too fresh — produces the **same** message:
 A caller can never learn which invisible check tripped, which is what keeps the checks
 from being tuned around one at a time.
 
-## No third-party CAPTCHA
+## No third-party service
 
 The check needs no user interaction and no external service: nothing about your users
 leaves the instance, and it works offline. It stops scripted and opportunistic abuse, not

@@ -73,6 +73,7 @@ dependencies = [
     "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.15.2#subdirectory=packages/shutdown-handler",
     "gillbates-smtp-client @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-smtp-client-v0.14.0#subdirectory=packages/smtp-client",
     "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.0#subdirectory=packages/sqlite-toolkit",
+    "gillbates-watchdog @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-watchdog-v0.2.0#subdirectory=packages/watchdog",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
     "fastapi==0.168.1",
