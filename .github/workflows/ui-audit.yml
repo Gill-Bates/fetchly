@@ -106,6 +106,7 @@ jobs:
       # layout-settle and screenshot-pair checks need to stay meaningful.
       UI_LINT_BROWSER_CONCURRENCY: '2'
       UI_LINT_DEVICE_CONCURRENCY: '1'
+      UI_LINT_AXE_FAIL_ON: serious
       AUDIT_OUTPUT_DIR: ${{ github.workspace }}/ui-audit-out
       AUDIT_LOG: ${{ github.workspace }}/ui-audit-out/audit.log
       SERVER_LOG: ${{ github.workspace }}/ui-audit-out/server.log

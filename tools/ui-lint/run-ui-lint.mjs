@@ -4728,6 +4728,8 @@ async function runInvalidLoginCheck(browser, loginRequired, device = 'desktop') 
         await openView(page, loginViewFor(device));
         await page.fill('#username', USERNAME);
         await page.fill('#password', `${PASSWORD}__ui_lint_invalid`);
+        // Faster submits are rejected with 400 before the password check this view is about.
+        await page.waitForTimeout(1200);
         await page.click('#submit-btn');
         await page.locator('#login-message.error').waitFor({ state: 'visible', timeout: 10000 });
 
