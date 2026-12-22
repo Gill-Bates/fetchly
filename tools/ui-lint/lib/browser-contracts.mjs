@@ -143,7 +143,7 @@ export async function checkPreviewWiring(page, baseUrl) {
 
 /**
  * Dialog reuse on the real vendored Bootstrap: a reopen requested during the
- * hide transition (F10), and the cookie dialog clearing its paste (F06).
+ * hide transition, and the cookie dialog clearing its paste.
  * @param {import('playwright').Page} page a dashboard page with bootstrap loaded
  */
 export async function checkModalTransitions(page) {
