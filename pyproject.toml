@@ -76,7 +76,7 @@ dependencies = [
     "gillbates-watchdog @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-watchdog-v0.2.1#subdirectory=packages/watchdog",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
-    "fastapi==0.168.1",
+    "fastapi==0.168.4",
     "gunicorn==27.0.1",
     "httpx2==2.18.1",
     "jinja2==3.1.6",
@@ -85,9 +85,9 @@ dependencies = [
     "nh3==0.3.8",
     "numpy==2.5.5",
     "pydantic==2.14.4",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.37",
     "soundfile==0.14.0",
-    "starlette==1.10.0",
+    "starlette==1.11.2",
     "torch==2.16.0",
     "torchaudio==2.11.1",
     "uvicorn[standard]==0.58.0",
@@ -105,7 +105,7 @@ dev = [
     "ruff==0.17.8",
 ]
 docs = [
-    "zensical==0.1.6",
+    "zensical==0.1.7",
 ]
 
 [project.urls]

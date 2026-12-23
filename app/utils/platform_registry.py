@@ -296,6 +296,7 @@ def render_client_module() -> str:
         "//\n"
         "// app/static/js/platforms.js\n"
         "// Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates\n"
+        "// SPDX-License-Identifier: MPL-2.0\n"
         "//\n"
         "\n"
         "// Generated from app/utils/platform_registry.py. Do not edit; regenerate with:\n"
