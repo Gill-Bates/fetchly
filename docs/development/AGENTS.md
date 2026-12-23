@@ -1,18 +1,16 @@
 <!-- Parent: ../AGENTS.md -->
 
-# docs/development/ — Developer Guides and Architecture
+# docs/development/ — Working from Source
 
-**Purpose:** Documentation for developers contributing to fetchly: local setup, code structure, testing, extending the application, and architectural design decisions.
+**Purpose:** What someone needs to run fetchly from source and contribute: local setup, tests, linting, and the pull request flow.
 
-Pages here enable developers to understand how fetchly is built, set up a development environment, write tests, and add new features.
+No architecture or design documentation: how fetchly works internally does not belong on the site.
 
 ## Key Files
 
 | File | Purpose |
 | --- | --- |
 | `setup.md` | Local development setup: virtual environment, dependency installation, database initialization, running dev server |
-| `architecture.md` | Architecture overview: component design, data flow, decision rationale (SQLite vs. Postgres, async workers, etc.) |
-| `essentia.md` | Essentia build: how the Docker image compiles the CPU-only Essentia wheel for amd64/arm64 from one upstream-master commit (`ESSENTIA_REF`) resolved per release |
 | `contributing.md` | Contribution guidelines: code style, testing requirements, PR process, commit message format, sign-off procedures |
 
 ## For AI Agents
@@ -20,7 +18,7 @@ Pages here enable developers to understand how fetchly is built, set up a develo
 ### Writing Development Documentation
 - **Audience:** Software developers, moderate to advanced technical level
 - **Scope:** Development, testing, extension; deployment covered in configuration docs
-- **Format:** Conceptual with code examples, architecture diagrams, workflow descriptions
+- **Format:** Task steps with commands
 - **Testing:** Follow setup instructions on clean system; verify all commands work
 
 ### Development Setup Section

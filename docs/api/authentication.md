@@ -4,9 +4,7 @@ fetchly has one authentication mechanism: the session cookie. The API and the we
 share it.
 
 !!! info "No API tokens"
-    There is no bearer token, no API key, and no separate machine scheme. A single-admin
-    application with no per-object ownership has nothing a second credential type would
-    buy.
+    There is no bearer token and no API key.
 
 ## Two modes
 
@@ -15,14 +13,7 @@ share it.
 | Disabled (default) | Every endpoint is open; requests run as the internal identity `local` |
 | Enabled | Every endpoint except the public ones requires a valid session cookie |
 
-Public regardless of the setting:
-
-| Route | Why |
-|---|---|
-| `GET /health` | Orchestrator probes |
-| `GET /login`, `POST /login` | The login itself |
-| `GET /share/{token}` | Share links target people without accounts |
-| `GET /static/*`, `GET /favicon.ico`, `GET /flags/{code}.svg` | Assets without user data |
+See [What needs a sign-in](../security/authentication.md#what-needs-a-sign-in).
 
 ## Logging in
 
@@ -143,7 +134,7 @@ curl -sb "$JAR" -c "$JAR" -X POST "$BASE/login" \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: $CSRF" \
   -d "$(jq -nc --arg u "$USER" --arg p "$PASS" --arg c "$PROOF" \
-        '{username:$u, password:$p, form_proof:$c, honeypot:""}')" \
+        '{username:$u, password:$p, form_proof:$c, contact_reference:""}')" \
   >/dev/null
 
 # Authenticated from here on

@@ -1,43 +1,15 @@
 # Resources & Workers
 
-fetchly runs downloads, transcodes, and audio analysis concurrently inside a single
-process, with limits that are sized to the host automatically.
+fetchly sizes its limits to the CPU and memory it may use, including a container limit
+such as `--cpus=1.5`. Change them only if downloads queue up or the host runs short of
+memory.
 
-## Why a single process
+`WORKERS` must stay at `1`; the container refuses to start with any other value. To run
+more downloads at once, raise **Download workers**.
 
-`WORKERS` must stay at `1`. The job queue and the SSE subscriber registry live in
-process memory with no cross-process coordination:
+## Automatic values
 
-- A second Gunicorn worker would process the same job twice
-- Clients would subscribe for events to a process that never sees their job
-
-The container refuses to start with any other value. Parallelism comes from the download
-workers inside the one process.
-
-## CPU detection
-
-fetchly detects the **effective** CPU allocation, so a container limited to `--cpus=1.5` is sized for 1.5 CPUs rather than
-for the host's core count.
-
-## Auto-sizing
-
-With every variable left at its default:
-
-| Limit | Formula | Bounds |
-|---|---|---|
-| Download workers | `ceil(cpus × 1.5)` | 1–4 |
-| Queue depth | `workers × 2` | — |
-| Concurrent BPM analyses | `min(2, ceil(cpus))` | ≥ 1 |
-| Concurrent transcodes | `min(2, ceil(cpus))` | ≥ 1 |
-| Parallel fragments | `ceil(cpus × 1.5)`, capped by `free MB ÷ 64` | 2–8 |
-
-Downloads get the most parallelism; transcoding and BPM analysis are CPU- and
-memory-hungry and are held to at most two at a time. You can raise the download workers
-to 8 in Runtime limits.
-
-### Worked example
-
-| Effective CPUs | Workers | Queue | Analysis | Transcode |
+| Effective CPUs | Download workers | Queued jobs | Concurrent BPM analyses | Concurrent transcodes |
 |---:|---:|---:|---:|---:|
 | 0.5 | 1 | 2 | 1 | 1 |
 | 1 | 2 | 4 | 1 | 1 |
@@ -45,10 +17,8 @@ to 8 in Runtime limits.
 | 4 | 4 | 8 | 2 | 2 |
 | 8 | 4 | 8 | 2 | 2 |
 
-Parallel fragments are the one limit re-evaluated per download rather than at startup:
-with **Parallel fragments per download** on `Automatic`, a host that is currently short
-on free memory gets fewer fragments than the CPU quota alone would allow (2 on 128 MB
-free, 4 on 256 MB, 8 from 512 MB up). A fixed value of `1`–`16` skips the probe.
+With **Parallel fragments per download** on `Automatic`, each download gets 2 to 8
+fragments, fewer when free memory is low.
 
 ## Runtime settings and operator overrides
 
@@ -59,7 +29,7 @@ applies after the next restart. The
 BPM-analysis limits and the Lalal result limit live in the Lalal.ai tile under
 **Settings → Integrations**.
 
-The remaining resource-governor limits are operator-level overrides. `0` means "auto".
+These environment variables override the other limits. `0` means "auto".
 
 | Variable | Effect |
 |---|---|

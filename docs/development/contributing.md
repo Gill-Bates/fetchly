@@ -101,9 +101,6 @@ cp LICENSE docs/license.md
 zensical serve -f zensical.toml
 ```
 
-The docs toolchain lives in the `docs` extra of `pyproject.toml`, which replaced
-`docs/requirements-docs.txt`.
-
 Then open `http://127.0.0.1:8000`. Pages rebuild on save.
 
 ## License

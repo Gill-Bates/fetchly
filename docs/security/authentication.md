@@ -16,104 +16,31 @@ enabled by creating the account.
 | Username | Letters, hyphens, and underscores only; at most 64 characters |
 | Password | 8–1024 characters; never trimmed, so leading and trailing spaces count |
 
-Username and password are always saved as a **pair**: the PBKDF2 salt is derived from
-the username, so renaming the account requires re-hashing and therefore the plaintext
-password.
-
-Storing credentials is what makes the **Enable authentication** toggle available. The
-settings API refuses to set the flag while no username and password hash exist, so an
-"enabled but no account" state is not reachable through the UI or the API.
+Username and password are always changed together: to rename the account, enter the
+password again. The **Enable authentication** toggle becomes available once both are
+stored.
 
 !!! info "No environment variable, no bootstrap password"
     Credentials exist only in the database. Nothing in the environment can set,
-    override, or recover them. There is also no generated first-run password to find in
-    the logs.
+    override, or recover them.
 
-## Password storage
+!!! warning "Keep `FETCHLY_SECRET_KEY`"
+    The stored password depends on the key. After changing it you cannot sign in until
+    you [reset the credentials](#recovering-a-lost-password).
 
-```text
-salt   = SHA-256(FETCHLY_SECRET_KEY : username : "salt")
-pepper = hex(SHA-256(FETCHLY_SECRET_KEY : "pepper"))
-hash   = PBKDF2-HMAC-SHA256(password : pepper, salt, 200_000)
-```
+## Signing in and out
 
-| Property | Value |
-|---|---|
-| Algorithm | PBKDF2-HMAC-SHA256 |
-| Iterations | 200,000 |
-| Salt | Derived per username from the secret key |
-| Pepper | Derived from the secret key |
-| Comparison | Constant-time, on both username and hash |
+Sign-in is limited to 5 attempts per minute per client. A session lasts for
+**Settings → Security → Session lifetime** (1–7 days, default 7), counted from sign-in;
+activity does not extend it.
 
-!!! warning "Rotating `FETCHLY_SECRET_KEY` invalidates the password"
-    Salt and pepper come from the key. Change it and the stored hash can never match
-    again — you would need to reset the credentials directly in the settings table.
+Every session ends at once when you sign out, change the credentials, or switch
+authentication off or on.
 
-## The login flow
+## What needs a sign-in
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant F as fetchly
-    B->>F: GET /login
-    F-->>B: Form + CSRF cookie (browser-session, no Max-Age) + anti-bot token + honeypot field
-    B->>F: POST /login (credentials, CSRF, token, honeypot)
-    F->>F: CSRF check
-    F->>F: Anti-bot check (honeypot, token signature, age)
-    F->>F: Constant-time credential comparison
-    F-->>B: Set-Cookie: fetchly_session (HMAC-signed)
-```
-
-Rate limits: `GET /login` 20/minute, `POST /login` 5/minute, `POST /logout` 20/minute.
-
-Failed logins return one generic message. A failed anti-bot check returns a different
-generic message that is identical for every failing signal, so a caller can never learn
-which check tripped.
-
-## Sessions
-
-| Property | Value |
-|---|---|
-| Cookie | `fetchly_session` |
-| Contents | Username, issue time, nonce, session version — HMAC-signed |
-| `HttpOnly` | Yes |
-| `SameSite` | `Lax` |
-| `Secure` | When `FETCHLY_BEHIND_HTTPS=1` or the request arrived over HTTPS |
-| Lifetime | Absolute, `session_max_days` (1–7, default 7), counted from login |
-
-A session is valid only while **all** of these hold:
-
-1. The signature verifies
-2. The absolute lifetime since login has not elapsed
-3. The embedded session version matches the current one
-
-Cookie `Max-Age` is the remaining lifetime, so the browser discards the cookie exactly
-when the server stops accepting it.
-
-### Session lifetime
-
-**Settings → Security → Session lifetime**, 1–7 days, default 7. It is absolute and
-counted from sign-in: activity does not extend it. Once it elapses the session is
-invalidated and the user must log in again.
-
-### Invalidating every session
-
-Bumping the internal `session_version` invalidates all outstanding sessions at once.
-It is bumped automatically whenever the credentials change — the credential those
-sessions were issued against no longer exists — whenever **Enable authentication** is
-switched on or off, and on every logout. A cookie copied before an off/on cycle
-therefore stays invalid, and the admin who enables authentication signs in again. Tokens are
-stateless HMAC signatures with nothing to delete server-side, so the version bump is
-also what makes a copied session cookie useless the moment its owner signs out.
-
-## Authorization
-
-Every route except those listed below requires the session. Because there is exactly one identity and the jobs
-table has no owner column, "is there a valid session?" is the complete check.
-
-When authentication is **off**, every route is open and there is no login.
-
-Unauthenticated by design:
+With authentication **off**, everything is open. With it on, everything requires a
+sign-in except:
 
 | Route | Why |
 |---|---|

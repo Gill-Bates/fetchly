@@ -21,8 +21,7 @@ When authentication is disabled, every endpoint is open. CSRF protection still a
 
 ## OpenAPI
 
-The app is built on FastAPI and serves the generated schema, without a built-in
-browser UI:
+fetchly serves its OpenAPI schema, without a built-in browser UI:
 
 ```text
 https://fetchly.example.com/openapi.json

@@ -73,8 +73,8 @@ docker compose up -d
 
 !!! tip "stop_grace_period"
     Keep `stop_grace_period` above the container's graceful shutdown budget
-    (`GRACEFUL_TIMEOUT`, 15 s by default). The shutdown path stops the worker threads
-    and checkpoints the SQLite WAL; killing it early can leave the WAL uncheckpointed.
+    (`GRACEFUL_TIMEOUT`, 15 s by default), so fetchly can close its database before the
+    container is killed.
 
 !!! warning "The port is published on loopback"
     `FETCHLY_BIND` defaults to `127.0.0.1`, because a published port without a host
@@ -100,9 +100,8 @@ The script resolves the newest FFmpeg build and the current Essentia revision
 and passes both to `docker build`; it needs `curl`, `git` and `python3`.
 
 !!! warning "arm64 builds are slow"
-    The image compiles Essentia from source on every architecture (see
-    [Essentia Build](../development/essentia.md)). Expect a long first build; use
-    the published image where you can.
+    The image compiles Essentia from source. Expect a long first build; use the
+    published image where you can.
 
 ## Standalone (without Docker)
 

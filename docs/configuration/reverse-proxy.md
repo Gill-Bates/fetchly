@@ -94,10 +94,9 @@ requests, see [Security headers](../security/overview.md#security-headers). For 
 subdomains, make sure the proxy replaces that header instead of adding a second one.
 
 !!! note "Do not set a Content-Security-Policy in the proxy"
-    fetchly sends its own policy with a per-request nonce for the one stylesheet
-    wavesurfer.js builds into the trim view's shadow root. A static `Content-Security-Policy`
-    header in the proxy replaces it and either breaks the waveform layout or weakens the
-    policy (`'unsafe-inline'`, wider `connect-src`). The app also sets `X-Frame-Options`,
+    fetchly sends its own policy, which changes with every request. A static
+    `Content-Security-Policy` header in the proxy replaces it and either breaks the
+    waveform or weakens the protection. The app also sets `X-Frame-Options`,
     `X-Content-Type-Options` and `Referrer-Policy`; the example only adds them with the `?`
     prefix, which keeps the app's value and fills in a missing one.
 

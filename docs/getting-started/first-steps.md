@@ -12,8 +12,8 @@ enabled before credentials exist.
 
 | Field | Notes |
 |---|---|
-| Admin username | Normalized on save; stored in the `admin_username` setting |
-| Password | Hashed with PBKDF2-HMAC-SHA256; only the hash is stored |
+| Admin username | Letters, hyphens, and underscores |
+| Password | At least 8 characters; only a hash is stored |
 | Enable authentication | Becomes available once credentials are stored |
 
 Once enabled, every page and every API route requires a session. See
@@ -36,8 +36,8 @@ On the dashboard:
 
 4. Press **Download**
 
-The job is inserted as `queued` and picked up by a worker thread. Progress streams to
-the browser over Server-Sent Events — see [Job Dashboard](../features/jobs.md).
+The job starts as `queued` and runs as soon as a download worker is free. Its progress
+updates on its own — see [Job Dashboard](../features/jobs.md).
 
 !!! info "Duplicate detection"
     Submitting a URL that already has an active or completed job with the same type and

@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if ! echo "$DOCKERHUB_USERNAME" | grep -qE '^[a-z0-9][a-z0-9_-]{2,}$'; then
+          if ! grep -qE '^[a-z0-9][a-z0-9_-]{2,}$' <<< "$DOCKERHUB_USERNAME"; then
             echo "ERROR: Invalid Docker Hub username/namespace: '$DOCKERHUB_USERNAME'"
             exit 1
           fi
@@ -95,7 +95,7 @@ jobs:
 
           # MAJOR.MINOR releases are valid, so the patch part is optional; a
           # prerelease suffix (1.6-rc.1) is accepted and never becomes 'latest'.
-          if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+          if ! grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' <<< "$VERSION"; then
             echo "ERROR: Invalid version format: '$VERSION' (expected: X.Y, X.Y.Z or either with -suffix)"
             exit 1
           fi
@@ -445,7 +445,7 @@ jobs:
           # is wide because Gunicorn's first worker imports torch and essentia.
           echo "Waiting for in-container health endpoint..."
           for i in $(seq 1 120); do
-            if ! docker ps -q -f name="${CONTAINER_NAME}" | grep -q .; then
+            if [[ -z "$(docker ps -q -f name="${CONTAINER_NAME}")" ]]; then
               echo "✗ Container exited during startup after ${i}s"
               echo "=== Container logs ==="
               docker logs "${CONTAINER_NAME}" 2>&1 || echo "Could not retrieve logs"

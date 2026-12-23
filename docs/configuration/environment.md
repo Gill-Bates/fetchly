@@ -61,10 +61,8 @@ for compatibility with images that set them.
 | `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` | `10` | Graceful shutdown budget in seconds for `python run.py` |
 
 !!! danger "`WORKERS` must stay at 1"
-    The job queue and the SSE subscriber registry are process-local. A second worker
-    means duplicate job processing and clients subscribed to a process that never sees
-    their events. CPU parallelism comes from worker threads instead — see
-    [Resources & Workers](resources.md).
+    A second process runs jobs twice and breaks live updates. To run more downloads at
+    once, see [Resources & Workers](resources.md).
 
 ## Speedtest
 
@@ -103,7 +101,7 @@ The activation key is entered under **Settings → Integrations**. The maximum r
 size is configured in the same **Settings → Integrations → Lalal.ai** tile. See
 [Stem Separation](../features/stems.md).
 
-## Advanced: the resource governor
+## Advanced: resource limits
 
 Defaults adapt to the detected CPU quota and memory. Change them only with a measured
 reason.
@@ -129,9 +127,7 @@ Only `python run.py` reads these; the container ignores them.
 | `UVICORN_RELOAD_DIRS` | `app/`, `middleware/` | Comma-separated directories to watch |
 | `UVICORN_RELOAD_EXCLUDES` | `${DATA_DIR}`, `.git/` | Comma-separated paths to keep off the watcher |
 
-Watching only the source directories is what keeps `data/` off the raw watcher — an
-exclude alone cannot carve a subdirectory back out of a single top-level watch. See
-[Development Setup](../development/setup.md).
+See [Development Setup](../development/setup.md).
 
 The startup banner and the log lines of `python run.py` honour `NO_COLOR` (disables
 colour), `FORCE_COLOR` (forces it on) and `TERM=dumb` (disables it); otherwise colour

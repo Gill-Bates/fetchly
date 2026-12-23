@@ -88,21 +88,11 @@ fetchly first tries to download a version that already matches your choice. **Qu
 lost only when a file is re-encoded**, which happens when the source has no version in
 the codec you chose, or when the [watermark](downloads.md#video-watermark) is on.
 
-## Why there is no "4K H.264" mode
+## 4K and H.264
 
-It is a natural question: if 4K exists only as VP9/AV1 and H.264 is the compatible one,
-why not convert 4K to H.264? Because it is a bad deal in all three dimensions:
-
-- **Time.** Decoding a 2160p stream and encoding it again takes longer than the download
-  did, and needs far more CPU than the remux the other modes get away with.
-- **Size.** H.264 is the least efficient of the codecs, so the file comes out much
-  larger than the VP9/AV1 original.
-- **Quality.** Re-encoding a lossy file is lossy again. The result looks slightly worse
-  than the source it came from, at a larger size.
-
-fetchly therefore does not offer it. If you need 4K on a device that only plays H.264,
-the practical route is to download under **Source** or **AV1** and transcode on the
-device or machine that needs it, with your own settings.
+fetchly has no 4K H.264 mode: converting 4K to H.264 takes long, produces a much larger
+file, and loses quality. If a device plays only H.264 and you need 4K, download under
+**Source** or **AV1** and convert the file on your own computer.
 
 ## Choosing: common situations
 

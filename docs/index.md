@@ -35,8 +35,8 @@ job run on a live dashboard — no command-line flags, no one-shot invocations.
 
 Beyond downloading, fetchly trims audio on an interactive waveform, detects tempo with
 two independent beat trackers, and — with an optional Lalal.ai key — separates vocals
-from instrumentals. Everything runs on your own hardware, against a SQLite database on
-a volume you control.
+from instrumentals. Everything runs on your own hardware, and all data stays on a volume
+you control.
 
 ## Key Features
 
@@ -74,8 +74,7 @@ a volume you control.
 
     ---
 
-    Tempo and beat confidence from a `beat_this` / Essentia cascade, cached by audio
-    hash and folded into the download filename.
+    Tempo and confidence for every audio job, added to the download name.
 
     [:octicons-arrow-right-24: BPM Analysis](features/bpm.md)
 

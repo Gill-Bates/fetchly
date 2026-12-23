@@ -10,7 +10,7 @@ Pages here guide administrators through securing fetchly deployments against com
 
 | File                | Purpose                                                                                                                                                                                                                                                  |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `overview.md`       | Security overview: threat model, built-in protections, assumptions (single-user app by default), security by design                                                                                                                                      |
+| `overview.md`       | Security overview: what an operator must know, built-in protections, security headers                                                                                                                                      |
 | `authentication.md` | Authentication security: password requirements, brute-force protection, session management and lifetime                                                                                                                      |
 | `best-practices.md` | Deployment best practices: HTTPS/TLS enforcement, firewall rules, network isolation, reverse proxy hardening, monitoring                                                                                                                                 |
 | `rate-limiting.md`  | Rate limiting: per-endpoint sliding-window limits, trusted proxies via `FORWARDED_ALLOW_IPS`, client-IP resolution behind a reverse proxy, DDoS mitigation at the proxy layer. Counters are in-process memory only — there is no Redis or other shared backend. |
@@ -20,7 +20,7 @@ Pages here guide administrators through securing fetchly deployments against com
 
 ### Writing Security Documentation
 - **Audience:** System administrators, security engineers, intermediate to advanced
-- **Scope:** Security configuration and hardening; threat model and design rationale
+- **Scope:** Security configuration and hardening from the operator's view; no internal algorithms or design rationale
 - **Format:** Clear guidance with examples, trade-offs, monitoring/validation
 - **Testing:** Test security measures (attempt attacks, verify protection)
 

@@ -1,55 +1,20 @@
 # Storage & Retention
 
-Everything fetchly persists lives under one directory: `DATA_DIR` (`/app/data` in the
-container). Mount it, back it up, and the instance is fully reproducible.
+Everything fetchly keeps lives under one directory: `DATA_DIR` (`/app/data` in the
+container). Mount it and back it up.
 
 ## Layout
 
-```text
-$DATA_DIR/
-├── jobs.db               # SQLite (WAL): jobs, settings, share links, analysis cache
-├── jobs.db-wal
-├── jobs.db-shm
-├── jobs/                 # Parent of all per-job directories
-│   └── <job-uuid>/       # One directory per job
-│       ├── <title>.source.<ext>
-│       ├── <title>.mp3
-│       ├── thumbnail.jpg
-│       ├── trim_<start>_<end>.wav
-│       └── trim_<...>_vocals.mp3
-├── cookies/              # Per-platform Netscape jars, mode 0600
-├── logo/                 # Your uploaded watermark logo (watermark-logo.png), if any
-├── thumb-cache/          # Cached remote thumbnails
-├── watermark-cache/      # Rendered video watermark badges
-├── geolite2/             # GeoLite2 City and ASN databases plus their update state
-├── update_check.json     # Cached upstream release check
-├── .speedtest.*          # Lock and time of the last speedtest
-└── .cache/torch/         # beat_this model checkpoint (~81 MB)
-```
-
-Job media lives in the per-job UUID directories under `DATA_DIR/jobs/`. The sibling
-caches and credential directories (`cookies/`, `thumb-cache/`, `watermark-cache/`,
-`geolite2/`, `.cache/`) stay directly under `DATA_DIR`.
-
-!!! warning "Breaking change in 1.3.2"
-    Per-job directories moved from `DATA_DIR/<uuid>/` to `DATA_DIR/jobs/<uuid>/`, and the
-    unused `downloads/` directory is gone. In line with the 1.3.2 no-migration policy, an
-    old `DATA_DIR` is not carried over: job directories written by an earlier release stay
-    at the old top-level location and are invisible to this version. Start 1.3.2 with a
-    fresh `DATA_DIR`.
-
-Several entries appear only after first use: `thumb-cache/` with the first thumbnail,
-`watermark-cache/` with the first rendered badge, `geolite2/` after the first successful
-database download, `logo/` after you upload a logo, and `update_check.json` after the
-first update check. `jobs.db`, `jobs/` and `cookies/` exist from startup.
-
-| Entry | Safe to delete? |
-|---|---|
-| `thumb-cache/`, `watermark-cache/`, `update_check.json`, `.speedtest.*` | Yes. Recreated on demand. |
-| `geolite2/` | Yes. Downloaded again by the next refresh. Until then requester country and ASN are not shown. |
-| `.cache/torch/` | Yes, while no BPM analysis runs. The ~81 MB checkpoint is downloaded again on the next analysis. |
-| `jobs/<job-uuid>/` | Not by hand while the job exists. Retention and the orphan sweep manage these (see below); a directory removed by hand leaves a job row without its files. |
-| `jobs.db*`, `cookies/`, `logo/` | No. Settings, history, credentials and your logo. |
+| Entry in `DATA_DIR` | Content | Safe to delete? |
+|---|---|---|
+| `jobs.db`, `jobs.db-wal`, `jobs.db-shm` | Jobs, settings, share links | No |
+| `jobs/<job-id>/` | One directory per job: media, thumbnail, trims, stems | Not by hand; use retention or **Remove all Jobs** |
+| `cookies/` | Imported platform sessions | No |
+| `logo/` | Your watermark logo | No |
+| `thumb-cache/`, `watermark-cache/` | Cached images | Yes |
+| `update_check.json`, `.speedtest.*` | Update and speedtest state | Yes |
+| `geolite2/` | GeoIP databases for the requester tile | Yes; downloaded again, until then country and network are not shown |
+| `.cache/torch/` | BPM model (~81 MB) | Yes, while no analysis runs; downloaded again |
 
 !!! danger "This directory is a credentials store"
     `cookies/` holds live, signed-in sessions for your own platform accounts, and
@@ -65,16 +30,14 @@ the number of days a finished job survives — and it is the whole job that goes
 its files: the row leaves the database too, so the job disappears from the job history
 and its numbers leave the statistics.
 
-## The housekeeping sweep
+## Automatic cleanup
 
-A background task runs **every hour**. It:
+Every hour fetchly:
 
-- removes expired jobs completely (job entry, files, share links) according to the
+- removes expired jobs completely (history entry, files, share links) according to the
   retention setting; with unlimited retention nothing expires
-- finishes or undoes a removal that was interrupted, for example by a restart
 - removes cached thumbnails and watermark badges older than **7 days**
-- removes job directories that no job refers to anymore, once they are older than 15
-  minutes
+- removes leftover job directories that belong to no job
 
 ## Manual cleanup
 
@@ -105,14 +68,12 @@ Video jobs at `max` quality dominate. If space is tight:
 - Prefer `720p` or audio-only where the source resolution does not matter
 - Cap the input in **Settings → General → Runtime limits**
 
-## The database
+## Upgrades
 
-SQLite in WAL mode. On a clean shutdown the WAL is checkpointed and the database
-closed, which is why the container's `stop_grace_period` must stay above
-`GRACEFUL_TIMEOUT` — a kill mid-checkpoint leaves the WAL to be replayed on next start.
-
-The schema is created at startup if it is missing. There is no migration: a database
-written by an older release is not upgraded. At startup an existing database whose tables lack expected columns stops the app with a `DatabaseSchemaError` that names the missing column and the database path. Remove `jobs.db` (including `jobs.db-wal` and `jobs.db-shm`) and restart to recreate it; jobs and settings are lost, so back them up first if needed.
+A database written by an older release is not migrated. If it does not fit the new
+release, fetchly stops at startup and names the database file. Back it up if needed,
+remove `jobs.db` (with `jobs.db-wal` and `jobs.db-shm`), and restart. Jobs and settings
+are lost.
 
 ## Backup and restore
 
@@ -133,8 +94,7 @@ written by an older release is not upgraded. At startup an existing database who
     docker compose up -d
     ```
 
-Stopping first is what makes the copy consistent. A hot copy can catch the database
-mid-write.
+Stop the container first; a copy taken while it runs can be inconsistent.
 
 !!! tip "A smaller backup"
     To back up only the configuration and job history, take `jobs.db*` and `cookies/`
@@ -143,6 +103,5 @@ mid-write.
 
 ## Moving to another host
 
-The data directory is portable across hosts of the same architecture family — it is
-SQLite plus plain files. Copy it, point the new instance's `DATA_DIR` at it, and set the
-**same `FETCHLY_SECRET_KEY`** if you want existing sessions to survive.
+Copy the data directory, point the new instance's `DATA_DIR` at it, and set the **same
+`FETCHLY_SECRET_KEY`**; the stored admin password depends on it.

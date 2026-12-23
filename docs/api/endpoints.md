@@ -55,15 +55,11 @@ Form-encoded, CSRF-protected. 10/minute. Like every other mutating route under
 
 Returns the created job. `400` for an invalid value, an unsupported URL, or a disabled
 platform. `409` with `{"detail": "duplicate_job", "existing_job": {...}}`
-when an active or completed job already matches; the check and the insert are one
-atomic database step, so parallel submits of the same link create only one job (unless
-`confirm_duplicate` is `true`). `503` when the queue is full or memory headroom is low;
-that check runs before the metadata probe, so a rejected submit does no lookup work.
+when an active or completed job already matches, unless `confirm_duplicate` is `true`.
+`503` when the queue is full or memory is low.
 
-The metadata probe runs with an 8 s budget and fills `video_title` and
-`duration_seconds` on the new row, so the job carries a title and a length before the
-download starts. A probe that fails or times out leaves both `null` and the job is
-still created.
+The request waits up to 8 s for `video_title` and `duration_seconds`. If they are not
+available by then, both are `null` and the job is still created.
 
 ### `GET /api/jobs`
 
@@ -100,11 +96,9 @@ While a job is downloading or transcoding, both job routes and the list also rep
 
 ### `POST /api/jobs/{job_id}/retry`
 
-10/minute. Allowed only from `error` and `cancelled` — retrying an in-flight or
-successful job would race the worker or duplicate a finished download. The **existing
-row is reset in place**, keeping its id and its position in the list, and every result
-field from the failed attempt (message, filesize, codec, …) is cleared so no stale data
-shows while the retry runs. `409` while the previous attempt is still shutting down.
+10/minute. Allowed only from `error` and `cancelled`. The job keeps its id and its
+place in the list; the results of the failed attempt are cleared. `409` while the
+previous attempt is still shutting down.
 
 ### `POST /api/jobs/remove-all`
 
@@ -124,8 +118,7 @@ undo. If some files cannot be removed, those jobs are kept and the answer is `50
 | `GET /api/speedtest/events` | 30/min | Speedtest state: the current one first, then every change |
 
 `text/event-stream`, keep-alive every 5 s, 32-event queue per client, 200 concurrent
-connections maximum. The limit is reserved before the stream starts, so parallel
-connects cannot exceed it; further requests get `503`. A `resync_required` event means
+connections maximum; further requests get `503`. A `resync_required` event means
 events were dropped; re-read the job state.
 
 ## Media
@@ -221,11 +214,8 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `s
 - `download_concurrent_fragments` accepts `0` for automatic host-based sizing
 - `download_output_mode` accepts `source`, `universal`, `hevc` or `av1`; anything else returns
   `400` rather than being ignored
-- `admin_username` and `admin_password` must be sent as a **pair** — the salt is
-  username-derived, so a rename re-hashes and needs the plaintext
+- `admin_username` and `admin_password` must be sent together
 - Enabling authentication without stored credentials returns `400`
-- Internal keys (`admin_password_hash`, `session_version`, `statistics_reset_at`) are
-  never writable
 - The watermark logo endpoint takes a **PNG**, never an SVG: the Settings page accepts
   both, uploads a PNG unchanged and rasterizes a dropped SVG in the browser first. The
   server re-derives format, size, aspect ratio and transparency from the uploaded bytes

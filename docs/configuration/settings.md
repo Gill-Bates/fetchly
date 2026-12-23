@@ -1,6 +1,6 @@
 # Application Settings
 
-Runtime settings live in the SQLite database and are changed in the UI at
+Runtime settings are changed in the UI at
 **Settings**. They persist across restarts and upgrades with the data volume.
 
 The Settings page has five tabs: **General**, **Processing**, **Integrations**,
@@ -265,15 +265,5 @@ minutes, and one failing component does not affect the others.
 
 ## The settings API
 
-```http
-GET  /api/settings      # 60/minute
-POST /api/settings      # 5/minute
-```
-
-- Only a fixed allow-list of keys is writable; unknown keys are silently ignored
-- Every value is parsed and range-checked server-side, not just in the browser
-- Internal keys (`admin_password_hash`, `session_version`, `statistics_reset_at`) are
-  never writable through the API
-- Secret keys (`lalalaai_auth_key`) are never returned by `GET`
-
-See [API Reference](../api/overview.md).
+To read and write these settings from a script, see
+[Endpoints → Settings](../api/endpoints.md#settings).

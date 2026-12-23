@@ -2,9 +2,11 @@
 
 # docs/ — Documentation
 
-**Purpose:** Zensical-built user and developer documentation covering installation, API, configuration, security, troubleshooting, and development guides.
+**Purpose:** Zensical-built user documentation covering installation, API, configuration, security, troubleshooting, and working from source.
 
-The documentation site is the single source of truth for users and developers: how to run fetchly, configure it, integrate it with external services (Lalal.ai), handle platform cookies, understand the REST API, and troubleshoot common issues.
+This is user documentation, not architecture documentation: no component design, internal algorithms, design rationale, or build and release pipeline internals. Contributor knowledge belongs in the `AGENTS.md` files.
+
+The documentation site is the single source of truth for users: how to run fetchly, configure it, integrate it with external services (Lalal.ai), handle platform cookies, understand the REST API, and troubleshoot common issues.
 
 ## Key Files
 
@@ -23,7 +25,7 @@ The documentation site is the single source of truth for users and developers: h
 | `api/` | `overview.md`, `endpoints.md`, `authentication.md` |
 | `features/` | `downloads.md`, `video-codecs.md`, `jobs.md`, `bpm.md`, `trimming.md`, `stems.md`, `cookies.md`, `sharing.md` |
 | `security/` | `overview.md`, `authentication.md`, `anti-bot.md`, `rate-limiting.md`, `best-practices.md` |
-| `development/` | `setup.md`, `architecture.md`, `essentia.md`, `contributing.md` |
+| `development/` | `setup.md`, `contributing.md` |
 | `assets/` | Static assets for docs (images, diagrams, screenshots) |
 | `stylesheets/` | Custom CSS for documentation site theme customization |
 
@@ -45,9 +47,7 @@ The documentation site is the single source of truth for users and developers: h
 
 ### Working on Developer Guides
 - **Setup guide:** `development/setup.md` covers local environment, dependencies, virtual env
-- **Architecture:** `development/architecture.md` — key design decisions (SQLite, async workers for job processing)
 - **Contributing:** `development/contributing.md` — code style, PR process
-- **Essentia build:** `development/essentia.md` — how the image compiles the CPU-only Essentia wheel
 - **Testing:** there is no `development/testing.md`. Test invocation is documented in `development/AGENTS.md` and `setup.md`; add the page before linking to it
 
 ### Building and Deploying Docs

@@ -2,14 +2,12 @@
 
 Everything specific to running fetchly as a container.
 
-## Image layout
+## File permissions
 
-Application code is **root-owned and read-only**. The container runs as the
-unprivileged `appuser` (UID 1000) from its first process on; it never starts as root and
-changes no ownership. A compromised application process cannot rewrite its own Python
-modules, templates, or JavaScript — only `/app/data` is writable.
+The container runs as the unprivileged user with UID 1000 and changes no file ownership.
+Only `/app/data` is writable.
 
-The mounted `/app/data` must therefore be writable by UID 1000. Docker creates a missing
+The mounted `/app/data` must be writable by UID 1000. Docker creates a missing
 `./data` bind-mount directory as `root:root`, so on a first start the container exits
 with the exact command to run on the host:
 
@@ -20,29 +18,14 @@ sudo chown -R 1000:1000 ./data
 A named volume needs no such step: a new, empty volume inherits the image's UID 1000
 ownership of `/app/data`.
 
-## Volume layout
+## Volume
 
-Mount one volume at `/app/data`. Everything that survives a container recreation lives
-under it:
-
-```text
-/app/data/
-├── jobs.db               # SQLite database (WAL mode): jobs, settings, share links
-├── jobs/<job-uuid>/      # One directory per job: media, thumbnail, trims, stems
-├── cookies/              # Imported per-platform cookie jars
-├── logo/                 # Uploaded watermark logo, if any
-├── thumb-cache/          # Cached remote thumbnails
-├── watermark-cache/      # Rendered video watermark badges
-├── geolite2/             # GeoLite2 databases for the job page's requester tile
-├── update_check.json     # Cached upstream release check (24 h)
-└── .cache/torch/         # beat_this model checkpoint (~81 MB)
-```
+Mount one volume at `/app/data`; everything that survives a container recreation is in
+it. See [Storage & Retention](../configuration/storage.md#layout) for its content.
 
 !!! danger "The data volume is sensitive"
-    `cookies/` holds live, signed-in browser sessions for your own platform accounts,
-    and `jobs.db` holds your Lalal.ai key and the admin password hash. Treat the
-    volume with the same care as a credentials store: restrictive permissions, and
-    encrypted backups.
+    It holds signed-in platform sessions, your Lalal.ai key, and the admin password
+    hash. Restrict its permissions and encrypt your backups.
 
 ## Container environment
 
@@ -69,21 +52,14 @@ input size, and the BPM and Lalal.ai limits are **not** environment variables �
 set in the UI, see [Application Settings](../configuration/settings.md).
 
 !!! danger "WORKERS must stay at 1"
-    The job queue and the SSE subscriber registry live in process memory with no
-    cross-process coordination. A second Gunicorn worker means the same job processed
-    twice, and clients subscribed to a process that never sees their job's events.
-    This is a correctness failure, not a throughput trade-off — the entrypoint
-    enforces it. CPU parallelism comes from the download workers instead; see [Resources & Workers](../configuration/resources.md).
+    A second process runs jobs twice and breaks live updates, so the container refuses
+    other values. To run more downloads at once, see
+    [Resources & Workers](../configuration/resources.md).
 
 ## Health check
 
-```dockerfile
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD python -c "... urlopen('http://127.0.0.1:'+PORT+'/health') ..." || exit 1
-```
-
-`GET /health` is unauthenticated by design so orchestrators can probe it, and returns
-only `{"status":"ok"}`.
+The container checks itself every 30 seconds. `GET /health` needs no sign-in and returns
+only `{"status":"ok"}`, so orchestrators can probe it.
 
 ## Hardening
 
@@ -114,11 +90,10 @@ services:
 ```
 
 !!! tip "Read-only root filesystem"
-    `read_only: true` works if you also mount `tmpfs` at `/tmp` — ffmpeg and the
-    cookie importer write temporary files there.
+    `read_only: true` works if you also mount `tmpfs` at `/tmp`.
 
-`stop_grace_period` must stay above `GRACEFUL_TIMEOUT` so the SQLite WAL checkpoint on
-shutdown actually completes before Docker kills the container.
+Keep `stop_grace_period` above `GRACEFUL_TIMEOUT`, so fetchly can close its database
+before Docker kills the container.
 
 ## Logs
 
