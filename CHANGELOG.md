@@ -1,4 +1,4 @@
-## [2.0.0] - 202x-xx-xx
+## [2.0.0] - 2026-12-23
 - ``New`` Download public videos from Vimeo, Dailymotion, Reddit, X and Twitch. Multi-video posts default to the first video.
 - ``New`` Download public episodes and tracks from Apple Podcasts, SoundCloud, Mixcloud and Bandcamp, offered as original-quality audio.
 - ``New`` Choose H.265/HEVC video output in Settings → Processing.
