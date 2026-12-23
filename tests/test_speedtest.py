@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from gillbates_speedtest import SpeedtestBusyError
+from gillbates_speedtest import SpeedtestBusyError, SpeedtestCooldownError
 
 from app.runtime import speedtest
 from app.utils.db import set_settings
@@ -104,3 +104,12 @@ class SpeedtestRouteTests(WebAppTestCase):
         ):
             self.assertEqual(self.client.post("/api/speedtest/run", headers=headers).status_code, 202)
             self.assertEqual(self.client.post("/api/speedtest/run", headers=headers).status_code, 409)
+
+    def test_a_run_during_the_cooldown_names_the_wait(self) -> None:
+        with (
+            patch.object(speedtest, "speedtest_allowed", lambda: True),
+            patch.object(speedtest, "start_manual_run", AsyncMock(side_effect=SpeedtestCooldownError(12.3))),
+        ):
+            response = self.client.post("/api/speedtest/run", headers={"X-CSRF-Token": self._csrf()})
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["Retry-After"], "13")

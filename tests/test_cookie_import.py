@@ -483,6 +483,10 @@ class RequestTargetTests(unittest.TestCase):
                 convert_to_netscape(command, "instagram")
             self.assertIn("Could not determine", str(caught.exception))
 
+    def test_an_unparsable_url_is_refused(self) -> None:
+        with self.assertRaises(CookieImportError):
+            convert_to_netscape(f"curl 'https://[' {self.COOKIE}", "instagram")
+
     def test_fetch_and_powershell_need_a_target_too(self) -> None:
         fetch = 'fetch({"headers": {"cookie": "sessionid=abc"}});'
         powershell = (

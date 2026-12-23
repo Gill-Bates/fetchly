@@ -816,9 +816,6 @@ function patchDesktopJobNode(row, job) {
         const nextAction = resolveJobAction(job);
         if (actionsCell.dataset.actionKey !== nextAction.actionKey) {
             actionsCell.replaceWith(renderJobActions(job));
-        } else {
-            actionsCell.dataset.actionCategory = nextAction.category;
-            actionsCell.dataset.actionKey = nextAction.actionKey;
         }
     }
 }
@@ -868,9 +865,6 @@ function patchMobileJobNode(article, job) {
             actionWrap.dataset.actionCategory = nextAction.category;
             actionWrap.dataset.actionKey = nextAction.actionKey;
             actionWrap.replaceChildren(createPrimaryActionButton(job));
-        } else {
-            actionWrap.dataset.actionCategory = nextAction.category;
-            actionWrap.dataset.actionKey = nextAction.actionKey;
         }
     }
 }
@@ -1143,18 +1137,12 @@ function dispatchLoadError(error) {
     window.dispatchEvent(new CustomEvent("jobs-load-error", { detail }));
 }
 
-function syncViewMode(force = false) {
-    const nextMobileView = mediaQuery?.matches ?? false;
-    if (!force && state.mobileView === nextMobileView) {
-        return false;
-    }
-
-    state.mobileView = nextMobileView;
+function syncViewMode() {
+    state.mobileView = mediaQuery?.matches ?? false;
     syncSurfaceVisibility();
     window.dispatchEvent(new CustomEvent("jobs-layout-change", {
         detail: { mobile: state.mobileView },
     }));
-    return true;
 }
 
 /**
@@ -1227,6 +1215,9 @@ export function prependJob(job) {
     }
 
     const jobsBeforePrepend = state.jobs.length;
+    // Only a row at the top of the server's list shifts the next page; counting an older one skips a job.
+    const isNewest = jobsBeforePrepend === 0
+        || String(job.created_at ?? "") >= String(state.jobs[0].created_at ?? "");
     const existingIndex = state.jobs.findIndex((item) => getJobId(item) === jobId);
     const existed = existingIndex !== -1;
     if (existed) {
@@ -1239,7 +1230,7 @@ export function prependJob(job) {
     trimJobs();
     prependRenderedJob(job);
 
-    if (!existed && (state.preserveHistory || jobsBeforePrepend < CONFIG.MAX_ROWS)) {
+    if (!existed && isNewest && (state.preserveHistory || jobsBeforePrepend < CONFIG.MAX_ROWS)) {
         state.nextOffset += 1;
     }
 }
@@ -1258,16 +1249,6 @@ export function upsertJobSnapshot(job) {
 
     prependJob(job);
     return getStoredJob(jobId);
-}
-
-/**
- * Resets pagination state so scroll-loading restarts from the beginning.
- * Call this after a full reload or filter change.
- */
-export function resetPagingState() {
-    state.done = false;
-    state.preserveHistory = false;
-    state.nextOffset = 0;
 }
 
 /**
@@ -1347,14 +1328,11 @@ function init() {
     state.nextOffset = state.jobs.length;
     trimJobs();
     renderActiveJobs();
-    syncViewMode(true);
+    syncViewMode();
 
-    mediaQuery?.addEventListener("change", () => {
-        syncViewMode(true);
-    });
+    mediaQuery?.addEventListener("change", syncViewMode);
 
     state.initialized = true;
-    window.addEventListener("jobs-reload", resetPagingState);
 }
 
 if (document.readyState === "loading") {

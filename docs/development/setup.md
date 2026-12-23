@@ -36,13 +36,12 @@ pip install yt-dlp yt-dlp-ejs
 python -c "import torch; assert torch.version.cuda is None"
 ```
 
-The first `pip install` takes the exact `torch` and `torchaudio` requirements from
-`pyproject.toml` and installs them from the CPU index alone. The second one then sees both
+The first `pip install` takes the exact `torch` and `torchaudio` versions from
+`uv.lock` and installs them from the CPU index alone. The second one then sees both
 as satisfied and takes everything else from PyPI. The last command fails when a CUDA
 build slipped in.
 
-`gillbates-country-flags`, `gillbates-geoip`, `gillbates-github-release-checker`,
-`gillbates-lalal-ai`, `gillbates-logging`, `gillbates-shutdown-handler` and `gillbates-speedtest` are compiled packages from the private
+The `gillbates-*` dependencies are compiled packages from the private
 `Gill-Bates/python-libraries` repository, installed by git tag. The `pip install` above needs
 GitHub read access to it (a git credential helper or SSH-rewritten URL). CI builds the wheels
 once per run and architecture from the commits in `uv.lock` (`docker/Dockerfile.wheels`, using the
@@ -238,12 +237,12 @@ tools/docker-build.sh -t fetchly:dev
 ```
 
 The script resolves the newest BtbN FFmpeg autobuild (`FFMPEG_RELEASE_URL`, a
-required build argument) and the current Essentia master commit
-(`ESSENTIA_REF`) once, then runs `docker build -f docker/Dockerfile` with them.
+required build argument), the current Essentia master commit (`ESSENTIA_REF`) and the
+newest stable FFTW (`FFTW_VERSION`, `FFTW_MD5`) once, then runs `docker build -f docker/Dockerfile` with them.
 Further arguments go to `docker build`.
 
 The Dockerfile is multi-stage; expect a longer build on the first run while the
-`ffmpeg` and `essentia` stages compile. That applies on amd64 as much as on
+`essentia` stage compiles. That applies on amd64 as much as on
 arm64: essentia is built from source on both, so that a multi-arch release
 ships the same version of it everywhere rather than a PyPI wheel on one
 architecture and a source build on the other. Upstream publishes no

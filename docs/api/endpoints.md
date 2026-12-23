@@ -4,8 +4,8 @@ Every route, grouped by family. All limits are per client IP. Static assets unde
 `/static/*` are not listed.
 
 !!! info "Generated schema"
-    FastAPI publishes the live schema at `/openapi.json`, with Swagger UI at `/docs`.
-    Once authentication is on, those are gated like everything else.
+    FastAPI publishes the live schema at `/openapi.json`.
+    Once authentication is on, it is gated like everything else.
 
 ## Health
 
@@ -27,7 +27,7 @@ Unauthenticated liveness probe. Used by the container health check.
 | `GET /job/{job_id}` | 120/min | Job detail page: player, waveform, metadata |
 | `GET /favicon.ico` | — | Favicon (public) |
 | `GET /flags/{code}.svg` | — | Country flag image (public) |
-| `GET /docs`, `/redoc`, `/openapi.json` | — | Generated API documentation |
+| `GET /openapi.json` | — | Generated API schema |
 
 ## Authentication
 
@@ -121,6 +121,7 @@ undo. If some files cannot be removed, those jobs are kept and the answer is `50
 |---|---|---|
 | `GET /events` | 30/min | All job state changes |
 | `GET /api/jobs/{job_id}/events` | 30/min | One job |
+| `GET /api/speedtest/events` | 30/min | Speedtest state: the current one first, then every change |
 
 `text/event-stream`, keep-alive every 5 s, 32-event queue per client, 200 concurrent
 connections maximum. The limit is reserved before the stream starts, so parallel
@@ -203,7 +204,7 @@ Every redeem failure returns the same `404` page. See
 | `POST /api/settings/watermark-logo` | 10/min | Install a logo (multipart `file`, PNG, max 2 MB) |
 | `DELETE /api/settings/watermark-logo` | 10/min | Remove it; the bundled artwork applies again |
 
-Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `embed_video_metadata`, `enable_authentication`,
+Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `speedtest_enabled`, `embed_video_metadata`, `enable_authentication`,
 `admin_username`, `admin_password`, `download_concurrent_fragments`, `download_output_mode`,
 `video_watermark`, `lalalaai_duration_guard`, `share_link_max_uses`,
 `public_hostname`, `disabled_platforms`, plus the runtime limits — `session_max_days`,
@@ -240,6 +241,7 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 | `GET /api/stats/bpm-clusters` | 30/min | `limit` 1–2000; 5-BPM buckets, count-sorted |
 | `GET /api/updates` | 30/min | Version check for fetchly and bundled components (24 h cache, 15 min after a failed lookup). `refresh=true` forces a new lookup, at most once per 15 min across all clients; otherwise `429` with `Retry-After`. `refresh_retry_after` (seconds) tells when a refresh is allowed again |
 | `GET /api/system/host` | 60/min | Host storage, CPU, RAM, uptime |
+| `POST /api/speedtest/run` | 5/min | Start a speedtest; answers `202`. `409` when one is running or `SPEEDTEST_ENABLED=false`, `429` when the last one is too recent |
 
 ## Error shape
 

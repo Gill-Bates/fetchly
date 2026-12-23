@@ -21,6 +21,7 @@ Static files here are served by `VersionedStaticFiles` (`app/utils/assets.py`) w
 | `js/trim.js` | Audio trimming editor: WaveSurfer.js waveform, region markers, in/out points |
 | `js/update-status.js` | Settings → System update badges: `UPDATE_STATE_VIEW` (icon + label per state, shared with the fetchly tile), `renderUpdateState()`, `applyUpdateBadge()`; all states share one pill geometry in `style.css` (`--update-badge-*` tokens) |
 | `js/settings.js` | Settings page: form handling, watermark upload, cookie management, system stats |
+| `js/speedtest.js` | Settings → System speedtest card: `bindSpeedtest()` starts a run and follows `/api/speedtest/events` over SSE while the tab is open |
 | `js/login.js` | Login form handling and error display |
 | `js/events.js` | **SSE client**: opens `new EventSource("/events")`, routes messages, handles reconnect. Re-syncs with a `/api/jobs` snapshot on every open after a reconnect, hidden tab or pagehide; a snapshot entry is skipped when a live update for that job arrived after the request started (bounded re-run), and same-frame updates drop stale progress |
 | `js/toast.js` | Toast notifications: success/error/info, auto-dismiss, manual dismiss |

@@ -262,7 +262,7 @@ jobs:
           done
           ! grep -nE "ESSENTIA_REF=[\"']?[0-9a-f]{40}" "${files[@]}"
 
-      # Static analysis of the same two scripts: quoting and expansion bugs
+      # Static analysis of the image build and startup scripts: quoting and expansion bugs
       # that `bash -n` cannot see. shellcheck ships on the runner image.
       - name: shellcheck
         run: shellcheck docker/entrypoint.sh docker/build-essentia.sh tools/docker-build.sh
@@ -322,9 +322,8 @@ jobs:
       # into pyproject.toml. Reintroducing any of them would give the release
       # workflow and the running container two versions to disagree about.
       #
-      # constraints.txt belongs to the same rule from the other direction: the
-      # release workflow resolves it per release and hands it to the builds, so
-      # a committed copy would pin the images to a stale resolution.
+      # constraints.txt belongs to the same rule: uv.lock is the only resolution,
+      # and a second one could pin the images to stale versions.
       - name: Reject reintroduced manifests
         run: |
           set -euo pipefail

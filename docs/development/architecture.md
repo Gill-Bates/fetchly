@@ -96,9 +96,10 @@ The FastAPI `lifespan` context does, in order:
    `init_*` call instead of importing global state)
 6. Start the download worker threads and the analysis process pool
 7. Requeue jobs that were `queued` on disk but lost from the in-memory queue on restart
-8. Start six background `asyncio` tasks: the event broadcaster, the hourly
-   housekeeping sweep, the daily GeoIP database refresh, a backlog scanner for analysis, a backlog scanner for
-   downloads, and a settings-cache refresher
+8. Start the background `asyncio` services under the `gillbates-watchdog` supervisor: the event
+   broadcaster, the hourly housekeeping sweep, the daily GeoIP database refresh, a backlog
+   scanner for analysis, a backlog scanner for downloads, a settings-cache refresher and,
+   unless `SPEEDTEST_ENABLED=false`, the daily speedtest
 
 Shutdown reverses this: stop accepting new SSE connections, cancel background tasks,
 stop the analysis pool and worker threads (with a grace period each), then close the
@@ -138,7 +139,7 @@ what keeps `TestClient(app)` usable without a full app boot in most tests.
 | Module       | Routes                                    |
 | ------------ | ----------------------------------------- |
 | `auth.py`    | Login, logout                             |
-| `api.py`     | Jobs, settings, stats, system, thumbnails |
+| `api.py`     | Jobs, settings, stats, system, speedtest  |
 | `media.py`   | Download, playback, job page              |
 | `trim.py`    | Audio trimming                            |
 | `lalal.py`   | Lalal.ai auth and stem separation         |

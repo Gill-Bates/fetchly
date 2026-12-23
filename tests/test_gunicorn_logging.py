@@ -27,7 +27,7 @@ def _access_record(path: str, status: int) -> logging.LogRecord:
 
 
 class RoutineAccessFilterTests(unittest.TestCase):
-    ROUTINE = ("/static/style.css?v=aa983396", "/events", "/api/jobs/abc/events", "/health")
+    ROUTINE = ("/static/style.css?v=aa983396", "/events", "/api/jobs/abc/events", "/api/speedtest/events", "/health")
 
     def setUp(self) -> None:
         error_logger = logging.getLogger("uvicorn.error")

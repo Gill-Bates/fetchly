@@ -1,7 +1,8 @@
 # Installation
 
 fetchly ships as a single Docker image that bundles every runtime dependency:
-`ffmpeg`, `yt-dlp`, `yt-dlp-ejs`, `deno`, Essentia, and the `beat_this` beat tracker.
+`ffmpeg`, `yt-dlp`, `yt-dlp-ejs`, `deno`, `librespeed-cli`, Essentia, and the `beat_this` beat
+tracker.
 Docker is the supported and recommended way to run it.
 
 ## Docker (recommended)
@@ -116,6 +117,7 @@ Supported for development and for hosts where Docker is not an option.
 | `ffmpeg` | On `PATH` — transcoding, trimming, waveform peaks |
 | `yt-dlp` | On `PATH` |
 | `deno` | On `PATH` — solves YouTube JS challenges via `yt-dlp-ejs` |
+| `librespeed-cli` | Optional, for the [speedtest](../configuration/environment.md#speedtest) |
 | `git` access to `Gill-Bates/python-libraries` | The `gillbates-*` dependencies come from this private repository; without read access `pip install -e .` fails |
 
 ### Steps

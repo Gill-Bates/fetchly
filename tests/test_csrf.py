@@ -173,6 +173,18 @@ class CrossSiteRejectionTests(WebAppTestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_an_unparsable_origin_or_referer_is_rejected(self):
+        token = self._csrf()
+        for header in ("Origin", "Referer"):
+            for value in ("http://testserver:99999", "http://["):
+                with self.subTest(header=header, value=value):
+                    response = self.client.post(
+                        "/api/jobs/remove-all",
+                        json={},
+                        headers={"X-CSRF-Token": token, header: value},
+                    )
+                    self.assertEqual(response.status_code, 403)
+
     def test_no_signal_at_all_is_treated_as_same_origin(self):
         # Absence of Sec-Fetch-Site/Origin/Referer (e.g. an older client) is
         # unknown, not proof of cross-site - the token check still gates it.

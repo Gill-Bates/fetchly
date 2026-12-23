@@ -144,7 +144,7 @@ def main() -> None:
         forwarded_allow_ips=forwarded_allow_ips,
         timeout_graceful_shutdown=graceful_shutdown_timeout,
         log_config=None,
-        log_level=log_level.lower(),
+        log_level=logging.getLevelNamesMapping()[log_level],
     )
 
 

@@ -46,12 +46,8 @@ ARG TARGETARCH
 # no digits there, so neither can be selected by accident.
 ARG FFMPEG_SERIES=
 ARG FFMPEG_VARIANT=gpl
-# BtbN's 'latest' release is a rolling tag: its assets are replaced by every
-# nightly rebuild, so two architecture builds minutes apart can download two
-# different ffmpeg builds under the same file name. The release workflow
-# therefore resolves the newest dated autobuild-* release - whose assets are
-# immutable - and passes it here, so both architectures extract the same binary.
-# Upstream dropped the rolling 'latest' release, so there is no default: pass it.
+# No default: pass a dated autobuild-* release. Its assets are immutable, so both architectures of a
+# release extract the same ffmpeg build.
 ARG FFMPEG_RELEASE_URL
 
 COPY docker/apt-no-distro-media.pref /etc/apt/preferences.d/no-distro-media
@@ -289,7 +285,7 @@ RUN set -euo pipefail; \
 # greatest"): the newest release reaches every build with no manual bump. It is
 # same-origin JavaScript served under script-src 'self', fetched over TLS from
 # unpkg with no checksum - an accepted trade for staying current (see
-# "Vendoring WaveSurfer" in docker/AGENTS.md).
+# "Fetching WaveSurfer" in docker/AGENTS.md).
 # unpkg's @latest alias redirects package.json to the resolved version;
 # that version is captured into /wavesurfer/version so app/utils/version.py can
 # report it without a rebuild changing what "current" means. The runtime stage

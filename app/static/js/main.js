@@ -10,7 +10,7 @@ import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, hu
 import { createPlatformPill, prependJob, loadMore, applyJobUpdate, getJobById, applyStoredJobTitleFilter, formatCreatedText, isMobileJobsView, buildDesktopEmptyState, buildMobileEmptyState, hasLimitedPlayback } from "./jobs.js";
 import { refreshCurrentJob, setCurrentJob } from "./current-job.js";
 import { EVENT_NAMES, dispatchJobUpdate, getLiveUpdateEpoch, hasLiveUpdateSince, setEventStreamEnabled } from "./events.js";
-import { buildDownloadUrl, normalizeStatus } from "./ui.js";
+import { buildDownloadUrl, normalizeStatus, renderStatTile } from "./ui.js";
 import { showToast } from "./toast.js";
 import { confirmModal } from "./confirm.js";
 import { initTrim } from "./trim.js";
@@ -221,18 +221,7 @@ function applyDashboardStats(stats) {
     }
 
     for (const [statKey, card] of statCards.entries()) {
-        const valueNode = card.querySelector("[data-stat-value]");
-        const unitNode = card.querySelector("[data-stat-unit]");
-        if (!(valueNode instanceof HTMLElement)) {
-            continue;
-        }
-
-        const rendered = statParts(statKey, stats[statKey]);
-        valueNode.textContent = rendered.value;
-        if (unitNode instanceof HTMLElement) {
-            unitNode.textContent = rendered.unit;
-            unitNode.hidden = !rendered.unit;
-        }
+        renderStatTile(card, statParts(statKey, stats[statKey]));
     }
 }
 
@@ -631,8 +620,10 @@ function setSubmitBusy(isBusy) {
 }
 
 function abortPreviewRequest() {
-    previewAbortController?.abort();
+    if (!previewAbortController) return;
+    previewAbortController.abort();
     previewAbortController = null;
+    setVideoMetaLoading(false);
 }
 
 function abortAndResetPreview() {
@@ -754,6 +745,19 @@ function renderPreviewFormats(formats, totalFormats = 0, isTruncated = false) {
     metaFormats.appendChild(fragment);
 }
 
+function showPreviewImage(src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = "Video Thumbnail";
+    image.addEventListener("error", () => {
+        // A late error of a replaced image must not clear its successor.
+        if (thumbnailPreview?.contains(image)) {
+            thumbnailPreview.replaceChildren();
+        }
+    }, { once: true });
+    thumbnailPreview?.replaceChildren(image);
+}
+
 async function updateVideoPreview() {
     const url = urlInput?.value.trim() || "";
     previewRequestUrl = url;
@@ -775,16 +779,7 @@ async function updateVideoPreview() {
     const platform = detectPlatform(url);
     const videoId = platform === PLATFORM.YOUTUBE ? extractYouTubeVideoId(url) : "";
     if (videoId) {
-        const image = document.createElement("img");
-        image.src = `https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
-        image.alt = "Video Thumbnail";
-        image.addEventListener("error", () => {
-            // A late error of a replaced image must not clear its successor.
-            if (thumbnailPreview?.contains(image)) {
-                thumbnailPreview.replaceChildren();
-            }
-        }, { once: true });
-        thumbnailPreview?.replaceChildren(image);
+        showPreviewImage(`https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`);
     } else {
         thumbnailPreview?.replaceChildren();
     }
@@ -847,15 +842,7 @@ async function updateVideoPreview() {
             }
 
             if (thumbnailSrc) {
-                const image = document.createElement("img");
-                image.src = thumbnailSrc;
-                image.alt = "Video Thumbnail";
-                image.addEventListener("error", () => {
-                    if (thumbnailPreview?.contains(image)) {
-                        thumbnailPreview.replaceChildren();
-                    }
-                }, { once: true });
-                thumbnailPreview?.replaceChildren(image);
+                showPreviewImage(thumbnailSrc);
             }
         }
     } catch (error) {
@@ -1030,7 +1017,10 @@ function resetDetailThumbnail() {
     const image = document.getElementById("mThumb");
     const fallback = document.getElementById("mThumbFallback");
     if (image instanceof HTMLImageElement) {
-        image.src = "";
+        // An empty src would fire another error event and run this handler forever.
+        image.onload = null;
+        image.onerror = null;
+        image.removeAttribute("src");
         image.classList.add("d-none");
     }
     fallback?.classList.remove("d-none");
@@ -1184,7 +1174,7 @@ function updateOpenDetailStatus(job) {
     const retryBtn = document.getElementById("mRetryBtn");
     if (retryBtn instanceof HTMLButtonElement) {
         retryBtn.classList.toggle("d-none", !RETRYABLE_STATUSES.has(job.status || ""));
-        retryBtn.dataset.jobId = getJobById(job.id)?.id || job.id || "";
+        retryBtn.dataset.jobId = job.id || "";
     }
 }
 
@@ -1198,7 +1188,7 @@ function formatDetailCodec(job) {
 }
 
 function populateDetailFromJob(job) {
-    const jobId = getJobById(job.id)?.id || job.id || "";
+    const jobId = job.id || "";
     renderDetailTitle(job, job.video_title || job.url || "Untitled");
 
     setText(document.getElementById("mMetaLine"), job.url ? "Loading metadata…" : "Unknown source");
@@ -1370,11 +1360,8 @@ async function handleLalalSplit(btn) {
             return;
         }
 
-        if (typeof data.download_url === "string") {
-            triggerDownload(data.download_url);
-            showToast("Download started", "success", 2200);
-            return;
-        }
+        triggerDownload(data.download_url);
+        showToast("Download started", "success", 2200);
     } catch (err) {
         if (err?.name !== "AbortError") {
             showToast(`Split failed: ${err.message}`, "danger");
@@ -1383,6 +1370,12 @@ async function handleLalalSplit(btn) {
         ac.abort();  // Removes listener immediately, regardless of outcome
         progressText?.remove();
     }
+}
+
+/** Apply an action response unless a live update that arrived meanwhile is newer. */
+function applyActionResponse(jobId, requestEpoch, payload) {
+    if (hasLiveUpdateSince(jobId, requestEpoch)) return;
+    dispatchJobUpdate(applyJobUpdate(payload) || payload);
 }
 
 async function handleCancelJob(btn) {
@@ -1401,10 +1394,10 @@ async function handleCancelJob(btn) {
     }
 
     try {
+        const requestEpoch = getLiveUpdateEpoch();
         const payload = await handleActionPost(btn, `/api/jobs/${encodeURIComponent(jobId)}/cancel`);
         if (payload && typeof payload === "object") {
-            const updatedJob = applyJobUpdate(payload);
-            dispatchJobUpdate(updatedJob || payload);
+            applyActionResponse(jobId, requestEpoch, payload);
         }
     } catch (err) {
         if (err?.name !== "AbortError") {
@@ -1423,11 +1416,7 @@ async function handleRetryJob(btn) {
         // list entry in place rather than adding a second job.
         const payload = await handleActionPost(btn, `/api/jobs/${encodeURIComponent(jobId)}/retry`);
         if (payload && typeof payload === "object") {
-            // A live update that arrived meanwhile is newer than this response.
-            if (!hasLiveUpdateSince(jobId, requestEpoch)) {
-                const updatedJob = applyJobUpdate(payload);
-                dispatchJobUpdate(updatedJob || payload);
-            }
+            applyActionResponse(jobId, requestEpoch, payload);
             showToast("Retry started", "success", 2200);
         }
     } catch (err) {
@@ -1835,11 +1824,11 @@ window.addEventListener("beforeunload", cleanupDropdownObserver);
  *
  * @param {HTMLElement} btn - triggering button; also the inflight lock key
  * @param {string} url
- * @param {{ timeoutMs?: number, headers?: Record<string, string>, body?: BodyInit }} [options]
+ * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<object>} parsed JSON body
  * @throws {Error} if the button is missing, already busy, or the request fails
  */
-async function handleActionPost(btn, url, options = {}) {
+async function handleActionPost(btn, url, { timeoutMs = 30_000 } = {}) {
     if (!btn || inflightActions.has(btn)) {
         throw new Error("Action already in progress");
     }
@@ -1869,11 +1858,6 @@ async function handleActionPost(btn, url, options = {}) {
         actionTimers.delete(btn);
     }
     btn.querySelector("[data-action-post-success='1']")?.remove();
-    const {
-        timeoutMs = 30_000,
-        headers = {},
-        body,
-    } = options;
     const { signal, cleanup: cleanupTimeoutSignal } = createTimeoutSignal(timeoutMs);
 
     try {
@@ -1882,9 +1866,7 @@ async function handleActionPost(btn, url, options = {}) {
             credentials: "same-origin",
             headers: {
                 "X-CSRF-Token": getCsrfToken(),
-                ...headers,
             },
-            body,
             signal,
         });
 

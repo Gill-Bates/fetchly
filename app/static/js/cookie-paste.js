@@ -293,11 +293,11 @@ function buildModal() {
         textarea.focus();
     });
 
-    // Escape / backdrop / close / Cancel all land here; resolve "not saved" so
-    // the caller's promise never dangles.
     root.addEventListener("hide.bs.modal", () => {
         closing = true;
     });
+    // Escape / backdrop / close / Cancel all land here; resolve "not saved" so
+    // the caller's promise never dangles.
     root.addEventListener("hidden.bs.modal", () => {
         closing = false;
         if (reopen) {

@@ -9,6 +9,7 @@
 import asyncio
 import hashlib
 import logging
+import math
 import re
 import subprocess
 import tempfile
@@ -443,7 +444,11 @@ async def api_run_speedtest(_user: str = Depends(require_user)) -> dict[str, boo
     except SpeedtestBusyError:
         raise HTTPException(status_code=409, detail="Speedtest already in progress") from None
     except SpeedtestCooldownError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(max(1, math.ceil(exc.remaining_seconds)))},
+        ) from None
     return {"started": True}
 
 
@@ -717,20 +722,10 @@ def _thumb_cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
-def _resolve_cookie_file(platform: str) -> Path | None:
-    filename = PLATFORM_COOKIE_FILENAMES.get(platform)
-    if not filename:
-        return None
-
-    return default_cookie_file(filename)
-
-
 def _cookie_hint_for_url(url: str) -> str | None:
     platform = detect_platform(url)
-    if platform not in PLATFORM_COOKIE_FILENAMES:
-        return None
-    cookie_path = _resolve_cookie_file(platform)
-    if cookie_path and not cookie_path.is_file():
+    filename = PLATFORM_COOKIE_FILENAMES.get(platform or "")
+    if filename and not default_cookie_file(filename).is_file():
         return f"{platform}_cookies_missing"
     return None
 

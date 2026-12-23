@@ -46,7 +46,7 @@ Real paths, as registered:
 - **Auth:** `GET /login`, `POST /login`, `POST /logout`
 - **Share:** `POST /api/share/{job_id}`, `GET /share/{token}`
 - **Pages:** `GET /`, `GET /job/{job_id}`, `GET /settings`, `GET /favicon.ico`
-- **Ops:** `GET /health`, plus the auth-gated `GET /docs`, `GET /redoc` and `GET /openapi.json` registered directly on the app in `main.py`
+- **Ops:** `GET /health`, plus the auth-gated `GET /openapi.json` registered directly on the app in `main.py`
 
 Note the app-level auth endpoints live at `/login` and `/logout`, not under `/api/`.
 The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` prefix.

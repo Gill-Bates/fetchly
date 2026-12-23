@@ -230,6 +230,17 @@ See [Stem Separation](../features/stems.md).
 
 ## System
 
+### Speedtest
+
+| Setting | Key | Range | Default |
+|---|---|---|---|
+| Scheduled | `speedtest_enabled` | on/off | on |
+
+**Scheduled** measures the bandwidth of the host at application start and once a day.
+**Run now** starts a measurement even while the switch is off. The panel shows
+live progress and the latest result. `SPEEDTEST_ENABLED=false` disables both; see
+[Environment Variables](environment.md#speedtest).
+
 ### Information
 
 Read-only panels.

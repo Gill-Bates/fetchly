@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any, Final
 
 from fastapi import FastAPI, Request
-from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 from gillbates_shutdown_handler import chain_signal_handlers
@@ -203,8 +202,6 @@ async def _event_broadcaster(queue: EventQueue) -> None:
             payload = await queue.get()
             try:
                 publish_payload(payload)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
@@ -244,8 +241,6 @@ async def _housekeeping_daemon() -> None:
             await asyncio.sleep(_HOUSEKEEPING_INTERVAL)
             try:
                 await asyncio.to_thread(_run_housekeeping_once)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
@@ -293,8 +288,6 @@ async def _download_backlog_daemon() -> None:
         while True:
             try:
                 await _fill_download_queue()
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 logger.exception("Download backlog refill failed")
             await asyncio.sleep(_DOWNLOAD_BACKLOG_POLL_INTERVAL)
@@ -315,7 +308,6 @@ async def _fill_analysis_queue() -> None:
             str(row["id"]),
             Path(raw_filename),
             duration_seconds=round_seconds(row["duration_seconds"]),
-            block=False,
         )
         if result is SubmitResult.QUEUE_FULL:
             logger.info(
@@ -335,8 +327,6 @@ async def _analysis_backlog_daemon() -> None:
         while True:
             try:
                 await _fill_analysis_queue()
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 logger.exception("Analysis backlog refill failed")
             await asyncio.sleep(_ANALYSIS_BACKLOG_POLL_INTERVAL)
@@ -351,8 +341,6 @@ async def _session_settings_refresh_daemon() -> None:
             await asyncio.sleep(_SESSION_SETTINGS_REFRESH_INTERVAL)
             try:
                 await asyncio.to_thread(refresh_session_settings_cache)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
@@ -535,12 +523,8 @@ async def lifespan(app: FastAPI):
         logger.info("Lifespan cleanup complete")
 
 
-# Swagger UI, ReDoc, and the raw schema are disabled at their default paths and
-# re-registered below behind the same session check as every HTML page (see
-# docs/api/overview.md: "these are not public endpoints"). Once authentication
-# is enabled, /docs, /redoc, and /openapi.json redirect to /login exactly like
-# / and /settings do; with authentication off they remain reachable, matching
-# every other route in that mode.
+# Only the raw schema is served, behind the HTML pages' session check; FastAPI's UI
+# pages load CDN scripts that the CSP blocks.
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 # VersionedStaticFiles, not StaticFiles: the templates address these files
 # through asset_url(), and the cache policy has to agree with that token
@@ -554,22 +538,6 @@ async def _openapi_schema(request: Request) -> Response | JSONResponse:
     if redirect:
         return redirect
     return JSONResponse(app.openapi())
-
-
-@app.get("/docs", include_in_schema=False)
-async def _swagger_ui(request: Request) -> Response:
-    redirect = require_html_auth(request)
-    if redirect:
-        return redirect
-    return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - Swagger UI")
-
-
-@app.get("/redoc", include_in_schema=False)
-async def _redoc_ui(request: Request) -> Response:
-    redirect = require_html_auth(request)
-    if redirect:
-        return redirect
-    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
 
 
 # ASGI scope key under which the per-request WaveSurfer style nonce is shared

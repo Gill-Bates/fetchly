@@ -44,7 +44,6 @@ __all__ = [
 ]
 
 
-_SUCCESS_STATUSES = COMPLETED_STATUSES
 _STATUS_CLASS_MAP: dict[str, str] = {
     "cancelled": "secondary",
     "error": "danger",
@@ -154,7 +153,7 @@ def duration(value: Any) -> str:
 
 def status_class(status: str | None) -> str:
     """Bootstrap contextual class for a job status."""
-    if status in _SUCCESS_STATUSES:
+    if status in COMPLETED_STATUSES:
         return "success"
     return _STATUS_CLASS_MAP.get(status, "primary")
 
@@ -171,8 +170,7 @@ def status_contract() -> dict[str, Any]:
 
     The authoritative groups live in app/utils/db.py and the display metadata in
     status_label()/status_class() above; this is the single place that
-    serializes both for the browser so config.js and ui.js no longer keep
-    their own copies. Sets are emitted as sorted lists for a stable, diffable
+    serializes both for the browser. Sets are emitted as sorted lists for a stable, diffable
     JSON payload. Guarded against drift by tests/test_status_mapping_parity.py.
     """
     return {

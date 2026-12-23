@@ -10,7 +10,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 
 | File      | Purpose                                                                                                                                              |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.py` | FastAPI app initialization, middleware stack, lifespan hooks, static/template mounting, router registration, auth-gated `/docs` and `/openapi.json`  |
+| `main.py` | FastAPI app initialization, middleware stack, lifespan hooks, static/template mounting, router registration, auth-gated `/openapi.json`  |
 
 ## Subdirectories
 

@@ -185,8 +185,6 @@ def submit_analysis(
     file_path: Path,
     *,
     duration_seconds: float | None = None,
-    block: bool = False,
-    timeout: float = 2.0,
 ) -> SubmitResult:
     """Queue a downloaded audio file for background analysis (see SubmitResult)."""
     if _shutdown_event.is_set():
@@ -199,10 +197,7 @@ def submit_analysis(
 
         job = AnalysisJob(job_id=job_id, file_path=file_path, duration_seconds=duration_seconds)
         try:
-            if block:
-                get_analysis_queue().put(job, timeout=timeout)
-            else:
-                get_analysis_queue().put_nowait(job)
+            get_analysis_queue().put_nowait(job)
         except queue.Full:
             logger.info("Audio analysis queue is full; deferring analysis for %s", job_id)
             return SubmitResult.QUEUE_FULL

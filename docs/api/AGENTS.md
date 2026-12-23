@@ -110,15 +110,14 @@ zensical serve -f zensical.toml
 
 ### Verifying an Example Against the Running App
 ```bash
-# Log in and keep the cookie jar
-curl -c jar.txt -X POST http://127.0.0.1:8000/login \
-  -d "username=admin&password=…"
+# With authentication off; "Example session" in overview.md shows the login with form_proof.
+curl -sc jar.txt http://127.0.0.1:8000/login -o /dev/null
+TOKEN=$(awk '$6 ~ /^(__Host-)?fetchly_csrf$/ {print $7}' jar.txt)
 
-# Read the CSRF cookie, then call a mutating endpoint
+# POST /api/submit takes form fields, not JSON
 curl -b jar.txt -H "X-CSRF-Token: $TOKEN" \
   -X POST http://127.0.0.1:8000/api/submit \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://…"}'
+  -d "url=https://…" -d "type=audio" -d "quality=max"
 ```
 
 Paste the real response into the page rather than a plausible one.

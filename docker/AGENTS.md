@@ -8,7 +8,7 @@
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Stages `ffmpeg`, `essentia`, `wheels` (an empty default for the named build context of the same name), `builder`, `runtime`; `Dockerfile.wheels` builds the private wheels beforehand. The `uv`, `requirements`, `ffmpeg`, `essentia`, `builder` and `runtime` stages share the digest-pinned `ARG PYTHON_BASE`, which `Dockerfile.wheels` repeats (`tests/test_private_wheels.py` keeps both equal); `ARG UV_IMAGE` pins uv 0.14.0 by digest. `ARG VCS_REF` (default `dev`) is declared globally and redeclared in `runtime`, which writes it to `/app/BUILD_INFO` (read by `app/utils/version.py`); CI passes `github.sha`. `ARG APP_VERSION` (default `dev`) and `ARG BUILD_DATE` (default `unknown`) are declared at the end of `runtime` and only feed the OCI `LABEL`s (version, revision from `VCS_REF`, created, plus title/description/source/licenses); they stay late so they invalidate no expensive layer, and `APT_CACHE_DATE` stays separate because CI passes a date-only value for cache sharing. `BUILD_INFO` is generated in the image, not copied from the build context. |
+| `Dockerfile` | Stages `librespeed`, `ffmpeg`, `essentia`, `wheels` (an empty default for the named build context of the same name), `uv`, `requirements`, `builder`, `runtime`; `Dockerfile.wheels` builds the private wheels beforehand. The `librespeed`, `requirements`, `ffmpeg`, `essentia`, `builder` and `runtime` stages share the digest-pinned `ARG PYTHON_BASE`, which `Dockerfile.wheels` repeats (`tests/test_private_wheels.py` keeps both equal); `ARG UV_IMAGE` pins uv 0.14.0 by digest. `ARG VCS_REF` (default `dev`) is declared globally and redeclared in `runtime`, which writes it to `/app/BUILD_INFO` (read by `app/utils/version.py`); CI passes `github.sha`. `ARG APP_VERSION` (default `dev`) and `ARG BUILD_DATE` (default `unknown`) are declared at the end of `runtime` and only feed the OCI `LABEL`s (version, revision from `VCS_REF`, created, plus title/description/source/licenses); they stay late so they invalidate no expensive layer, and `APT_CACHE_DATE` stays separate because CI passes a date-only value for cache sharing. `BUILD_INFO` is generated in the image, not copied from the build context. |
 | `entrypoint.sh` | Startup: resolves `TORCH_HOME`, enforces `WORKERS=1`, creates the required directories, fails with the host `chown` command when one is not writable, then `exec`s Gunicorn (the image's `USER appuser` is the only user; no `gosu`, no chown) |
 | `build-essentia.sh` | Builds the CPU-only essentia wheel from upstream master (`ESSENTIA_REF` pins the commit; `FFTW_VERSION`/`FFTW_MD5` the newest stable FFTW 3.x, resolved from fftw.org when unset and MD5-checked; `build-essentia.sh resolve-fftw` prints them; `TARGETARCH` selects amd64/arm64), run by the `essentia` stage |
 | `Dockerfile.wheels` | Builds the private `gillbates-*` wheels once per run and architecture from the commits in `uv.lock` on the same digest-pinned base as `Dockerfile` (BuildKit secret `python_libraries_token`, `git`, compiler), fetches the shared checker at the single pin `SHARED_CHECKER_COMMIT`, checks the wheels with it in the same `RUN`, seals `SHA256SUMS` and exports `wheels/`, `checker/` and `SHA256SUMS` (`--target export --output type=local,dest=DIR`). Its allowlist context is `Dockerfile.wheels.dockerignore`. `wheels.yml` runs it per architecture; `tools/docker-build.sh` runs it locally |
@@ -16,7 +16,7 @@
 | `essentia_check.py` | Functional check of the essentia build (mirrors `app/audio/bpm.py`), run in the `essentia` and `runtime` stages and in CI |
 | `docker-compose.yml` | Example service: image, port mapping, environment, volume, log rotation, `no-new-privileges` |
 | `README_DOCKER.md` | Docker Hub overview: short, plain Markdown, absolute HTTPS URLs only (no inline HTML, no relative links) |
-| `apt-no-distro-media.pref` | APT preferences, copied to `/etc/apt/preferences.d/no-distro-media` in the runtime stage |
+| `apt-no-distro-media.pref` | APT preferences, copied to `/etc/apt/preferences.d/no-distro-media` in the `ffmpeg`, `essentia` and `runtime` stages |
 
 ## For AI Agents
 
@@ -118,7 +118,7 @@ The endpoint is `/health`. There is no `/api/ping`.
 
 ### Internal
 - `/pyproject.toml` — dependency source, also copied into the image so `app/utils/version.py` can read the version at runtime
-- `/app/`, `/middleware/`, `/run.py` — application source
+- `/app/`, `/middleware/` — application source; `/run.py` and the `AGENTS.md` files stay out of the image
 - `/CHANGELOG.md` — copied in so the UI can render it
 - `/tools/private_wheels.py` — the only file of `tools/` the `.dockerignore` lets into the context; the builder runs it to check the wheels against `uv.lock`.
 
@@ -182,6 +182,6 @@ Change the base with `--build-arg PYTHON_BASE=...`; it must stay a Python 3.14 D
 
 **Last Updated:** 2026-11-17  
 **Base Image:** `python:3.14-slim`  
-**Stages:** ffmpeg, essentia, wheels, builder, runtime  
+**Stages:** librespeed, ffmpeg, essentia, wheels, uv, requirements, builder, runtime  
 **Platforms:** linux/amd64, linux/arm64  
 **Health Endpoint:** `/health` (defined in the Dockerfile)

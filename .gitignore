@@ -13,7 +13,6 @@ dist/
 .pytest_cache/
 .ruff_cache/
 __pycache__/
-**/__pycache__/
 *.pyc
 *.pyo
 *.pyd
@@ -62,9 +61,8 @@ cookies.txt
 node_modules/
 tools/ui-lint/.cache/
 tools/ui-lint/output/
-tools/ui-lint/node_modules/
 
-# Generated from pyproject.toml by tools/pyproject-deps.py (CI and Docker only)
+# Generated from pyproject.toml or uv.lock, never committed (ci.yml rejects requirements.txt)
 requirements.txt
 requirements-docs.txt
 requirements-ci.txt
@@ -72,8 +70,7 @@ requirements-dev.txt
 requirements-audit.txt
 docs-requirements-frozen.txt
 
-# Resolved once per release by docker-build.yml for both architectures;
-# a committed copy would replace that resolution with a stale one.
+# uv.lock is the only resolution; ci.yml rejects a constraints file.
 constraints.txt
 
 # Project-generated metadata

@@ -1,5 +1,5 @@
-# Patterns anchor at the context root; `**/` makes them match inside app/ and
-# middleware/ too, which COPY takes whole into the image.
+# Consumer: docker/Dockerfile (context: repository root). It copies app/ and middleware/ whole, plus
+# single files; patterns anchor at the root, so only `**/` ones also match inside those two trees.
 
 # App data (mounted as a volume)
 **/*.db
@@ -18,11 +18,8 @@ BUILD_INFO
 **/.pytest_cache/
 **/.ruff_cache/
 .stylelintcache
-__pycache__/
 **/__pycache__/
-*.pyc
-*.pyo
-*.pyd
+**/*.py[cod]
 
 # Editor / OS
 **/.DS_Store
@@ -32,12 +29,12 @@ __pycache__/
 # Environment and secrets
 **/.env
 **/.env.*
+# Order matters: re-includes the template excluded above.
 !**/.env.example
 
 # Git / repo metadata (CI workflows, README assets — not needed at runtime).
-# pyproject.toml, CHANGELOG.md and LICENSE deliberately stay in the context:
-# the builder reads dependencies out of the manifest, the runtime stage copies
-# it in for app/utils/version.py, and CHANGELOG.md is rendered by the app.
+# pyproject.toml, uv.lock and CHANGELOG.md stay in the context: the requirements stage exports the
+# lock, and the runtime stage copies the manifest and the changelog for the app.
 .dockerignore
 .gitattributes
 .git/
@@ -51,12 +48,14 @@ README.md
 docs/
 site/
 .cache/
+# Contributor guidance inside app/ and middleware/; app/static/ would even serve it.
+**/AGENTS.md
 
 # Local tooling and setup
 .claude/
 .codex
 .kiro/
-.omc/
+**/.omc/
 .omx/
 # Fetched by the builder stage; a local copy must not reach the image.
 app/static/vendor/wavesurfer/
@@ -66,19 +65,16 @@ node_modules/
 package.json
 package-lock.json
 setup.conf
+# Order matters: the builder runs this one helper.
 tools/
 !tools/private_wheels.py
 
 # Tests: the image copies app/ and middleware/ only, so these are pure context.
 tests/
 
-# Python
-**/*.py[cod]
-*.pyo
-*.pyd
+# Python environments
 .venv/
 venv/
-.eggs/
 
 # Runtime and development artifacts
 **/*.backup

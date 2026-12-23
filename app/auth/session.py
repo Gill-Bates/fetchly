@@ -53,10 +53,8 @@ _COOKIE_SECURE_ENV: Final = "FETCHLY_BEHIND_HTTPS"
 _SESSION_SETTINGS_DEFAULTS: Final[dict[str, Any]] = {
     "session_version": 0,
     "session_max_days": _DEFAULT_MAX_DAYS,
-    # Fail closed until the first cache refresh actually runs: a login gate
-    # that briefly reads as "on" is safe, a fresh install briefly reading as
-    # "off" is not. app/main.py:init_auth() refreshes this synchronously
-    # during the lifespan startup, before any request is served.
+    # Fail closed until app/main.py's lifespan refreshes the cache: a login gate
+    # briefly reading as "on" is safe, one briefly reading as "off" is not.
     "enable_authentication": True,
 }
 _SESSION_SETTINGS_CACHE: dict[str, Any] = dict(_SESSION_SETTINGS_DEFAULTS)

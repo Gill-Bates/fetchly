@@ -7,9 +7,8 @@
 """Print one dependency group from pyproject.toml as a pip requirements list.
 
 pyproject.toml replaced requirements.txt and docs/requirements-docs.txt, but a
-few consumers still need a flat file: pip's ``-r`` in CI, and Trivy's filesystem
-scanner. The Docker builder is not one of them - ``tools/`` is excluded from the
-build context, and it reads ``[project].dependencies`` with tomllib itself.
+few consumers still need a flat file of one extra: the lint job and the docs
+workflow. Tests, the UI audit and the image install the export of uv.lock instead.
 
     python tools/pyproject-deps.py            # [project] dependencies
     python tools/pyproject-deps.py docs       # [project.optional-dependencies] docs
@@ -18,7 +17,7 @@ build context, and it reads ``[project].dependencies`` with tomllib itself.
     # The web stack without the multi-gigabyte audio toolchain, with or without the dev tooling:
     python tools/pyproject-deps.py --profile web
     python tools/pyproject-deps.py --profile ci
-    # Without the private gillbates-* packages, which CI installs from the prebuilt wheels:
+    # Without the private gillbates-* packages, which need access to their repository:
     python tools/pyproject-deps.py --profile ci --without-private
     python tools/pyproject-deps.py \
         --exclude torch --exclude torchaudio --exclude beat-this --exclude essentia

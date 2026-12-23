@@ -3,8 +3,9 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 //
 
+import { fetchStats } from "./api.js";
 import { showToast } from "./toast.js";
-import { getCsrfToken } from "./utils.js";
+import { EMPTY_VALUE, formatDateTime, formatNumber, getCsrfToken } from "./utils.js";
 
 const PHASE_LABELS = Object.freeze({
     ping: "Measuring latency…",
@@ -22,8 +23,13 @@ export function formatServerNetwork(result) {
     return [result.server_city || "", network].filter(Boolean).join(" · ");
 }
 
-/** @returns {{phase: string, percent: string, rate: string}} texts of a running measurement */
-export function describeProgress(progress) {
+/**
+ * Texts of a running measurement.
+ * @param {object | null} progress
+ * @param {string | string[] | undefined} [locale] defaults to the browser locale
+ * @returns {{phase: string, percent: string, rate: string}}
+ */
+export function describeProgress(progress, locale = undefined) {
     if (!progress) {
         return { phase: "Initializing…", percent: "0%", rate: "" };
     }
@@ -31,7 +37,8 @@ export function describeProgress(progress) {
     return {
         phase: PHASE_LABELS[progress.phase] || progress.message || "Running…",
         percent: `${Math.max(0, Math.min(100, Math.round(progress.progress * 100)))}%`,
-        rate: measuring && Number.isFinite(progress.mbps) ? `${progress.mbps.toFixed(2)} Mbit/s` : "",
+        rate: measuring && Number.isFinite(progress.mbps) ? `${formatNumber(progress.mbps, { locale, minimumFractionDigits: 2, maximumFractionDigits: 2 })} Mbit/s`
+            : "",
     };
 }
 
@@ -43,13 +50,13 @@ function renderResult(card, result) {
     card.querySelector("[data-speedtest-empty]").classList.toggle("d-none", Boolean(result));
     if (!result) return;
 
-    set("download", `${result.download_mbit} Mbit/s`);
-    set("upload", `${result.upload_mbit} Mbit/s`);
-    set("rtt", `${result.rtt_ms} ms (±${result.jitter_ms})`);
+    set("download", `${formatNumber(result.download_mbit)} Mbit/s`);
+    set("upload", `${formatNumber(result.upload_mbit)} Mbit/s`);
+    set("rtt", `${formatNumber(result.rtt_ms)} ms (±${formatNumber(result.jitter_ms)})`);
     set("server", result.server || "unknown");
     set("network", formatServerNetwork(result));
-    set("tls", result.tls_version || "–");
-    set("date", new Date(result.measured_at).toLocaleString());
+    set("tls", result.tls_version || EMPTY_VALUE);
+    set("date", formatDateTime(result.measured_at));
 
     const flag = card.querySelector("[data-speedtest-flag]");
     const code = String(result.country_code || "").toLowerCase();
@@ -96,7 +103,27 @@ export function bindSpeedtest() {
         stream?.close();
         stream = null;
     };
-    const open = () => {
+    const reconnectLater = () => {
+        close();
+        reconnectTimer = window.setTimeout(open, RECONNECT_DELAY_MS);
+    };
+    const leaveToLogin = () => {
+        close();
+        window.location.replace("/login");
+    };
+    // EventSource hides the HTTP status, so a refused stream needs a request that shows an expired login.
+    const recoverClosedStream = async (closedStream) => {
+        let status = null;
+        try {
+            await fetchStats({ cache: "no-store" });
+        } catch (error) {
+            status = error?.status;
+        }
+        if (stream !== closedStream) return;
+        if (status === 401 || status === 403) leaveToLogin();
+        else reconnectLater();
+    };
+    function open() {
         close();
         stream = new EventSource("/api/speedtest/events");
         stream.onmessage = (event) => {
@@ -105,10 +132,15 @@ export function bindSpeedtest() {
                 open();
                 return;
             }
-            if (state.type !== "speedtest") {
-                close();
+            if (state.type === "authentication_required") {
+                leaveToLogin();
                 return;
             }
+            if (state.type === "shutdown") {
+                reconnectLater();
+                return;
+            }
+            if (state.type !== "speedtest") return;
             renderSpeedtest(card, state);
             button.disabled = !allowed || state.running;
             if (wasRunning && !state.running && !state.error) {
@@ -118,9 +150,9 @@ export function bindSpeedtest() {
         };
         stream.onerror = () => {
             if (stream?.readyState !== EventSource.CLOSED) return;
-            reconnectTimer = window.setTimeout(open, RECONNECT_DELAY_MS);
+            void recoverClosedStream(stream);
         };
-    };
+    }
 
     button.addEventListener("click", async () => {
         button.disabled = true;
@@ -136,11 +168,14 @@ export function bindSpeedtest() {
         } catch {
             showToast("Could not start the speed test", "error");
         }
-        button.disabled = false;
+        button.disabled = wasRunning;
     });
 
     tab.addEventListener("shown.bs.tab", open);
     tab.addEventListener("hidden.bs.tab", close);
     window.addEventListener("pagehide", close);
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted && panel.classList.contains("active")) open();
+    });
     if (panel.classList.contains("active")) open();
 }

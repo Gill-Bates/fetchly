@@ -60,6 +60,12 @@ for compatibility with images that set them.
 | `ACCESS_LOG_FORMAT` | `[%(t)s] %(h)s "%(r)s" %(s)s %(b)s` | Gunicorn access-log format (container) |
 | `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` | `10` | Graceful shutdown budget in seconds for `python run.py` |
 
+!!! danger "`WORKERS` must stay at 1"
+    The job queue and the SSE subscriber registry are process-local. A second worker
+    means duplicate job processing and clients subscribed to a process that never sees
+    their events. CPU parallelism comes from worker threads instead — see
+    [Resources & Workers](resources.md).
+
 ## Speedtest
 
 fetchly measures the bandwidth of its host at application start and once a day with
@@ -75,12 +81,6 @@ runs.
 
 The container image ships the binary. Outside Docker, install it as `/usr/local/bin/librespeed-cli`
 or `/usr/bin/librespeed-cli`.
-
-!!! danger "`WORKERS` must stay at 1"
-    The job queue and the SSE subscriber registry are process-local. A second worker
-    means duplicate job processing and clients subscribed to a process that never sees
-    their events. CPU parallelism comes from worker threads instead — see
-    [Resources & Workers](resources.md).
 
 ## Jobs and workers
 
@@ -175,8 +175,9 @@ LOG_LEVEL=info
 1. Environment variables — operator-level, read at startup
 2. Database settings — user-level, changed at runtime in the UI
 
-The two never overlap: no setting is reachable from both sides, so there is nothing to
-resolve between them. In particular, **no environment variable can set or override the
+No setting can be written from both sides, so there is nothing to resolve between them.
+`SPEEDTEST_ENABLED=false` only switches the speedtest off as a whole, whatever its
+**Scheduled** switch says. In particular, **no environment variable can set or override the
 admin credentials** or the runtime limits; those exist only in the database.
 
 !!! note "Variables removed in 1.1.1"

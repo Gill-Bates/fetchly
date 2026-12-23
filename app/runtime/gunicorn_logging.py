@@ -15,7 +15,7 @@ from gunicorn.glogging import Logger
 
 LOG = LineLog("fetchly")
 
-_ROUTINE_PATH: Final = re.compile(r"/static/|/(?:health|events|api/jobs/[^/?]+/events)(?:\?|$)")
+_ROUTINE_PATH: Final = re.compile(r"/static/|/(?:health|events|api/(?:jobs/[^/?]+|speedtest)/events)(?:\?|$)")
 
 
 class RoutineAccessFilter(logging.Filter):

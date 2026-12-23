@@ -23,6 +23,7 @@ $DATA_DIR/
 ├── watermark-cache/      # Rendered video watermark badges
 ├── geolite2/             # GeoLite2 City and ASN databases plus their update state
 ├── update_check.json     # Cached upstream release check
+├── .speedtest.*          # Lock and time of the last speedtest
 └── .cache/torch/         # beat_this model checkpoint (~81 MB)
 ```
 
@@ -44,7 +45,7 @@ first update check. `jobs.db`, `jobs/` and `cookies/` exist from startup.
 
 | Entry | Safe to delete? |
 |---|---|
-| `thumb-cache/`, `watermark-cache/`, `update_check.json` | Yes. Recreated on demand. |
+| `thumb-cache/`, `watermark-cache/`, `update_check.json`, `.speedtest.*` | Yes. Recreated on demand. |
 | `geolite2/` | Yes. Downloaded again by the next refresh. Until then requester country and ASN are not shown. |
 | `.cache/torch/` | Yes, while no BPM analysis runs. The ~81 MB checkpoint is downloaded again on the next analysis. |
 | `jobs/<job-uuid>/` | Not by hand while the job exists. Retention and the orphan sweep manage these (see below); a directory removed by hand leaves a job row without its files. |

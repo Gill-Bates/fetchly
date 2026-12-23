@@ -357,7 +357,10 @@ def _reject_foreign_request(text: str, platform: str) -> None:
         )
 
     for url in urls:
-        host = urlparse(url).hostname or ""
+        try:
+            host = urlparse(url).hostname
+        except ValueError:
+            host = None
         if not host:
             raise CookieImportError(f"Could not read the request URL. Copy a request to {site}.")
         if expected and not domain_matches(host, (expected,)):

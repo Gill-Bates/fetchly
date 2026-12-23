@@ -28,7 +28,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Database:** `/app/utils/db.py` — raw `sqlite3` (stdlib, synchronous), hand-written SQL, `sqlite3.Row` results. No ORM, no SQLAlchemy, no Pydantic persistence models.
 - **Business logic:** `/app/audio/` (BPM and audio analysis), `/app/integrations/lalal/` (Lalal.ai policy; the API client is `gillbates-lalal-ai`), `/app/runtime/governor.py` (resource limits), `/app/auth/session.py` (HMAC-signed session tokens)
 - **Utilities:** `/app/utils/` (version detection, changelog rendering, host stats, watermark rendering, cookie import/validation, template filters, housekeeping)
-- **Dependencies:** FastAPI, Starlette, Uvicorn, Gunicorn, yt-dlp (outside `pyproject.toml`, newest release), yt-dlp-ejs, essentia (audio features), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder), gillbates-lalal-ai (Lalal.ai API client), gillbates-geoip (GeoLite2 download and lookups for the job page's requester tile), pydantic (request validation), gillbates-shutdown-handler (signal chaining), gillbates-auth-toolkit (login honeypot), gillbates-sqlite-toolkit (connections, WAL checkpoint), gillbates-watchdog (supervises the background services), gillbates-speedtest (bandwidth measurement, needs `librespeed-cli`, which the image ships), gillbates-logging (startup banner), gillbates-country-flags (bundled flag SVGs)
+- **Dependencies:** FastAPI, Starlette, Uvicorn, Gunicorn, yt-dlp (outside `pyproject.toml`, newest release), yt-dlp-ejs, essentia (audio features), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder), gillbates-lalal-ai (Lalal.ai API client), gillbates-geoip (GeoLite2 download and lookups for the job page's requester tile), pydantic (request validation), gillbates-shutdown-handler (signal chaining), gillbates-auth-toolkit (login honeypot), gillbates-sqlite-toolkit (connections, WAL checkpoint), gillbates-watchdog (supervises the background services), gillbates-speedtest (bandwidth measurement, needs `librespeed-cli`, which the image ships), gillbates-logging (startup banner), gillbates-github-release-checker (own version, update check), gillbates-country-flags (bundled flag SVGs)
 
 ### Working on Frontend Features
 - **Static assets:** `/app/static/` — `js/` (ES modules, served as-is), `style.css` and `login.css` at the directory root, `img/`, `fonts/` (self-hosted), `vendor/` (Bootstrap 5 bundle, WaveSurfer.js)
@@ -37,8 +37,8 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Real-time:** Server-Sent Events. `/app/routes/events.py` returns `text/event-stream`; `/app/static/js/events.js` consumes it with `EventSource`.
 
 ### Testing
-- **Python tests:** `/tests/test_*.py` — 60 files. pytest is the runner, but the tests are **unittest-style classes**; there are no pytest fixtures. Subclass `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py`.
-- **JavaScript tests:** `/tests/js/*.test.mjs` — 22 files using `node:test` + `node:assert/strict` with the shared fake DOM in `/tests/js/helpers/fake-dom.mjs`
+- **Python tests:** `/tests/test_*.py`. pytest is the runner, but the tests are **unittest-style classes**; there are no pytest fixtures. Subclass `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py`.
+- **JavaScript tests:** `/tests/js/*.test.mjs` using `node:test` + `node:assert/strict` with the shared fake DOM in `/tests/js/helpers/fake-dom.mjs`
 - **UI audit:** `/tools/ui-lint/` — a separate Playwright suite run via `npm run ui-lint`, not part of `npm test`
 - **CI gate:** ruff (`ruff check` and `ruff format --check`), pytest, ESLint, Stylelint, source contracts, and `node --test` must all pass; the pytest job installs the prebuilt `gillbates-*` wheels of the `wheels` job (`.github/workflows/wheels.yml`, built once per run and architecture from `docker/Dockerfile.wheels`) and installs the public dependencies from `uv export --frozen` with `--require-hashes --only-binary :all: --no-deps`, verifies the artifact with `tools/private_wheels.py verify` and runs `pip check`; the release image builds from those same wheels and the same lock
 
@@ -71,7 +71,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - `pyproject.toml` pins every direct runtime, `dev` and `docs` dependency exactly with `==`, and the private `gillbates-*` packages by release tag `gillbates-<name>-vX.Y.Z` of `Gill-Bates/python-libraries` (`#subdirectory=packages/<name>`); `tests/test_version_source.py` checks both. `uv.lock` (committed) pins the whole transitive set for both architectures, with hashes, and the commits of the private packages; CI runs `uv lock --check`. To add or update a dependency, edit `pyproject.toml`, then run `uvx uv@0.14.0 lock` and commit both files. Update declared versions deliberately. The existing tag format is checked by the manifest test.
 - Installing those packages from git needs read access to the private repository: `RELEASE_TOKEN` in the wheel build only (`wheels.yml`, `tools/docker-build.sh`), a git credential helper locally. The image build never reads git: it takes the `wheels/` directory of the verified artifact as the named build context `wheels`, and a build without it fails.
 - `torch` and `torchaudio` must come from the PyTorch CPU index only. `[tool.uv.sources]` binds them for `uv`; for `pip`, `--extra-index-url` alone does not guarantee CPU wheels (a newer PyPI build can win), so install the two from `--index-url https://download.pytorch.org/whl/cpu` first with the hashes of `uv.lock`, as `docker/Dockerfile` does, and check that `torch.version.cuda` is `None`.
-- Essentia is the exception to the pins: the Docker build compiles upstream master on both architectures (no aarch64 wheel) and drops its `pyproject.toml` line, which only serves installs outside Docker.
+- Essentia is the exception to the pins: the Docker build compiles upstream master on both architectures (no aarch64 wheel) and leaves the locked wheel out of its export; the `pyproject.toml` pin only serves installs outside Docker.
 - Docker-managed tools (yt-dlp, yt-dlp-ejs, FFmpeg, Deno, WaveSurfer.js, Essentia master) follow their newest upstream release ("latest is greatest"), resolved once per release for architecture parity. 
 - `pip install -e .` is a local convenience (no console script); the container runs the copied source tree.
 - Quality gates: `ruff check .`, `ruff format --check .`, `pytest -q`. Read the matching `pyproject.toml` sections (Ruff rules and ignores, pytest options, coverage) before changing exceptions, warning filters, test discovery or coverage.
@@ -130,8 +130,8 @@ python run.py       # Dev server on http://127.0.0.1:8000
 
 ### Testing
 ```bash
-pytest                    # Run all Python tests (60 files)
-npm test                  # node --test over tests/js/*.test.mjs (22 files)
+pytest                    # Run all Python tests
+npm test                  # node --test over tests/js/*.test.mjs
 npm run lint              # ESLint + Stylelint + source contracts
 npm run ui-lint           # Playwright UI audit (needs: npm run ui-lint:install)
 ruff check .              # Lint Python, as CI does
@@ -162,6 +162,6 @@ Authoritative reference: `docs/configuration/environment.md`. Most-used variable
 
 ---
 
-**Last Updated:** 2026-12-16  
+**Last Updated:** 2026-12-23  
 **Version:** see `pyproject.toml` (`[project].version`)  
 **Branch:** `feature/vX.Y.Z` during development, `main` for stable releases

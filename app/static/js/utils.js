@@ -135,10 +135,9 @@ export function normalizeTimeRange(start, end, duration) {
     e = clamp(snapTime(e), 0, duration);
 
     if (s === e && duration > 0) {
-        const interval = SNAP_INTERVAL_SECONDS;
-        e = Math.min(duration, s + interval);
+        e = Math.min(duration, s + SNAP_INTERVAL_SECONDS);
         if (e === s) {
-            s = Math.max(0, s - interval);
+            s = Math.max(0, s - SNAP_INTERVAL_SECONDS);
         }
     }
 
@@ -224,7 +223,7 @@ const LALAL_STAGE_SYMBOLS = Object.freeze({
     download_backing: "↓",
 });
 
-const LALAL_PROGRESS_EVENT_NAME = "fetchly:lalal-progress";
+export const LALAL_PROGRESS_EVENT_NAME = "fetchly:lalal-progress";
 
 /**
  * Format a byte count as a human-readable string.
@@ -464,6 +463,11 @@ export function isSafeSameOriginRedirect(url) {
 // Shared regex (avoid reallocation)
 const VIDEO_ID_REGEX = /^[\w-]{11}$/;
 
+/** Undo copy/paste damage: HTML-escaped ampersands and zero-width characters. */
+function cleanPastedUrl(url) {
+    return url.trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, "");
+}
+
 /**
  * Normalize and validate a YouTube URL (internal use).
  * Strips HTML-escaped ampersands and zero-width characters before matching.
@@ -474,13 +478,7 @@ const VIDEO_ID_REGEX = /^[\w-]{11}$/;
  */
 function normalizeYouTubeUrl(url) {
     if (!url || typeof url !== "string") return null;
-    let value = url.trim();
-
-    // Normalize common copy/paste issues
-    value = value
-        .replace(/&amp;/g, "&")
-        .replace(/[\u200B-\u200D\uFEFF]/g, "");
-
+    const value = cleanPastedUrl(url);
     if (!value || value.length > 2048) return null;
     let parsed;
     try {
@@ -513,15 +511,6 @@ function normalizeYouTubeUrl(url) {
     return value;
 }
 
-/**
- * Validate whether the input is a supported YouTube URL.
- * @param {unknown} url
- * @returns {boolean}
- */
-export function isValidYouTubeUrl(url) {
-    return normalizeYouTubeUrl(url) !== null;
-}
-
 // Identifiers the UI branches on; the full set is in platforms.js.
 export const PLATFORM = Object.freeze({
     YOUTUBE: "youtube",
@@ -538,7 +527,7 @@ export const PLATFORM = Object.freeze({
  */
 export function detectPlatform(url) {
     if (!url || typeof url !== "string") return null;
-    const value = url.trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, "");
+    const value = cleanPastedUrl(url);
     if (!/^https:\/\//i.test(value)) return null;
 
     let host;
@@ -604,7 +593,7 @@ export function isValidMediaUrl(url) {
 
     let parsed;
     try {
-        parsed = new URL(String(url).trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, ""));
+        parsed = new URL(cleanPastedUrl(url));
     } catch {
         return false;
     }
@@ -626,38 +615,13 @@ export function extractYouTubeVideoId(url) {
     const value = normalizeYouTubeUrl(url);
     if (!value) return "";
 
-    try {
-        const parsed = new URL(value);
-        const host = parsed.hostname.toLowerCase();
+    // normalizeYouTubeUrl() already checked the host and the ID of each URL form.
+    const parsed = new URL(value);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (parsed.hostname.endsWith("youtu.be")) return segments[0];
 
-        // strict host validation (prevent phishing domains)
-        const isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
-        const isShort = host === "youtu.be" || host.endsWith(".youtu.be");
-
-        if (isShort) {
-            const segments = parsed.pathname.split("/").filter(Boolean);
-            const candidate = segments[0];
-            return VIDEO_ID_REGEX.test(candidate) ? candidate : "";
-        }
-
-        if (!isYouTube) return "";
-
-        // watch?v=VIDEO_ID (highest priority)
-        const directId = parsed.searchParams.get("v");
-        if (directId && VIDEO_ID_REGEX.test(directId)) return directId;
-
-        const segments = parsed.pathname.split("/").filter(Boolean);
-        for (let i = 0; i < segments.length - 1; i++) {
-            if (YOUTUBE_PATH_PREFIXES.has(segments[i])) {
-                const candidate = segments[i + 1];
-                if (VIDEO_ID_REGEX.test(candidate)) return candidate;
-            }
-        }
-
-        return "";
-    } catch {
-        return "";
-    }
+    const directId = parsed.searchParams.get("v") ?? "";
+    return VIDEO_ID_REGEX.test(directId) ? directId : segments[1];
 }
 
 /**

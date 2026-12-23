@@ -4,6 +4,7 @@
 //
 
 import { showToast } from "./toast.js";
+import { renderStatTile } from "./ui.js";
 import { confirmModal } from "./confirm.js";
 import { openCookiePasteDialog } from "./cookie-paste.js";
 import { fetchStats, toErrorMessage } from "./api.js";
@@ -404,7 +405,7 @@ function updateShareLinkMaxUsesPreview() {
     updateSliderPreview(
         shareLinkMaxUsesEl,
         SHARE_LINK_MAX_USE_OPTIONS,
-        (uses) => (uses === 0 ? "Unlimited" : `${uses.toLocaleString()} use${uses === 1 ? "" : "s"}`),
+        (uses) => (uses === 0 ? "Unlimited" : `${formatNumber(uses)} use${uses === 1 ? "" : "s"}`),
         { inputEl: shareLinkMaxUsesInputEl, valueEl: shareLinkMaxUsesValueEl, fallbackIndex: 0 },
     );
 }
@@ -520,12 +521,10 @@ function setAuthAlert(type, message) {
     setAlert(lalalAuthAlert, type, message);
 }
 
-async function loadLalalStatus({ forceRefresh = false } = {}) {
-    const url = forceRefresh ? "/api/lalal/status?force_refresh=1" : "/api/lalal/status";
+async function loadLalalStatus() {
     const generation = ++lalalStatusGeneration;
     try {
-        const { res, payload } = await fetchWithTimeout(url, { credentials: "same-origin" });
-
+        const { res, payload } = await fetchWithTimeout("/api/lalal/status", { credentials: "same-origin" });
 
         // A newer read or a disconnect has happened meanwhile: that state wins.
         if (generation !== lalalStatusGeneration) return;
@@ -1483,49 +1482,15 @@ function bindSettingsInputs() {
     });
 }
 
-function bindRetentionSlider() {
-    const savedDays = Number.parseInt(retentionDaysEl?.dataset.retentionDays || "", 10);
-    const exactIndex = RETENTION_DAY_OPTIONS.indexOf(savedDays);
-    const closestIndex = closestOptionIndex(RETENTION_DAY_OPTIONS, savedDays);
-
-    if (retentionDaysEl) {
-        retentionDaysEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
+function bindStepSlider(el, options, savedValue, updatePreview, savedMessage) {
+    if (el) {
+        el.value = String(closestOptionIndex(options, Number.parseInt(savedValue || "", 10)));
     }
-    retentionDaysEl?.addEventListener("input", updateRetentionDaysPreview);
-    retentionDaysEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Retention updated");
+    el?.addEventListener("input", updatePreview);
+    el?.addEventListener("change", () => {
+        scheduleAutoSave(0, savedMessage);
     });
-    updateRetentionDaysPreview();
-}
-
-function bindSessionMaxDaysSlider() {
-    const savedDays = Number.parseInt(sessionMaxDaysEl?.dataset.sessionMaxDays || "", 10);
-    const exactIndex = SESSION_MAX_DAY_OPTIONS.indexOf(savedDays);
-    const closestIndex = closestOptionIndex(SESSION_MAX_DAY_OPTIONS, savedDays);
-
-    if (sessionMaxDaysEl) {
-        sessionMaxDaysEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
-    }
-    sessionMaxDaysEl?.addEventListener("input", updateSessionMaxDaysPreview);
-    sessionMaxDaysEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Session lifetime updated");
-    });
-    updateSessionMaxDaysPreview();
-}
-
-function bindShareLinkMaxUsesSlider() {
-    const savedUses = Number.parseInt(shareLinkMaxUsesEl?.dataset.shareLinkMaxUses || "", 10);
-    const exactIndex = SHARE_LINK_MAX_USE_OPTIONS.indexOf(savedUses);
-    const closestIndex = closestOptionIndex(SHARE_LINK_MAX_USE_OPTIONS, savedUses);
-
-    if (shareLinkMaxUsesEl) {
-        shareLinkMaxUsesEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
-    }
-    shareLinkMaxUsesEl?.addEventListener("input", updateShareLinkMaxUsesPreview);
-    shareLinkMaxUsesEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Share-link limit updated");
-    });
-    updateShareLinkMaxUsesPreview();
+    updatePreview();
 }
 
 /**
@@ -1595,7 +1560,6 @@ function bindSettingsTabsScrollFade() {
  */
 function bindChangelog() {
     const container = document.querySelector("[data-changelog]");
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const animationDuration = 220;
 
     container?.querySelectorAll("details").forEach((details) => {
@@ -1694,7 +1658,7 @@ function bindChangelog() {
             event.preventDefault();
             const isOpen = details.open && !state.closing;
 
-            if (reduceMotion.matches) {
+            if (reduceMotionQuery.matches) {
                 cancelAnimation();
                 state.closing = false;
                 details.open = !isOpen;
@@ -1740,16 +1704,12 @@ function cookieTileElements(platform) {
     };
 }
 
-/** "3 minutes ago" for a unix timestamp, in the viewer's locale. */
+/** "3 minutes ago" for a unix timestamp. */
 function describeAge(unixSeconds) {
     const seconds = Math.round((Date.now() - unixSeconds * 1000) / 1000);
     if (seconds < 60) return "just now";
-    for (const [unit, size] of [["minute", 60], ["hour", 3600], ["day", 86_400]]) {
-        const next = size * (unit === "minute" ? 60 : unit === "hour" ? 24 : Infinity);
-        if (seconds < next) {
-            return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / size), unit);
-        }
-    }
+    if (seconds < 3600) return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 60), "minute");
+    if (seconds < 86_400) return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 3600), "hour");
     return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 86_400), "day");
 }
 
@@ -2155,7 +2115,7 @@ function setAppUpdateVersions(box, current, latest) {
         currentEl.textContent = formatVersion(current) || EMPTY_VALUE;
     }
     if (latestEl) {
-        latestEl.textContent = formatVersion(latest) || "—";
+        latestEl.textContent = formatVersion(latest) || EMPTY_VALUE;
     }
 }
 
@@ -2245,13 +2205,7 @@ function setHostMetric(metric, { value, unit = "", title = null }) {
     const card = document.querySelector(`[data-host-metric="${metric}"]`);
     if (!card) return;
 
-    const valueNode = card.querySelector("[data-stat-value]");
-    const unitNode = card.querySelector("[data-stat-unit]");
-    if (valueNode) valueNode.textContent = value;
-    if (unitNode) {
-        unitNode.textContent = unit;
-        unitNode.hidden = !unit;
-    }
+    renderStatTile(card, { value, unit });
     card.toggleAttribute("title", Boolean(title));
     if (title) card.setAttribute("title", title);
 }
@@ -2317,14 +2271,7 @@ export async function refreshJobStats() {
     if (!isLatest()) return;
 
     row.querySelectorAll(".stat-card[data-stat-key]").forEach((card) => {
-        const rendered = statParts(card.dataset.statKey, stats?.[card.dataset.statKey]);
-        const valueNode = card.querySelector("[data-stat-value]");
-        const unitNode = card.querySelector("[data-stat-unit]");
-        if (valueNode) valueNode.textContent = rendered.value;
-        if (unitNode) {
-            unitNode.textContent = rendered.unit;
-            unitNode.hidden = !rendered.unit;
-        }
+        renderStatTile(card, statParts(card.dataset.statKey, stats?.[card.dataset.statKey]));
     });
 }
 
@@ -2380,9 +2327,12 @@ function init() {
         void removeAllJobs();
     });
 
-    bindRetentionSlider();
-    bindSessionMaxDaysSlider();
-    bindShareLinkMaxUsesSlider();
+    bindStepSlider(retentionDaysEl, RETENTION_DAY_OPTIONS, retentionDaysEl?.dataset.retentionDays,
+        updateRetentionDaysPreview, "Retention updated");
+    bindStepSlider(sessionMaxDaysEl, SESSION_MAX_DAY_OPTIONS, sessionMaxDaysEl?.dataset.sessionMaxDays,
+        updateSessionMaxDaysPreview, "Session lifetime updated");
+    bindStepSlider(shareLinkMaxUsesEl, SHARE_LINK_MAX_USE_OPTIONS, shareLinkMaxUsesEl?.dataset.shareLinkMaxUses,
+        updateShareLinkMaxUsesPreview, "Share-link limit updated");
     bindSettingsInputs();
     bindOutputModeSlider();
     bindWatermarkCostHint();

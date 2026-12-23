@@ -21,18 +21,16 @@ When authentication is disabled, every endpoint is open. CSRF protection still a
 
 ## OpenAPI
 
-The app is built on FastAPI, so the generated schema is available at the framework
-defaults:
+The app is built on FastAPI and serves the generated schema, without a built-in
+browser UI:
 
 ```text
-https://fetchly.example.com/docs           # Swagger UI
-https://fetchly.example.com/redoc          # ReDoc
-https://fetchly.example.com/openapi.json   # Raw schema
+https://fetchly.example.com/openapi.json
 ```
 
-!!! warning "These are not public endpoints"
-    They are gated by the same session as everything else once authentication is on. Do
-    not expose them anonymously.
+!!! warning "This is not a public endpoint"
+    It is gated by the same session as everything else once authentication is on. Do
+    not expose it anonymously.
 
 ## Endpoint families
 
@@ -43,7 +41,7 @@ https://fetchly.example.com/openapi.json   # Raw schema
 | `/login`, `/logout` | Session lifecycle |
 | `/api/submit`, `/api/jobs/*` | Create, list, cancel, retry, and remove jobs |
 | `/api/info` | Resolve metadata for a URL before submitting |
-| `/events`, `/api/jobs/{id}/events` | Server-Sent Event streams |
+| `/events`, `/api/jobs/{id}/events`, `/api/speedtest/events` | Server-Sent Event streams |
 | `/download/{id}`, `/audio-source/{id}`, `/thumbnail/{id}` | Media delivery |
 | `/api/thumbnail/*`, `/api/thumbnail-proxy` | Thumbnail resolution and caching |
 | `/api/trim/*` | Audio trimming |
@@ -53,6 +51,7 @@ https://fetchly.example.com/openapi.json   # Raw schema
 | `/api/settings` | Read and write runtime settings |
 | `/api/stats`, `/api/stats/*` | Dashboard statistics |
 | `/api/updates`, `/api/system/host` | Version checks and host resources |
+| `/api/speedtest/run` | Start a bandwidth measurement |
 
 The full list is in [Endpoints](endpoints.md).
 

@@ -351,9 +351,23 @@ export function getActionButtonCategory(status) {
     return ACTION_CATEGORY.DETAIL;
 }
 
+/**
+ * Write a value and its optional unit into a stat tile.
+ * @param {Element} card
+ * @param {{ value: string, unit?: string }} parts
+ */
+export function renderStatTile(card, { value, unit = "" }) {
+    const valueNode = card.querySelector("[data-stat-value]");
+    const unitNode = card.querySelector("[data-stat-unit]");
+    if (valueNode) valueNode.textContent = value;
+    if (unitNode) {
+        unitNode.textContent = unit;
+        unitNode.hidden = !unit;
+    }
+}
+
 export function resolveJobAction(job) {
     const category = getActionButtonCategory(job?.status);
-    const jobId = getJobId(job);
     const knownDuration = getKnownDurationSeconds(job);
     const durationBucket = knownDuration === null
         ? "unknown"
@@ -365,14 +379,13 @@ export function resolveJobAction(job) {
     return {
         category,
         actionKey,
-        jobId,
         job,
     };
 }
 
 /**
  * Build the status pill (+ optional size badge, error tooltip). The returned
- * `<div class="status-inline">` is what events.js updates in place.
+ * `<div class="status-inline">` is replaced as a whole on every update.
  * @param {string} status
  * @param {number | null | undefined} sizeBytes
  * @param {number | null | undefined} progress

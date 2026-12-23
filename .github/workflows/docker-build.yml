@@ -421,11 +421,7 @@ jobs:
         id: image
         env:
           TEST_IMAGE: ${{ matrix.test_image }}
-        run: |
-          set -euo pipefail
-          image_id="$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")"
-          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "ERROR: unexpected image ID '${image_id}'" >&2; exit 1; }
-          echo "image_id=${image_id}" >> "$GITHUB_OUTPUT"
+        run: python3 .github/scripts/release_publish.py image-id --ref "$TEST_IMAGE"
 
       # The image runs as appuser (USER) from the first process; the entrypoint
       # only checks /app/data and exec's Gunicorn. Both env vars are hard
@@ -554,7 +550,7 @@ jobs:
           # namespaces, not a child of PID 1, so it does not inherit
           # WAVESURFER_VERSION - entrypoint.sh exports that only into its own
           # process tree (PID 1 -> gunicorn), and it is deliberately not
-          # an image-level ENV (see docker/AGENTS.md, "Vendoring WaveSurfer").
+          # an image-level ENV (see docker/AGENTS.md, "Fetching WaveSurfer").
           # Reading it back out of /proc/1/environ is not an option either:
           # Docker's default AppArmor profile denies the PTRACE_MODE_READ that
           # requires, even for root. Going through the entrypoint exports it the
@@ -672,9 +668,8 @@ jobs:
           #
           # Every distribution in the venv, not a curated list: a transitive
           # dependency is as free to differ between the two builds as an
-          # unpinned one. The release workflow resolves them once and
-          # constrains both builds to that resolution; this is where that is
-          # proven rather than assumed.
+          # unpinned one. Both builds install from uv.lock; this is where that
+          # is proven rather than assumed.
           versions = {
               "python": platform.python_version(),
               "fetchly": get_version(),

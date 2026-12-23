@@ -55,7 +55,7 @@ AUDIO_SOURCE_EXTENSIONS: Final[frozenset[str]] = frozenset(
 # ASCII digits only (trim IDs are f"{int}_{int}"). Unanchored: call sites use
 # fullmatch(), which also rejects a trailing newline (unlike match() + "$").
 TRIM_ID_RE: Final[re.Pattern[str]] = re.compile(r"[0-9]+_[0-9]+")
-_TRIM_WAV_NAME_RE: Final[re.Pattern[str]] = re.compile(r"trim_([0-9]+_[0-9]+)\.wav")
+_TRIM_WAV_NAME_RE: Final[re.Pattern[str]] = re.compile(r"trim_[0-9]+_[0-9]+\.wav")
 
 
 def trim_base_name(trim_id: str) -> str:
@@ -74,12 +74,7 @@ def trim_wav_files(directory: Path) -> list[Path]:
         entries = list(directory.iterdir())
     except FileNotFoundError:
         return []
-    found: list[Path] = []
-    for path in entries:
-        match = _TRIM_WAV_NAME_RE.fullmatch(path.name)
-        if match and TRIM_ID_RE.fullmatch(match.group(1)) and path.is_file():
-            found.append(path)
-    return found
+    return [path for path in entries if _TRIM_WAV_NAME_RE.fullmatch(path.name) and path.is_file()]
 
 
 def get_data_dir() -> Path:

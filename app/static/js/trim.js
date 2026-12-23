@@ -267,11 +267,6 @@ function applyBeatOptions(options = {}) {
     beatInterval = bpm !== null ? 60 / bpm : null;
 }
 
-function normalizeSelectionRange(start, end, duration) {
-    return normalizeTimeRange(start, end, duration);
-}
-
-
 function ensureBeatGrid() {
     if (!trimWaveEl) return;
 
@@ -877,19 +872,17 @@ function updateSelectionOverlays(start, end) {
     const endPx = ((end / duration) * totalWidth) - scrollLeft;
     const visibleStart = clamp(startPx, 0, viewportWidth);
     const visibleEnd = clamp(endPx, 0, viewportWidth);
-    const leftWidth = Math.max(0, visibleStart);
-    const rightLeft = clamp(visibleEnd, 0, viewportWidth);
-    const rightWidth = Math.max(0, viewportWidth - rightLeft);
+    const rightWidth = viewportWidth - visibleEnd;
 
-    trimOverlayLeft.style.width = `${leftWidth}px`;
-    trimOverlayRight.style.left = `${rightLeft}px`;
+    trimOverlayLeft.style.width = `${visibleStart}px`;
+    trimOverlayRight.style.left = `${visibleEnd}px`;
     trimOverlayRight.style.width = `${rightWidth}px`;
 
     const selectionWidth = Math.max(0, visibleEnd - visibleStart);
     trimSelectionEl.style.left = `${visibleStart}px`;
     trimSelectionEl.style.width = `${selectionWidth}px`;
 
-    trimOverlayLeft.classList.toggle("is-visible", leftWidth > 0);
+    trimOverlayLeft.classList.toggle("is-visible", visibleStart > 0);
     trimOverlayRight.classList.toggle("is-visible", rightWidth > 0);
     trimSelectionEl.classList.toggle("is-visible", selectionWidth > 0);
 
@@ -1114,17 +1107,14 @@ function handleWaveClick(e, { fromTouchTap = false } = {}) {
         return;
     }
 
-    const { start, end } = normalizeSelectionRange(pendingStart, time, duration);
+    const { start, end } = normalizeTimeRange(pendingStart, time, duration);
     pendingStart = null;
 
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
         return;
     }
 
-    const selectedStart = start;
-    const selectedEnd = end;
-
-    if (selectedEnd - selectedStart < MIN_SELECTION_SECONDS) {
+    if (end - start < MIN_SELECTION_SECONDS) {
         trimRegion?.remove();
         trimRegion = null;
         setSelectionVisualState(false);
@@ -1137,14 +1127,14 @@ function handleWaveClick(e, { fromTouchTap = false } = {}) {
 
     trimRegion?.remove();
     trimRegion = regionPlugin.addRegion({
-        start: selectedStart,
-        end: selectedEnd,
+        start,
+        end,
         color: SELECTION_REGION_COLOR,
         drag: false,
         resize: false,
     });
 
-    fitSelectionIntoView(selectedStart, selectedEnd);
+    fitSelectionIntoView(start, end);
 
     updateInfo();
 }
@@ -1461,7 +1451,7 @@ export async function openTrimModal(jobId, options = {}) {
 
 /**
  * Play the currently selected region from start to end.
- * No-op if the waveform is not ready or no region has been selected.
+ * Without a selection the whole track plays; no-op until the waveform is ready.
  */
 function handlePlay() {
     if (!trimReady || !trimWs) return;
@@ -1782,13 +1772,13 @@ function cleanup() {
     removeEventListeners();
 }
 
+let _trimInitialized = false;
+
 /**
  * Initialize the trim module by attaching a delegated click listener
  * for all `[data-action="open-trim"]` triggers on the document.
  * Safe to call once on page load.
  */
-let _trimInitialized = false;
-
 export function initTrim() {
     if (_trimInitialized) return;
     _trimInitialized = true;

@@ -102,6 +102,7 @@ is bounded only by the password strength, so use a long, unique admin password.
 | `GET /api/updates`                       | 30/minute    |
 | `GET /api/system/host`                   | 60/minute    |
 | `GET /api/info`                          | 20/minute    |
+| `POST /api/speedtest/run`                | 5/minute     |
 
 ### Events
 
@@ -109,6 +110,7 @@ is bounded only by the password strength, so use a long, unique admin password.
 | --------------------------- | --------- |
 | `GET /events`               | 30/minute |
 | `GET /api/jobs/{id}/events` | 30/minute |
+| `GET /api/speedtest/events` | 30/minute |
 
 Independently of the rate limit, at most **200** concurrent SSE connections are
 accepted; further connections get `503`. Each client has a 32-event queue. When it is

@@ -44,7 +44,7 @@ classifiers = [
 # one explicit exception.
 #
 # essentia: the Docker builder compiles upstream master on every architecture
-# and drops this line before pip, because upstream publishes no linux/aarch64
+# and leaves this line out of its uv.lock export, because upstream publishes no linux/aarch64
 # wheel. The pin is the newest wheel outside the image, x86_64 only.
 #
 # beat-this pulls in torch and torchaudio. Both must come from PyTorch's CPU
@@ -102,7 +102,7 @@ dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 docs = [
     "zensical==0.1.6",
@@ -142,8 +142,7 @@ exclude = ["app.static*", "app.templates*"]
 # no longer describe the image it constrains.
 #
 # This mirrors the Dockerfile exactly: torch and torchaudio with --index-url and
-# --no-deps, everything else from PyPI. The release workflow compiles this
-# manifest, so it resolves against the same split.
+# --no-deps, everything else from PyPI. uv.lock resolves against the same split.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"

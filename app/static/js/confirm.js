@@ -121,11 +121,11 @@ function buildModal() {
         if (!pendingResolve) modalInstance?.hide();
     });
 
-    // Covers the cancel button, the close icon, Escape and backdrop clicks -
-    // every path that is not an explicit confirm resolves to false.
     root.addEventListener("hide.bs.modal", () => {
         closing = true;
     });
+    // Covers the cancel button, the close icon, Escape and backdrop clicks -
+    // every path that is not an explicit confirm resolves to false.
     root.addEventListener("hidden.bs.modal", () => {
         closing = false;
         if (reopen) {

@@ -26,6 +26,7 @@ from ..utils.cookie_status import cookie_file_is_usable
 from ..utils.cookies import default_cookie_file
 from ..utils.db import (
     DOWNLOAD_OUTPUT_MODES,
+    PROGRESS_STATUSES,
     SETTING_INT_BOUNDS,
     WORKER_OWNED_STATUSES,
     get_job,
@@ -504,14 +505,13 @@ _TRANSIENT_STATUS_FIELDS: Final = frozenset({"progress", "eta_seconds"})
 # Last live progress per job, so a reloaded page or a plain GET can show the
 # percentage without waiting for the next SSE event. Process-local by design:
 # nothing is persisted and a restart drops it with the in-flight jobs.
-_PROGRESS_BEARING_STATUSES: Final = frozenset({"downloading", "transcoding"})
 _progress_snapshots: dict[str, dict[str, Any]] = {}
 _progress_lock = threading.Lock()
 
 
 def _record_progress(job_id: str, status: str, extra: dict[str, Any]) -> None:
     with _progress_lock:
-        if status not in _PROGRESS_BEARING_STATUSES:
+        if status not in PROGRESS_STATUSES:
             _progress_snapshots.pop(job_id, None)
             return
         fields = {k: extra[k] for k in _TRANSIENT_STATUS_FIELDS if k in extra}
@@ -2045,8 +2045,6 @@ def process_job(job: Job) -> None:
         if duration_seconds is not None:
             measured["duration_seconds"] = duration_seconds
 
-        status = "done"
-        message = "Finished"
         if type_ == "audio":
             _check_job_alive(job_id)
             transitioned = _transition_if_processing(
@@ -2082,8 +2080,8 @@ def process_job(job: Job) -> None:
         _check_job_alive(job_id)
         _transition_if_processing(
             job_id,
-            status,
-            message,
+            "done",
+            "Finished",
             filename=str(out_path),
             filesize_bytes=filesize_bytes,
             codec=codec,

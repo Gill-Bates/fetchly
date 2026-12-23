@@ -196,8 +196,6 @@
     --surface-strong: #0f172a;
     --surface-elevated: #111827;
     --surface-hover: #1e293b;
-    --surface-success-row: #11201d;
-    --surface-danger-row: #21171c;
     /* Raw-value palette tokens (DC-TOK-1): translucent overlays, glows and gradient stops.
        Name = hue family plus alpha percent (-a8 = 8%); --hex-* are solid colours. */
     --white-a0: rgb(255 255 255 / 0);
@@ -647,25 +645,6 @@ body {
     margin-bottom: 2rem;
 }
 
-.hero-main {
-    padding: 48px 32px;
-    border-radius: var(--card-radius);
-    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 15%, transparent), var(--surface-90));
-    border: 1px solid var(--border);
-}
-
-.hero-main h1 {
-    font-size: 2.6rem;
-    font-weight: 800;
-    color: var(--text-on-accent);
-    margin-bottom: 0.5rem;
-}
-
-.hero-main p {
-    color: var(--text-muted);
-    margin: 0;
-}
-
 /* Thin progress bar variant used on job detail page */
 .progress-thin {
     height: 6px;
@@ -1051,13 +1030,6 @@ button .material-symbols-outlined,
     font-size: 1.05rem;
 }
 
-.jobs-search-results {
-    flex: 0 0 auto;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    white-space: nowrap;
-}
-
 /* Form */
 
 .form-label {
@@ -1302,13 +1274,6 @@ html body .text-muted {
 
 .ui-card--stat:hover {
     transform: translateY(-2px);
-}
-
-.ui-card--primary {
-    background: linear-gradient(135deg,
-            color-mix(in srgb, var(--primary) 15%, var(--navy-a92)),
-            var(--navy-a88));
-    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
 }
 
 .ui-card .form-check-label {
@@ -1709,17 +1674,8 @@ html body .text-muted {
     flex: 1 1 auto;
 }
 
-.settings-grid-stack {
-    flex-direction: column;
-    gap: var(--space-4);
-}
-
 .settings-grid-item>.ui-card {
     width: 100%;
-}
-
-.settings-grid-stack>.ui-card {
-    height: auto;
 }
 
 .settings-grid .ui-card {
@@ -2895,14 +2851,6 @@ html body .text-muted {
     box-shadow: 0 12px 26px var(--ink-a16);
 }
 
-.submit-hint {
-    margin-top: 0.65rem;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-    line-height: 1.5;
-    max-width: 44rem;
-}
-
 #submitBtn {
     min-height: 60px;
     border: none;
@@ -3412,37 +3360,6 @@ td[data-label="Title"] {
     gap: 0.5rem;
     width: 100%;
     min-width: 0;
-}
-
-.job-copy-url-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    flex: 0 0 auto;
-    padding: 0;
-    border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
-    color: var(--text-muted);
-    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-
-.job-copy-url-btn:hover,
-.job-copy-url-btn:focus-visible {
-    color: var(--text);
-    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
-    background: color-mix(in srgb, var(--primary) 14%, var(--surface-elevated));
-}
-
-.job-copy-url-btn:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-}
-
-.job-copy-url-btn .material-symbols-outlined {
-    font-size: 1rem;
 }
 
 .job-title-cell .job-title-text {
@@ -4728,8 +4645,7 @@ td[data-label="Title"] {
     min-width: 40px;
 }
 
-.jobs-table .action-buttons .btn-icon,
-.jobs-table .action-buttons .action-menu-toggle {
+.jobs-table .action-buttons .btn-icon {
     width: 40px;
     height: 40px;
     min-width: 40px;
@@ -4741,28 +4657,13 @@ td[data-label="Title"] {
     z-index: 1;
 }
 
-/* Action dropdown menu — dark theme override */
-.action-menu-toggle {
-    cursor: pointer;
-    display: inline-grid;
-    place-items: center;
-    padding: 0;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
-}
-
 /* Hide Bootstrap's auto-caret on icon-only dropdown buttons – it pushes the
    icon off-centre and makes the button wider than intended. */
-.btn-icon.dropdown-toggle::after,
-.action-menu-toggle.dropdown-toggle::after {
+.btn-icon.dropdown-toggle::after {
     display: none;
 }
 
-.action-menu-toggle .icon-inline {
-    margin-right: 0;
-}
-
+/* Action dropdown menu — dark theme override */
 .dropdown-menu {
     background: var(--surface-elevated);
     border: 1px solid var(--border);
@@ -5352,16 +5253,6 @@ td:last-child {
         border: 0;
     }
 
-    .hero-main {
-        padding: 28px 20px;
-        border-radius: var(--radius-lg);
-    }
-
-    .hero-main h1 {
-        font-size: 2rem;
-        font-weight: 700;
-    }
-
     .status-pill {
         font-size: 0.75rem;
         padding: 0.22rem 0.5rem;
@@ -5409,10 +5300,6 @@ td:last-child {
 
     .video-meta__summary {
         font-size: 0.86rem;
-    }
-
-    .settings-actions-bar {
-        justify-content: stretch;
     }
 
     .settings-grid {
@@ -5465,11 +5352,6 @@ td:last-child {
 
     .settings-grid .settings-section+.settings-section {
         margin-top: var(--space-3);
-    }
-
-    .settings-actions-bar .btn,
-    .settings-actions-bar a.btn {
-        flex: 1 1 0;
     }
 
     .auth-panel-header,

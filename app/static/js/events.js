@@ -6,13 +6,12 @@
 import { CONFIG, PROGRESS_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs } from "./api.js";
 import { reportError, reportWarning } from "./errors.js";
-// Specifier must be byte-identical to main.js's: a different query string is a
-// different module, loading the job store twice with separate state.
 import { applyJobUpdate, upsertJobSnapshot } from "./jobs.js";
+import { LALAL_PROGRESS_EVENT_NAME } from "./utils.js";
 
 export const EVENT_NAMES = Object.freeze({
     JOB_UPDATE: "fetchly:job-update",
-    LALAL_PROGRESS: "fetchly:lalal-progress",
+    LALAL_PROGRESS: LALAL_PROGRESS_EVENT_NAME,
 });
 
 const queuedJobUpdates = new Map();
@@ -233,15 +232,6 @@ function scheduleReconnect() {
 
 /** @param {JobUpdatePayload} payload - applied to the job store, or null if unknown */
 function applyUpdate(payload) {
-    if (!payload?.id) {
-        reportWarning("SSE update missing job id", {
-            module: "events",
-            action: "applyUpdate",
-            payload,
-        });
-        return null;
-    }
-
     const updatedJob = applyJobUpdate(payload);
     if (!updatedJob) {
         return null;
@@ -252,10 +242,6 @@ function applyUpdate(payload) {
 }
 
 async function recoverUnknownJobUpdate(payload) {
-    if (!payload?.id) {
-        return;
-    }
-
     const jobId = String(payload.id);
     if (recoveryRequestsInFlight.has(jobId)) {
         return;

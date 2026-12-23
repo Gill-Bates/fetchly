@@ -47,7 +47,6 @@ __all__ = [
     "WORKER_OWNED_STATUSES",
     "DatabaseSchemaError",
     "cancel_interrupted_jobs",
-    "claim_next_queued_job",
     "close_db",
     "consume_share_link",
     "create_share_link",
@@ -66,7 +65,6 @@ __all__ = [
     "list_completed_bpms",
     "list_expired_job_ids",
     "list_job_ids",
-    "list_jobs",
     "list_jobs_requiring_audio_analysis",
     "list_queued_jobs",
     "now_iso",
@@ -343,9 +341,7 @@ CANCELLABLE_JOB_STATUSES: Final[tuple[str, ...]] = ("queued", *WORKER_OWNED_STAT
 # Terminal without a result: the user may submit the job again.
 RETRYABLE_JOB_STATUSES: Final[frozenset[str]] = TERMINAL_JOB_STATUSES - COMPLETED_STATUSES
 # Statuses whose SSE events carry a live progress percentage; any other status
-# drops it. app/workers/worker.py::_PROGRESS_BEARING_STATUSES is the writer and
-# mirrors this set (it may not import a new db constant, so the agreement is
-# guarded by tests/test_status_mapping_parity.py).
+# drops it.
 PROGRESS_STATUSES: Final[frozenset[str]] = frozenset({"downloading", "transcoding"})
 
 
@@ -933,29 +929,6 @@ def list_queued_jobs(limit: int = 500) -> list[sqlite3.Row]:
         ).fetchall()
 
 
-def claim_next_queued_job() -> sqlite3.Row | None:
-    """Atomically move the next queued job to processing so two workers cannot
-    claim the same one. Returns the updated row, or None if none are queued.
-    """
-    with get_db() as con:
-        row = con.execute(
-            """
-            UPDATE jobs
-            SET status='processing'
-            WHERE id = (
-                SELECT id
-                FROM jobs
-                WHERE status='queued'
-                ORDER BY created_at ASC, id ASC
-                LIMIT 1
-            )
-            RETURNING *
-            """
-        ).fetchone()
-        con.commit()
-        return row
-
-
 def cancel_interrupted_jobs() -> int:
     """Mark stale in-flight jobs as cancelled after an application restart."""
     placeholders = _in_placeholders(WORKER_OWNED_STATUSES)
@@ -1140,10 +1113,6 @@ def job_exists(job_id: str) -> bool:
             (job_id,),
         ).fetchone()
     return row is not None
-
-
-def list_jobs(limit: int = 100) -> list[sqlite3.Row]:
-    return paginate_jobs(limit=limit, offset=0)
 
 
 def paginate_jobs(limit: int = 50, offset: int = 0) -> list[sqlite3.Row]:
