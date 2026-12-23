@@ -2,6 +2,7 @@
 #
 # app/audio/tags.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """ID3 tagging for the MP3 files fetchly produces.

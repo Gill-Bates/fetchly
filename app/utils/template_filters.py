@@ -2,6 +2,7 @@
 #
 # app/utils/template_filters.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Jinja2 template filters and template-safe helpers for Fetchly."""

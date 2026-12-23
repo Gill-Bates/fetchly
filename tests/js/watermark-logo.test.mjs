@@ -1,6 +1,7 @@
 //
 // tests/js/watermark-logo.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The SVG structure checks need a DOM (DOMParser) that Node does not ship, and

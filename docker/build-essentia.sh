@@ -2,6 +2,7 @@
 #
 # docker/build-essentia.sh
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 # Purpose: Build a CPU-only essentia wheel from the current upstream master.

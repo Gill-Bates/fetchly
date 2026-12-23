@@ -2,6 +2,7 @@
 #
 # tests/test_csrf.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """CSRF protection: the double-submit token check, and the additive

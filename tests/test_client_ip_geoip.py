@@ -2,6 +2,7 @@
 #
 # tests/test_client_ip_geoip.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The job detail page's "requester" tile: client_ip persistence, the binding

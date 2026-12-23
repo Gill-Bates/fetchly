@@ -1,6 +1,7 @@
 //
 // app/static/js/boot-flags.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Applies persisted UI flags to <html> before first paint, so the dashboard

@@ -2,6 +2,7 @@
 #
 # tests/test_housekeeping_retention.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Retention stages files before deleting rows and removes them after commit."""

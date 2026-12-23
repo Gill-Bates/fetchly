@@ -1,6 +1,7 @@
 //
 // tests/js/limited-playback.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Under the Source and AV1 output formats, a download keeps a codec and

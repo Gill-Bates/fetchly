@@ -2,6 +2,7 @@
 #
 # app/utils/updates.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Upstream release checks for the tools shown on the settings page.

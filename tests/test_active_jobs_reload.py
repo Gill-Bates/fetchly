@@ -2,6 +2,7 @@
 #
 # tests/test_active_jobs_reload.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """A reloaded dashboard must find running jobs again, with their last progress."""

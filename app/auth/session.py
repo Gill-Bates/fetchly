@@ -2,6 +2,7 @@
 #
 # app/auth/session.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 # Session management with an absolute lifetime counted from login.

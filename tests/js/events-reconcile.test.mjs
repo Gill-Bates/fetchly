@@ -1,6 +1,7 @@
 //
 // tests/js/events-reconcile.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // events.js keeps the job store in sync with two sources: the SSE stream and

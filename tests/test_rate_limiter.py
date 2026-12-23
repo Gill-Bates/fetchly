@@ -2,6 +2,7 @@
 #
 # tests/test_rate_limiter.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The in-house sliding-window rate limiter and its wiring into the routes."""

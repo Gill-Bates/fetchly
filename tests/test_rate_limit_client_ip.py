@@ -2,6 +2,7 @@
 #
 # tests/test_rate_limit_client_ip.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Client-IP resolution for rate limiting behind a trusted proxy."""

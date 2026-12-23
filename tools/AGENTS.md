@@ -11,6 +11,7 @@
 | `eslint.config.mjs` | ESLint flat config: builds on `js.configs.recommended` plus repo-local rules |
 | `stylelint.config.mjs` | Stylelint config, based on `stylelint-config-standard` |
 | `private_wheels.py` | Ties the private `gillbates-*` wheels to `uv.lock` (`requirements`, `expected`, `seal`, `verify`, `wheels`, `imports`); copied byte for byte from the reference repository, never edited here. The only `tools/` file in the image build context |
+| `docker-build.sh` | Local image build: resolves the build arguments, builds the private wheels, runs `docker build` |
 | `pyproject-deps.py` | Prints the `dev` and `docs` extras of `pyproject.toml` as a flat pip requirements list (`uv export` has no extras-only mode); the runtime set comes from `uv.lock` |
 
 ## Subdirectories
@@ -119,7 +120,7 @@ Use `playwrightDevice` for a named Playwright descriptor, or `viewport` for an e
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23  
 **Browser Automation:** Playwright (chromium, webkit, firefox)  
 **Accessibility:** axe-core via `@axe-core/playwright`  
 **Key Tools:** ESLint, Stylelint, ruff, Playwright

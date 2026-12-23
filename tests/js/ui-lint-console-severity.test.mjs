@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-console-severity.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The console allowlist is the one place in the audit where a finding is

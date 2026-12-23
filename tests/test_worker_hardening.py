@@ -2,6 +2,7 @@
 #
 # tests/test_worker_hardening.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Failure modes of the worker that are easy to hit and hard to see.

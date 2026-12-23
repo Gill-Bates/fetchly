@@ -2,6 +2,7 @@
 #
 # tests/test_job_duration.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The runtime a job shows: read at submit, refined by ffprobe, never lost."""

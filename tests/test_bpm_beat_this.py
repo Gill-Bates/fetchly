@@ -2,6 +2,7 @@
 #
 # tests/test_bpm_beat_this.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Cover for the tempo maths in app/audio/beat_this.py.

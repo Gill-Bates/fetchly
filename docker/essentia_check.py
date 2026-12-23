@@ -2,6 +2,7 @@
 #
 # docker/essentia_check.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Functional check of the CPU-only essentia build, run on the target architecture.

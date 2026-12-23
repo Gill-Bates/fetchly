@@ -2,6 +2,7 @@
 #
 # tests/test_csp_wavesurfer.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Guards the CSP mechanism that lets WaveSurfer's shadow-DOM stylesheet load.

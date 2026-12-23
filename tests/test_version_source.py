@@ -2,6 +2,7 @@
 #
 # tests/test_version_source.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """pyproject.toml is the single source of truth for the release version.

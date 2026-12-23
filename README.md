@@ -74,7 +74,8 @@
 
 fetchly turns `yt-dlp` into a self-hosted media workspace. Pick formats in a web UI,
 follow every job live, trim audio visually, find its tempo, create stems, and share
-finished downloads without handing your media to another service.
+finished downloads from your own server. Only the optional stem separation sends audio
+to another service, Lalal.ai.
 
 ## Features
 
@@ -83,13 +84,16 @@ finished downloads without handing your media to another service.
 | **Download everywhere** | Video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch. SoundCloud, Mixcloud, Bandcamp, and Apple Podcasts download as audio. |
 | **Live dashboard** | Follow every job from queued through downloading and analysis to finished, cancelled, or failed. |
 | **Quality choice** | Pick a quality, then Source, H.264, H.265, or AV1 for the highest tier. AV1 needs an AV1-capable device (iPhone 15 Pro and newer). |
+| **Metadata** | Video metadata and chapters are embedded by default. |
 | **Watermark** | Burn the fetchly logo or your own SVG/PNG, plus your hostname, into every video. Optional. |
 | **Visual trimming** | Cut audio on an interactive waveform before you download. |
 | **BPM detection** | Tempo and beat confidence guide trimming and land in the MP3's `TBPM` ID3 tag. |
-| **Stem separation** | Split vocals and instrumentals with Lalal.ai. Tracks over 10 minutes are refused up front. |
+| **Stem separation** | Split vocals and instrumentals with Lalal.ai. Tracks over 10 minutes are refused up front unless you switch the limit off. |
 | **Share links** | Send a finished download to anyone, no account needed, with an optional use limit. |
 | **Self-hosted and private** | Persistent storage, authentication, CSRF protection, anti-bot checks, and rate limiting. |
 | **Login-only videos** | Warns right away when cookies are missing. Import them from a cURL, fetch, or PowerShell request, headers, or JSON. Cookies for other domains are rejected. |
+| **Platform control** | Switch individual platforms off; their queued jobs and retries are blocked too. |
+| **Speedtest** | Measures bandwidth at startup and once a day, which shows your public IP to the test server. Turn the schedule off in **Settings → System** or set `SPEEDTEST_ENABLED=false`. |
 | **Small-host friendly** | Memory backpressure follows the container's cgroup limit, so queued jobs wait instead of exhausting RAM. |
 | **One Docker image** | The complete application and all dependencies in a single image. |
 

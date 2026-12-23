@@ -2,6 +2,7 @@
 #
 # tests/test_worker_cancel_retry_race.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Regression tests for the conditional job writebacks in app/workers/worker.py.

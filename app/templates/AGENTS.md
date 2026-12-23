@@ -28,7 +28,7 @@ Templates here render the entire UI. There is no client-side framework and no co
 - **Interactivity:** add `data-*` hooks and handle them from an ES module under `/static/js/` — no inline `<script>` blocks, and no framework components
 - **Syntax:** `{{ value }}`, `{% if %}`, `{% for %}`, `{% macro %}`
 - **Inheritance:** pages extend `base.html`
-- **Macros:** `macros/` holds the `{% from … import … %}`-able macros (`navbar.html`, `stats.html`); there are currently no `_`-prefixed partials
+- **Macros:** `macros/` holds the `{% from … import … %}`-able macros (`navbar.html`, `stats.html`)
 
 ### Common Jinja2 Patterns
 - **Variables:** `<h1>{{ page_title }}</h1>`
@@ -45,7 +45,7 @@ Templates here render the entire UI. There is no client-side framework and no co
 5. Add coverage under `tests/js/` for behavior, or a Python test for the rendered contract
 
 ### Working with Forms
-- **CSRF:** state-changing requests under `/login`, `/logout` and `/api` are checked by `CSRFMiddleware`. Forms carry the token in a hidden `csrf_token` field; fetch calls send it as the `X-CSRF-Token` header. The header is set **per call site**, not centrally — `submitJob()` in `static/js/api.js` takes the token as an argument, and `settings.js`, `trim.js`, `main.js` and `login.js` each set the header on their own `fetch()` calls. A new mutating request must set it itself.
+- **CSRF:** state-changing requests under `/login`, `/logout` and `/api` are checked by `CSRFMiddleware`. Forms carry the token in a hidden `csrf_token` field; fetch calls send it as the `X-CSRF-Token` header. The header is set **per call site**, not centrally — `submitJob()` in `static/js/api.js` takes the token as an argument, and `settings.js`, `speedtest.js`, `trim.js`, `main.js` and `login.js` each set the header on their own `fetch()` calls. A new mutating request must set it itself.
 - **Validation:** use HTML5 input types for client-side hints; the server validates regardless
 - **Error display:** render the error from the template context
 - **Dialogs:** destructive confirmations use `confirmModal()` from `static/js/confirm.js`, never `window.confirm`
@@ -106,7 +106,7 @@ Check the specific handler in `app/routes/` for the exact context rather than as
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Template Engine:** Jinja2  
 **CSS Framework:** Bootstrap 5 (vendored)  
 **Live Updates:** Server-Sent Events

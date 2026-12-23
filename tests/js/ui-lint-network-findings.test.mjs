@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-network-findings.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The failure mode this file guards against: the SSE stream closing is counted

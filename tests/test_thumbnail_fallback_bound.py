@@ -2,6 +2,7 @@
 #
 # tests/test_thumbnail_fallback_bound.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The yt-dlp thumbnail fallback runs inside a small fixed concurrency budget."""

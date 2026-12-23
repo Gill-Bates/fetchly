@@ -2,6 +2,7 @@
 #
 # tests/test_output_modes.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The output modes and the one pass that delivers them.

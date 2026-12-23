@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-layout-shift.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Only Chromium implements the `layout-shift` performance entry. Every WebKit

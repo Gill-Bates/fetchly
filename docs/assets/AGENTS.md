@@ -12,9 +12,9 @@ Assets here are referenced by documentation files via relative paths (e.g., `![a
 | --- | --- |
 | `favicon.svg` | Browser favicon: displayed in browser tabs and bookmarks |
 | `img/` | Main images directory: screenshots, logos, diagrams |
-| `img/fetchly_black.svg` | Fetchly logo (black variant): used in dark mode or neutral backgrounds |
+| `img/fetchly_black.svg` | Fetchly logo (black variant): used on light backgrounds |
 | `img/fetchly_white.svg` | Fetchly logo (white variant): used on dark backgrounds |
-| `img/screen_1.jpeg`, `screen_2.jpeg` | Screenshots of fetchly dashboard and features: used in getting-started docs |
+| `img/screen_1.jpeg`, `screen_2.jpeg` | Screenshots of fetchly dashboard and features: used on `docs/index.md` |
 | `img/lalal_ai.svg` | Lalal.ai service logo: used in stem separation documentation |
 | `img/social/` | Platform icons for the Supported Platforms table: YouTube, TikTok, Instagram, Facebook (plain, `_black` and `_white` variants); SoundCloud, Mixcloud, Bandcamp, Apple Podcasts, Vimeo, Dailymotion, Reddit, X (`twitter`), Twitch (`_black` only, inverted in dark mode by `extra.css`) |
 | `img/social/*_black.svg`, `*_white.svg` | Platform logos in different color schemes for theme compatibility |
@@ -41,10 +41,9 @@ Assets here are referenced by documentation files via relative paths (e.g., `![a
 - **Colors:** Use CSS variables for theme support if embedded in docs
 
 ### Adding Social Media Icons
-1. Create logo pair: `platform_black.svg` and `platform_white.svg`
-2. Place in `img/social/`
-3. Reference in docs based on theme
-4. Test in light and dark modes
+1. Create `platform_black.svg`; the `fy-platform-icon` class inverts it in the dark scheme
+2. Place it in `img/social/`
+3. Test in light and dark modes
 
 ## Dependencies
 
@@ -84,13 +83,12 @@ zensical serve -f zensical.toml   # Preview at http://127.0.0.1:8000
 ### Adding Platform Logo
 1. Create or source logo in SVG format
 2. Optimize with `svgo`
-3. Save as `platform_black.svg` and `platform_white.svg` in `img/social/`
+3. Save as `platform_black.svg` in `img/social/`
 4. Test in docs with both themes active
-5. Commit both variants
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23  
 **Formats:** SVG (logos), PNG (screenshots), JPEG (photos)  
 **Color Schemes:** Light/dark variants for theme support  
 **Optimization:** svgo for SVG, imagemin for raster formats

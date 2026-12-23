@@ -2,6 +2,7 @@
 #
 # tests/test_release_tag_order.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The release tag ordering decides which Docker Hub releases get deleted.

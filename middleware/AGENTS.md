@@ -22,7 +22,7 @@ There is no `__init__.py` in this directory, although `pyproject.toml` declares 
 - **Token delivery:** the middleware sets the CSRF cookie when the request does not already carry one
 - **Validation:** state-changing requests must present the token in the `X-CSRF-Token` header or a `csrf_token` form field, matching the cookie
 - **Form body limit:** without a header token, form-token extraction reads at most 64 KiB and returns `413` for larger bodies; uploads send the header token and bypass this CSRF buffering
-- **Error handling:** a failed check returns `403` with a JSON body
+- **Error handling:** a failed check, including an unparsable `Origin`/`Referer`, returns `403` with a JSON body
 
 ### The cookie is deliberately readable by JavaScript
 `csrf.py` sets `httponly=False`, with an explicit comment: *"Intentionally omit HttpOnly so JavaScript can read the token."* That is not an oversight — it is what double-submit requires, because the frontend has to read the cookie to put the token into the `X-CSRF-Token` header. **Do not "harden" this to `httponly=True`**; it breaks every fetch call in `app/static/js/api.js`. The protection against XSS in this design comes from `SameSite` plus the origin checks, not from `HttpOnly`.
@@ -86,7 +86,7 @@ app.add_middleware(
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Standard:** Double-Submit Cookie Pattern  
 **Cookie:** `SameSite` set, `Secure` when behind HTTPS, `HttpOnly` deliberately off  
 **Scope:** `/login`, `/logout`, `/api` prefixes

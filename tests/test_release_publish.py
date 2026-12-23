@@ -2,6 +2,7 @@
 #
 # tests/test_release_publish.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Index verification, push digest, version-tag replacement and latest rules of .github/scripts/release_publish.py."""

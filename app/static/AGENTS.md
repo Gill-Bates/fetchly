@@ -42,7 +42,7 @@ Static files here are served by `VersionedStaticFiles` (`app/utils/assets.py`) w
 | Directory | Purpose |
 | --- | --- |
 | `js/` | ES modules, served as-is |
-| `img/` | `favicon.ico`, `favicon.svg`, `fetchly_logo.svg`, `fetchly_watermark.png`, Lalal.ai logos, `social/` |
+| `img/` | `favicon.ico`, `favicon.svg`, `fetchly_logo.svg`, `fetchly_watermark.png`, `dlp-logo.svg`, Lalal.ai logos, `social/` |
 | `fonts/` | Self-hosted webfonts: `material-symbols-outlined.woff2`, `roboto-flex.woff2`, `roboto-flex.ttf` |
 | `vendor/` | `bootstrap.bundle.min.js`, `bootstrap.min.css`, `wavesurfer/` is gitignored and exists only in the image (fetched at build time) |
 
@@ -61,7 +61,7 @@ There is no `css/` subdirectory. Stylelint globs `app/static/**/*.css`, which pi
 - **Testing:** `tests/js/*.test.mjs`, run with `npm test`
 
 ### The status contract
-`config.js` mirrors the job status vocabulary from `app/utils/db.py`. The two must agree: `tools/ui-lint/check-source-contracts.mjs` (run by `npm run lint:contracts`) and `tests/js/config-contract.test.mjs` both enforce it. If you add or rename a status in `db.py`, update `config.js` and `ui.js` in the same change or CI fails.
+The job status vocabulary is owned by the backend: `status_contract()` in `app/utils/template_filters.py` serializes it into the page's `data-status-contract` attribute, and `config.js` reads it without keeping a copy. When you add or rename a status in `db.py`, update `status_contract()` and `ui.js` and check `tests/test_status_mapping_parity.py` and `tests/js/config-contract.test.mjs`.
 
 ### Working on Styles
 - **Stylesheets:** `style.css` and `login.css` at the `static/` root
@@ -87,7 +87,7 @@ There is no `css/` subdirectory. Stylelint globs `app/static/**/*.css`, which pi
 ### Internal
 - `../templates/` — the HTML that loads these files
 - `../routes/` — the endpoints `api.js` calls
-- `../utils/db.py` — the source of truth for the status vocabulary mirrored in `config.js`
+- `../utils/db.py` — the source of truth for the status vocabulary
 
 ### External
 - **Bootstrap 5:** vendored CSS + JS bundle
@@ -118,7 +118,7 @@ Open DevTools: Console for errors, Network to confirm API calls and the `/events
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **JavaScript:** Native ES modules, no build step, no framework  
 **CSS:** Vanilla CSS plus vendored Bootstrap 5  
 **Audio Library:** WaveSurfer.js (vendored)  

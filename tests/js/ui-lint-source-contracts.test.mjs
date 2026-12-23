@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-source-contracts.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The contracts only earn their keep if a broken implementation fails them,

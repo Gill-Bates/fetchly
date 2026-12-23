@@ -1,23 +1,24 @@
 ## [2.0.0] - 202x-xx-xx
-- ``New`` A speedtest runs at startup and once a day; Settings → System shows the latest result with live progress, a "Run now" button and a "Scheduled" switch. `SPEEDTEST_ENABLED=false` disables it entirely.
-- ``Changed`` The in-app API pages `/docs` and `/redoc` are removed; the schema stays at `/openapi.json`.
-- ``New`` Download public episodes and tracks from Apple Podcasts, SoundCloud, Mixcloud and Bandcamp.
 - ``New`` Download public videos from Vimeo, Dailymotion, Reddit, X and Twitch. Multi-video posts default to the first video.
+- ``New`` Download public episodes and tracks from Apple Podcasts, SoundCloud, Mixcloud and Bandcamp, offered as original-quality audio.
 - ``New`` Choose H.265/HEVC video output in Settings → Processing.
 - ``New`` Video metadata and chapters are embedded by default. Disable this in Settings → Processing.
 - ``New`` Enable or disable individual platforms in Settings → Integrations. Disabled platforms also block queued jobs and retries.
-- ``Changed`` Live streams and scheduled premieres are rejected until recordings are available.
+- ``New`` A speedtest runs at startup and once a day, with live progress and a "Run now" button in Settings → System. It uses bandwidth and shows your public IP to the test server; switch off "Scheduled" or set `SPEEDTEST_ENABLED=false`.
 - ``Fix`` Long audio titles no longer prevent MP3 creation.
-- ``Fix`` Invalid, unavailable or disabled sources show a preview warning before download.
-- ``Fix`` A rejected cookie paste is reported even if the dialog was already closed, and pasted cookies are cleared when it closes.
-- ``Fix`` The job page reconnects after its live-update stream was closed, and on mobile, a newly added job keeps its action button through the first live update.
-- ``Fix`` Many simultaneous live updates can no longer be overwritten by an older job list, and dialogs no longer get stuck when reopened quickly.
-- ``Fix`` Job statistics on the Settings → System tab refresh by the same layout rule that shows them.
-- ``Changed`` The container now runs as an unprivileged user from the start, without `gosu` or any added capability. If `./data` is not writable by UID 1000 (Docker creates a missing one as root), startup stops and prints the `chown` command to run on the host.
-- ``Changed`` `FETCHLY_SECRET_KEY` must be at least 16 bytes; a shorter key stops startup.
-- ``Changed`` Scripts that call `POST /login` must send `form_proof` and `contact_reference` instead of `captcha_token` and `honeypot`.
+- ``Fix`` Invalid, unavailable or disabled sources show a preview warning before download, and a cancelled preview no longer stays in the loading state.
+- ``Fix`` Live streams and scheduled premieres are now rejected with a clear message until a recording is available.
+- ``Fix`` A missing thumbnail in the job details no longer sends the browser into an endless error loop.
+- ``Fix`` The job list and job page recover reliably from closed or busy live-update streams, and an older response no longer overwrites a newer job status.
+- ``Fix`` A rejected cookie paste is reported even if the dialog was already closed, pasted cookies are cleared on close, and dialogs no longer get stuck when reopened quickly.
 - ``Fix`` A crashed background service (live updates, housekeeping, queue refill) is restarted automatically.
+- ``Fix`` Malformed URLs in a pasted cookie request or an `Origin` header are rejected cleanly instead of causing a server error.
+- ``Security`` **Action may be required:** the container runs as an unprivileged user from the start. If `./data` is not writable by UID 1000, startup stops and prints the `chown` command to run on the host.
+- ``Security`` **Action may be required:** `FETCHLY_SECRET_KEY` must be at least 16 bytes; a shorter key stops startup.
+- ``Security`` **Breaking for scripts:** `POST /login` expects `form_proof` and `contact_reference` instead of `captcha_token` and `honeypot`.
 - ``Security`` Downloads use platform-specific extractors and validate resolved share links.
+- ``Security`` The image no longer ships internal developer notes; one was readable under `/static`.
+- ``Security`` The in-app API pages `/docs` and `/redoc` are removed; the schema stays at `/openapi.json`.
 
 <details markdown="1">
 <summary>Previous versions...</summary>

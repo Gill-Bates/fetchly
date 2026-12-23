@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-element-ids.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The failure this contract exists for is silent: a module-level

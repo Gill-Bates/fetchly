@@ -2,6 +2,7 @@
 #
 # tests/test_session_lifetime.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Cover for the absolute session lifetime (session_max_days).

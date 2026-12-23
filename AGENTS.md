@@ -32,7 +32,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 
 ### Working on Frontend Features
 - **Static assets:** `/app/static/` — `js/` (ES modules, served as-is), `style.css` and `login.css` at the directory root, `img/`, `fonts/` (self-hosted), `vendor/` (Bootstrap 5 bundle, WaveSurfer.js)
-- **Templates:** `/app/templates/` (Jinja2: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, plus `macros/` and `_`-prefixed partials)
+- **Templates:** `/app/templates/` (Jinja2: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, plus `macros/`)
 - **Framework:** none. Hand-written ES modules with `import`/`export`, no bundler, no `npm run build`.
 - **Real-time:** Server-Sent Events. `/app/routes/events.py` returns `text/event-stream`; `/app/static/js/events.js` consumes it with `EventSource`.
 

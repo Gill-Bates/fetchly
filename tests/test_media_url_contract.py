@@ -2,6 +2,7 @@
 #
 # tests/test_media_url_contract.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Authoritative media-URL acceptance corpus.

@@ -2,6 +2,7 @@
 #
 # tests/test_private_wheels.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """tools/private_wheels.py ties the private wheels to uv.lock; the Dockerfiles share one Python base."""

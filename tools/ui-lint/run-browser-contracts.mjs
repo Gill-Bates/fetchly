@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/run-browser-contracts.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Runs the browser contract checks per engine; a combination that cannot run

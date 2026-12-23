@@ -2,6 +2,7 @@
 #
 # app/audio/normalization.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Shared BPM normalization policy for all tempo detectors."""

@@ -2,6 +2,7 @@
 #
 # tests/test_memory_backpressure.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """ENABLE_BACKPRESSURE / MEMORY_THRESHOLD_MB are documented as shedding new

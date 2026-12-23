@@ -109,8 +109,8 @@ The dashboard will show video title and available formats.
 ## Troubleshooting
 
 ### Job stays in "Queued" state
-- Check if another job is running (YouTube limit: 2 concurrent)
-- Wait for first job to complete
+- Check if other jobs are running; queued jobs wait for a free worker or for memory headroom
+- Wait for them to complete
 - If stuck >5 minutes, refresh page or restart fetchly
 
 ### Download fails with "403 Forbidden"
@@ -125,7 +125,7 @@ The dashboard will show video title and available formats.
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23  
 **Audience:** End users (non-technical to intermediate)  
 **Scope:** Feature usage and troubleshooting  
 **Screenshots:** From actual fetchly instance  

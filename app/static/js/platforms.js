@@ -1,6 +1,7 @@
 //
 // app/static/js/platforms.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Generated from app/utils/platform_registry.py. Do not edit; regenerate with:

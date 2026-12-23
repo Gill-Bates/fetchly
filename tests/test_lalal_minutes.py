@@ -2,6 +2,7 @@
 #
 # tests/test_lalal_minutes.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The Lalal.ai balance: read from the validation call, cached, and reported."""

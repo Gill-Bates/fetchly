@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# tests/test_cookie_import.py  # noqa: ERA001
+# Source file tests/test_cookie_import.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import http.cookiejar

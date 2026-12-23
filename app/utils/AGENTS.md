@@ -10,20 +10,23 @@ Utilities here are imported across the app and provide a single source of truth 
 
 | File | Purpose |
 | --- | --- |
-| `version.py` | Reads the version (`gillbates-github-release-checker`: `pyproject.toml`, then installed metadata) and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the committed pin file |
+| `version.py` | Reads the version (`gillbates-github-release-checker`: `pyproject.toml`, then installed metadata) and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the image's `.wavesurfer_version` file |
 | `updates.py` | Checks GitHub releases (ordering and stable-tag selection from `gillbates-github-release-checker`; and BtbN ffmpeg autobuilds) for newer versions, reporting `status` and a `reason` per component; a failed lookup is cached for 15 min and retried for the failed components only; backs `/api/updates` and the Settings → System update tile |
+| `boolean.py` | The accepted spellings of a textual boolean (settings, API payloads, environment) |
 | `changelog.py` | Renders `CHANGELOG.md` for display (markdown → sanitized HTML) |
 | `host_stats.py` | Host metrics for the Settings → System tiles: CPU, memory, uptime, storage. Reads `/proc` and the filesystem directly. |
 | `watermark.py` | Watermark compositing onto video via FFmpeg |
 | `watermark_logo.py` | Validates and stores server-received PNG watermark logos; SVG is rasterized client-side before upload |
 | `cookie_import.py` | `convert_to_netscape()` turns pasted cookies into a Netscape jar: bare `Cookie` header, whole cURL/fetch/PowerShell request, JSON extension export, or a Netscape file (cURL is tokenized with `shlex`, including bash `$'...'` bodies; unquoted, `--url` and bare-host targets are all checked against the platform, and an undeterminable target raises "Could not determine which site this request went to..."); filtered to the platform's domains; `missing_session_cookie_hint()` explains absent login cookies |
 | `cookies.py` | Per-platform cookie file locations and storage under `DATA_DIR` |
+| `cookie_args.py` | yt-dlp cookie arguments for a platform's stored jar |
 | `cookie_status.py` | Per-platform cookie domains and required login cookies; `analyze_cookie_file()` returns a `CookieAnalysis` (`valid`/`expired`/`invalid`/`missing`, expiry, missing login cookies); `cookie_file_is_usable()` is the yes/no used by the worker; the reported mtime is the last file modification |
 | `db.py` | Raw `sqlite3` access: schema creation, connection configuration, job/settings/share-link queries (including `list_active_jobs()`), status validation |
 | `duration.py` | Media duration parsing and rounding (`round_seconds`) |
 | `fs.py` | Filesystem helpers: `get_data_dir()` (the `DATA_DIR` env var, else `data/` under the project root, resolved from the file location rather than the working directory), `job_dir()`/`jobs_dir()`, `resolve_within_root()`, and `exclusive_file_lock()`, a non-blocking async `flock` context manager that acquires and releases on the event-loop thread (cancellation-safe; raises `BlockingIOError` when held; used by `routes/trim.py` and `routes/lalal.py`) |
 | `platform_registry.py` | The one definition of supported platforms (hosts, labels, thumbnail CDNs, yt-dlp extractors, optional cookie support); regenerates `static/js/platforms.js` |
 | `platform.py` | URL detection and one path validator per registered platform |
+| `platform_state.py` | Which registered platforms the administrator has switched off |
 | `ytdlp.py` | Closing arguments of every yt-dlp call on a user URL: platform-only extractors, livestream rejection, rewriting or resolving links only the generic extractor understood |
 | `media_info.py` | Platform-neutral yt-dlp metadata lookup with a 16 MiB stdout byte cap; derives `media_types` from the formats; raises `AuthRequiredError` for login-gated or private sources (`worker.auth_required_message()` turns it into the user text) |
 | `youtube.py` | YouTube URL validation and normalization |
@@ -124,11 +127,11 @@ Tests are unittest-style classes; subclass the helpers in `tests/_support.py` ra
 1. `version.py` reads the version from `pyproject.toml` — the single source of truth
 2. `updates.py` queries GitHub releases and compares
 3. `/api/updates` serves the result to the Settings → System tile
-4. `tests/test_version_source.py` guards the arrangement, including rejecting `==` pins that creep into runtime dependencies
+4. `tests/test_version_source.py` guards the arrangement, including that every direct dependency is pinned with `==`
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Language:** Python 3.14  
 **Key Dependencies:** yt-dlp, FFmpeg, httpx2, markdown/nh3  
 **Design:** Stateless helpers; configuration comes from the settings table or the environment; `db.py` is the stateful exception

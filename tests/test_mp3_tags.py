@@ -2,6 +2,7 @@
 #
 # tests/test_mp3_tags.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """ID3 tags of served MP3s: cover art, Fetchly comment and BPM (TBPM)."""

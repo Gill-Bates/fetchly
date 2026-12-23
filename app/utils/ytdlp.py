@@ -2,6 +2,7 @@
 #
 # app/utils/ytdlp.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The restrictions every yt-dlp call on a user URL runs under.

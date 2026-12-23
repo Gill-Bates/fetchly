@@ -1,6 +1,7 @@
 //
 // app/static/js/ui.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { CANCELLABLE_STATUSES, DOWNLOADABLE_STATUSES, LALAL_MAX_DURATION_MINUTES, LALAL_MAX_DURATION_SECONDS, PROGRESS_STATUSES, RETRYABLE_STATUSES, STATUS_META } from "./config.js";

@@ -1,6 +1,7 @@
 //
 // tests/js/job-page-reconcile.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The standalone job page reconciles with an HTTP snapshot whenever its stream

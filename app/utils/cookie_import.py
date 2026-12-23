@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# app/utils/cookie_import.py  # noqa: ERA001
+# Source file app/utils/cookie_import.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Turn whatever the browser's dev tools hand out into a Netscape cookie jar.

@@ -2,6 +2,7 @@
 #
 # tests/test_retry_queued_cancel.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """A job cancelled while queued and then retried keeps exactly one queue entry."""

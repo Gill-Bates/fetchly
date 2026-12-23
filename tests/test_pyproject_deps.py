@@ -2,6 +2,7 @@
 #
 # tests/test_pyproject_deps.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """tools/pyproject-deps.py: the ci profile is what the pipeline installs for the test job."""

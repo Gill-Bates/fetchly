@@ -2,6 +2,7 @@
 #
 # tests/test_private_package_checks.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The registry cache layer scan keeps private sources out of the published build cache.

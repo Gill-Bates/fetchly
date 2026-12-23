@@ -2,6 +2,7 @@
 #
 # app/utils/host_stats.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Lightweight host resource sampling for the Settings -> System panel.

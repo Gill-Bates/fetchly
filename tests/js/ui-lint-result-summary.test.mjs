@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-result-summary.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // formatResultSummary reads the metrics exactly as run-ui-lint.mjs persists

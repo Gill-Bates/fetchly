@@ -24,7 +24,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 | `runtime/`            | `governor.py` (resource governor), `speedtest.py` (bandwidth measurement) and `gunicorn_logging.py` (`FetchlyGunicornLogger`)                                                               |
 | `utils/`              | Utilities: version, changelog, host stats, watermark, cookies (`cookie_import.py`, `cookie_status.py`, `cookie_args.py`), platform quirks, GeoLite2 lookups (`geoip.py`), static-asset cache busting (`assets.py`), startup banner, template filters, housekeeping, public URL, SQLite access (`db.py`)                          |
 | `static/`             | Web assets: ES modules, CSS, images, self-hosted fonts, vendored Bootstrap 5 and WaveSurfer.js                                                      |
-| `templates/`          | Jinja2 templates: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, `macros/`, `_`-prefixed partials        |
+| `templates/`          | Jinja2 templates: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, `macros/`        |
 
 ## For AI Agents
 
@@ -34,7 +34,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Audio analysis:** `audio/` and `workers/analysis_worker.py`. Both detectors produce tempo: `audio/bpm.py` runs essentia's `RhythmExtractor2013` first, then beat-this, and fuses the two by confidence. The only results are `bpm` and `bpm_confidence` — there is no separate "audio features" stage. MP3 ID3 tags (cover, Fetchly comment, `TBPM`) come from `audio/tags.py`: written by `routes/media.py` when the MP3 is made, and `TBPM` is added in place later once the analysis result exists; the audio hash covers the stored source, not the MP3.
 - **Database schema:** edit the `CREATE TABLE` statements in `db.py`'s `init_db()`. There are no migrations and no schema version: a database from an older release is not upgraded. `init_db()` checks existing tables against the `CREATE` statements (columns via `PRAGMA table_info`, extras tolerated) and raises `DatabaseSchemaError` with removal instructions (also for a file that is not a SQLite database or is corrupt; locked/busy errors pass through); `lifespan` logs it as `FATAL` and aborts startup. There is no `migration_version` table and no `_migrate_*` convention.
 - **Authentication:** `auth/session.py` for tokens, `auth/credentials.py` for the admin account, `auth/rate_limit.py` for login limits; contract tests in `tests/test_auth_flow.py` and `tests/test_auth_credentials.py`
-- **External APIs:** Lalal.ai: client from `gillbates_lalal_ai`, guards in `integrations/lalal/policy.py`; platform quirks in `utils/platform.py` and `utils/youtube.py`
+- **External APIs:** Lalal.ai: client from `gillbates_lalal_ai`, guards in `integrations/lalal/policy.py`; platform definitions in `utils/platform_registry.py`, URL validation in `utils/platform.py` and `utils/youtube.py`
 
 ### Working on Frontend Integration
 - **Rendering job states:** the valid status set lives in `db.py`; update templates and `static/js/` if you add one
@@ -44,7 +44,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Watermark logo:** uploaded via `POST /api/settings/watermark-logo`, served from `GET /api/settings/watermark-logo/image`, rendered by `utils/watermark_logo.py`
 
 ### Testing
-- **Unit tests:** `tests/test_*.py` (59 files) — pytest is the runner, but tests are unittest-style classes
+- **Unit tests:** `tests/test_*.py` — pytest is the runner, but tests are unittest-style classes
 - **Shared setup:** subclass `IsolatedDbTestCase` or `WebAppTestCase` from `tests/_support.py`. `tests/conftest.py` only imports `_support` for its `FETCHLY_SECRET_KEY` side effect; it defines no fixtures.
 - **API contract tests:** `tests/test_output_modes.py`
 - **Worker hardening:** `tests/test_worker_hardening.py`
@@ -98,11 +98,11 @@ If jobs stay in `queued`:
 4. Check the logs on stdout/stderr — there is no log directory
 
 ### Adding a New Platform
-1. Add the quirks to `utils/platform.py` (format filters, cookie requirements)
-2. Add YouTube-specific handling to `utils/youtube.py` if relevant
-3. Update the preview path in `routes/media.py` if the platform needs special handling
-4. Extend `tests/test_output_modes.py`
-5. Update the docs under `docs/features/`
+1. Add the entry to `utils/platform_registry.py` (hosts, extractors, thumbnail CDNs, optional cookies) and regenerate `static/js/platforms.js`
+2. Add its path validator to `utils/platform.py`
+3. Add link rewriting to `utils/ytdlp.py` if yt-dlp's platform extractors cannot handle a link form
+4. Extend `tests/test_media_url_contract.py`
+5. Update `README.md` and the docs under `docs/features/`
 
 ### Logging
 - **Application:** stdout/stderr. In the container, Gunicorn uses `FetchlyGunicornLogger` from `runtime/gunicorn_logging.py`.
@@ -111,7 +111,7 @@ If jobs stay in `queued`:
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Python Version:** 3.14  
 **Persistence:** stdlib `sqlite3`, synchronous, WAL  
 **Key Dependencies:** FastAPI, yt-dlp, essentia, beat-this

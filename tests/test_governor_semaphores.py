@@ -2,6 +2,7 @@
 #
 # tests/test_governor_semaphores.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """One budget per workload: app/workers/worker.py takes transcode slots from a thread,

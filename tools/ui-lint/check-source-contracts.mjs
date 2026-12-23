@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/check-source-contracts.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The source-contract half of the UI audit as a plain lint step.

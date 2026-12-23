@@ -2,6 +2,7 @@
 #
 # tests/test_status_mapping_parity.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Guards the job-status contract (DRY audit finding 2).

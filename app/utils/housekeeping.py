@@ -2,6 +2,7 @@
 #
 # app/utils/housekeeping.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Cleanup of job artifacts on the filesystem."""

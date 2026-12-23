@@ -10,14 +10,14 @@ Route handlers validate requests, call business logic (database access, worker s
 
 | File | Purpose |
 | --- | --- |
-| `api.py` | Core API: job submission and listing, job cancel/retry, bulk removal, settings read/write, stats, BPM clusters, watermark logo upload/serve/delete, thumbnails, version info and update check; the dashboard page (`GET /`) also supplies `active_jobs`, and `job_to_dict()` merges in live worker progress; the stats cache uses a monotonic clock. `GET /api/info` answers a login-gated source with `reason: "login_required"`, `private: true`, `cookies_configured` (from `workers.worker.cookies_configured_for()`) and a cookie-aware message. There is no single-job delete route — `POST /api/jobs/remove-all` is the only removal endpoint. |
+| `api.py` | Core API: job submission and listing, job cancel/retry, bulk removal, settings read/write, stats, BPM clusters, watermark logo upload/serve/delete, starting a speedtest, thumbnails, version info and update check; the dashboard page (`GET /`) also supplies `active_jobs`, and `job_to_dict()` merges in live worker progress; the stats cache uses a monotonic clock. `GET /api/info` answers a login-gated source with `reason: "login_required"`, `private: true`, `cookies_configured` (from `workers.worker.cookies_configured_for()`) and a cookie-aware message. There is no single-job delete route — `POST /api/jobs/remove-all` is the only removal endpoint. |
 | `auth.py` | Login page and POST, logout. The Lalal.ai activation key lives in `lalal.py`, not here. |
 | `media.py` | Media delivery: job page (adds the GeoLite2 `requester` tile via `utils/geoip.py`), download, audio source, thumbnail, favicon. `build_job_file_response()` here is what `share.py` reuses for public share downloads. |
 | `trim.py` | Audio trimming: clip submission (`start`/`end` bounded at 10,000,000 s, larger gives `422`), trim deletion and trimmed-file download |
 | `cookies.py` | Per-platform cookie import (file upload and paste, both via `utils/cookie_import.py`), structural status check (`utils/cookie_status.py`) and deletion |
 | `lalal.py` | Lalal.ai stem separation: activation-key storage, auth status, split submission and result retrieval. The duration guard also covers the non-trim split and rejects an unknown duration; only 401/403 from Lalal.ai mean an invalid key, other 4xx/5xx keep the last verdict (status) or answer `503`, and a timeout answers `504` (activation); intermediates are removed after a failed download or transcode |
 | `share.py` | Share links: creation and public `GET /share/{token}` access |
-| `events.py` | **Server-Sent Events**: `GET /events` (all jobs) and `GET /api/jobs/{job_id}/events` (one job), both `text/event-stream` |
+| `events.py` | **Server-Sent Events**: `GET /events` (all jobs), `GET /api/jobs/{job_id}/events` (one job) and `GET /api/speedtest/events` (speedtest progress), all `text/event-stream` |
 | `__init__.py` | Re-exports the eight routers (`api_router`, `auth_router`, …). It does **not** register them — `app/main.py` calls `include_router()` for each. |
 
 ## For AI Agents
@@ -36,10 +36,10 @@ Route handlers validate requests, call business logic (database access, worker s
 Real paths, as registered:
 
 - **Jobs:** `POST /api/submit`, `GET /api/jobs`, `GET /api/jobs/{job_id}`, `POST /api/jobs/{job_id}/cancel`, `POST /api/jobs/{job_id}/retry`, `POST /api/jobs/remove-all`
-- **Events (SSE):** `GET /events`, `GET /api/jobs/{job_id}/events`
+- **Events (SSE):** `GET /events`, `GET /api/jobs/{job_id}/events`, `GET /api/speedtest/events`
 - **Settings:** `GET /api/settings`, `POST /api/settings`, `GET|POST|DELETE /api/settings/watermark-logo`, `GET /api/settings/watermark-logo/image`
-- **Stats & system:** `GET /api/stats`, `POST /api/stats/reset`, `GET /api/stats/bpm-clusters`, `GET /api/system/host`, `GET /api/info`, `GET /api/updates`
-- **Media:** `GET /download/{job_id}`, `GET /audio-source/{job_id}`, `GET /thumbnail/{job_id}`, `GET /api/thumbnail/resolve`, `GET /api/thumbnail-proxy`, `GET /api/thumbnail-cache/{cache_key}`
+- **Stats & system:** `GET /api/stats`, `POST /api/stats/reset`, `GET /api/stats/bpm-clusters`, `GET /api/system/host`, `GET /api/info`, `GET /api/updates`, `POST /api/speedtest/run`
+- **Media:** `GET /download/{job_id}`, `GET /audio-source/{job_id}`, `GET /thumbnail/{job_id}`, `GET /flags/{code}.svg`, `GET /api/thumbnail/resolve`, `GET /api/thumbnail-proxy`, `GET /api/thumbnail-cache/{cache_key}`
 - **Trim** (router prefix `/api/trim`): `POST /api/trim/{job_id}`, `DELETE /api/trim/{job_id}`, `GET /api/trim/{job_id}/{trim_id}/download`
 - **Cookies** (router prefix `/api/cookies`): `GET /api/cookies`, `POST /api/cookies/{platform}`, `POST /api/cookies/{platform}/paste`, `DELETE /api/cookies/{platform}`
 - **Lalal.ai** (router prefix `/api/lalal`): `GET /api/lalal/status`, `POST /api/lalal/auth/activation-key`, `POST /api/lalal/auth/logout`, `POST /api/lalal/{job_id}`, `GET /api/lalal/download/{job_id}`
@@ -140,7 +140,7 @@ async def get_job_handler(job_id: str, _user: str = Depends(require_user)):
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Framework:** FastAPI (Starlette)  
 **Live Updates:** Server-Sent Events, not WebSocket  
 **Auth Dependencies:** `require_user` (JSON), `require_html_auth` (pages)

@@ -12,6 +12,8 @@ These run in plain Node.js with no browser. Two groups live here: tests of `app/
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `update-status.test.mjs`            | Settings → System update cells: checking / up to date / update available / check unavailable per component, one shared icon+label table, identical badge markup per component and the shared badge CSS contract                                                                                                                                                                          |
 | `speedtest.test.mjs` | Speedtest card: progress and server texts, and the SSE stream's reaction to shutdown, an expired session and a back/forward-cache restore |
+| `media-types.test.mjs` | Format/Quality selects limited to what a source offers |
+| `ui-lint-browser-contracts.test.mjs` | Unit tests for the pure parts of the browser contract checks |
 | `toast.test.mjs`                    | Toast notifications: creation, deduplication, timer scheduling, and the auto-dismiss callback through to removal (both the `transitionend` path and the fallback timer)                                                                                                             |
 | `confirm-modal.test.mjs`            | Confirmation dialog: buttons, callbacks, focus handling, and the `data-bs-dismiss` wiring that makes close/cancel resolve as cancelled                                                                                                                                              |
 | `csrf-token.test.mjs`               | Client-side CSRF contract: `getCsrfToken()` cookie/form/meta precedence, plus `submitJob()` sending the token as the `X-CSRF-Token` header                                                                                                                                          |
@@ -118,7 +120,7 @@ node --test tests/js/confirm-modal.test.mjs     # full output for one file
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Framework:** `node:test` + `node:assert/strict`  
 **Runtime:** Node.js, no browser  
-**Files:** 23 test suites + `helpers/fake-dom.mjs`
+**Files:** 26 test suites + `helpers/fake-dom.mjs`

@@ -2,6 +2,7 @@
 #
 # app/integrations/lalal/policy.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Shared product rules for Lalal.ai processing."""

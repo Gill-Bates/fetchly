@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/lib/css-capabilities.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // An engine without :has() drops style.css rules silently, so a profile that

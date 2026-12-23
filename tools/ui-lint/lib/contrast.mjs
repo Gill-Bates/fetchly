@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/lib/contrast.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // WCAG 2.2 relative luminance and contrast ratio (1.4.3, 1.4.11), used to

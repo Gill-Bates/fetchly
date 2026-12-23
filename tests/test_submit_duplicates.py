@@ -2,6 +2,7 @@
 #
 # tests/test_submit_duplicates.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The ``409 duplicate_job`` contract has to hold under concurrency: the

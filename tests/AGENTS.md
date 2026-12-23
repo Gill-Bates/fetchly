@@ -22,6 +22,9 @@
 | `test_active_jobs_reload.py` | A reloaded dashboard finds running jobs again (`list_active_jobs()`, including history-disabled jobs) with their last live progress |
 | `test_updates.py` | Update check: per-component status (current/available/unknown) and `reason`, ffmpeg build comparison within the installed series, large release payloads, request headers, calendar/`v` version parsing, per-component isolation and timeout, short negative cache with failed-only retry |
 | `test_runtime_settings.py` | Settings persistence |
+| `test_speedtest.py` | Speedtest switches, run and cooldown handling, stored result and the speedtest endpoints |
+| `test_private_wheels.py` | `tools/private_wheels.py` against `uv.lock`, and the equal Python base of both Dockerfiles |
+| `test_pyproject_deps.py` | The requirements export of `tools/pyproject-deps.py` |
 | `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated |
 | `test_job_paths.py` | The central per-job path helper: `jobs_dir()` is `DATA_DIR/jobs`, `job_dir()` resolves to `DATA_DIR/jobs/<uuid>` with the id UUID-validated and canonicalized, traversal and non-UUID names rejected, and both track the `DATA_DIR` env var |
 | `test_host_stats.py` | Host metrics parsing |
@@ -36,7 +39,7 @@
 | `test_csp_wavesurfer.py` | CSP compatibility with the vendored WaveSurfer bundle |
 | `test_template_filters.py` | Custom Jinja2 filters |
 | `test_mobile_settings_layout.py` | Settings page layout on a mobile viewport |
-| `test_status_mapping_parity.py` | Backend status vocabulary vs. the frontend mirror in `static/js/config.js` |
+| `test_status_mapping_parity.py` | Backend status vocabulary and the contract served to the frontend |
 | `test_gunicorn_logging.py` | Custom Gunicorn logger |
 | `test_stat_tile_captions.py` | Short captions on the Settings → System stat tiles |
 | `test_assets.py` | Content-hash cache busting for `/static` assets: the `?v=` token is derived from the file, the URL it decorates resolves, and the token changes when the file does |
@@ -62,13 +65,13 @@
 | `test_retry_queued_cancel.py` | A retry after a cancel of a still-queued job does not enqueue the job twice |
 | `test_thumbnail_fallback_bound.py` | The yt-dlp thumbnail fallback never exceeds its concurrency budget, answers `503` when saturated, and keeps its slot until the subprocess ends |
 
-60 Python test files in total.
+65 Python test files in total.
 
 ## Subdirectories
 
 | Directory | Purpose |
 | --- | --- |
-| `js/` | 23 `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
+| `js/` | 26 `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
 | `js/helpers/` | `fake-dom.mjs` — the shared fake DOM |
 
 ## For AI Agents
@@ -177,7 +180,7 @@ pytest tests/test_worker_hardening.py --pdb
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23  
 **Python:** pytest runner, unittest-style classes, no fixtures  
 **JavaScript:** `node:test` + `node:assert/strict`  
-**Counts:** 60 Python files, 23 JavaScript files
+**Counts:** 65 Python files, 26 JavaScript files

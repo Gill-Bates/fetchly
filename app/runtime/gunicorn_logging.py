@@ -2,6 +2,7 @@
 #
 # app/runtime/gunicorn_logging.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Server log line format shared by Gunicorn and the Uvicorn dev server (``run.py``)."""
