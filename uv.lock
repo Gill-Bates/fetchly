@@ -366,9 +366,9 @@ requires-dist = [
     { name = "gillbates-auth-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fauth-toolkit&rev=gillbates-auth-toolkit-v0.3.2" },
     { name = "gillbates-country-flags", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.2" },
     { name = "gillbates-geoip", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgeoip&rev=gillbates-geoip-v0.17.0" },
-    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.4" },
+    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.5" },
     { name = "gillbates-lalal-ai", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flalal-ai&rev=gillbates-lalal-ai-v0.1.2" },
-    { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.4" },
+    { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.5" },
     { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.3" },
     { name = "gillbates-speedtest", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fspeedtest&rev=gillbates-speedtest-v0.16.2" },
     { name = "gillbates-sqlite-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.2" },
@@ -481,8 +481,8 @@ dependencies = [
 
 [[package]]
 name = "gillbates-github-release-checker"
-version = "0.3.4"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.4#cc8640e73db981ed620057ba0415639d3954c348" }
+version = "0.3.5"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.5#cf1a1d15e4ef111b7aa1a35dbbaf1c56f092350a" }
 
 [[package]]
 name = "gillbates-lalal-ai"
@@ -494,8 +494,8 @@ dependencies = [
 
 [[package]]
 name = "gillbates-logging"
-version = "0.17.4"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.4#6a54a1e20fd41040cce7589cf423c7d551e14879" }
+version = "0.17.5"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.5#cf1a1d15e4ef111b7aa1a35dbbaf1c56f092350a" }
 
 [[package]]
 name = "gillbates-shutdown-handler"
