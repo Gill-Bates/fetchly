@@ -2026,11 +2026,11 @@ function bindLalalEvents() {
 }
 
 const APP_UPDATE_STATES = {
-    loading: { ...UPDATE_STATE_VIEW.checking, spin: true, message: "Checking for updates…" },
-    current: { ...UPDATE_STATE_VIEW.current, message: "You're running the latest version" },
-    available: { ...UPDATE_STATE_VIEW.available, message: "An update is available" },
-    prerelease: { ...UPDATE_STATE_VIEW.prerelease, message: "You're running a pre-release" },
-    unknown: { ...UPDATE_STATE_VIEW.unknown, message: "Check unavailable" },
+    loading: { ...UPDATE_STATE_VIEW.checking, spin: true },
+    current: UPDATE_STATE_VIEW.current,
+    available: UPDATE_STATE_VIEW.available,
+    prerelease: UPDATE_STATE_VIEW.prerelease,
+    unknown: UPDATE_STATE_VIEW.unknown,
 };
 
 function parseVersionParts(value) {
@@ -2073,7 +2073,7 @@ function lockUpdateRefresh(seconds) {
     }
 }
 
-function setAppUpdateState(box, state, { text, url } = {}) {
+function setAppUpdateState(box, state, { url } = {}) {
     if (!box) return;
 
     const preset = APP_UPDATE_STATES[state] || APP_UPDATE_STATES.unknown;
@@ -2091,7 +2091,7 @@ function setAppUpdateState(box, state, { text, url } = {}) {
         iconEl.textContent = preset.icon;
         iconEl.classList.toggle("settings-app-update-spin", Boolean(preset.spin));
     }
-    if (textEl) textEl.textContent = text || preset.message;
+    if (textEl) textEl.textContent = preset.text;
     if (refreshBtn) {
         refreshBtn.disabled = state === "loading" || updateRefreshLocked;
     }
@@ -2125,7 +2125,6 @@ function applyAppUpdate(box, info) {
 
     const current = box.dataset.currentVersion || "";
     const latest = info?.latest || "";
-    const latestLabel = formatVersion(latest);
     setAppUpdateVersions(box, current, latest);
 
     if (!info || !latest) {
@@ -2134,18 +2133,16 @@ function applyAppUpdate(box, info) {
     }
 
     if (info.update_available) {
-        setAppUpdateState(box, "available", { text: `${latestLabel} is available`, url: info.url });
+        setAppUpdateState(box, "available", { url: info.url });
         return;
     }
 
     if (current && compareVersions(current, latest) > 0) {
-        setAppUpdateState(box, "prerelease", { text: `You're running pre-release ${formatVersion(current)}` });
+        setAppUpdateState(box, "prerelease");
         return;
     }
 
-    setAppUpdateState(box, "current", {
-        text: `You're running the latest version (${latestLabel})`,
-    });
+    setAppUpdateState(box, "current");
 }
 
 function markUpdateCheckUnavailable(cells, appBox) {

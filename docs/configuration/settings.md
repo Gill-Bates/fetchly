@@ -248,8 +248,7 @@ Read-only panels.
 | Panel | Shows |
 |---|---|
 | System information | Storage, CPU, memory, and uptime of the host; on phones also the job statistics |
-| Components | Installed versions of yt-dlp, yt-dlp-ejs, deno, ffmpeg, and WaveSurfer.js, with update status |
-| Fetchly updates | Running and latest fetchly version; the refresh button checks again |
+| Components | Running and latest fetchly version with a button that checks again, then the installed versions of yt-dlp, yt-dlp-ejs, deno, ffmpeg, and WaveSurfer.js, each with update status |
 | Changelog | The release notes of the installed version |
 
 ### Update checks

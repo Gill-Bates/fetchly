@@ -155,17 +155,17 @@ test("the badge classes share one geometry rule and define a colour per state", 
     assert.doesNotMatch(css, /\.settings-update-status\[data-state="[a-z]+"\][^{]*\{[^}]*padding/);
 });
 
-test("the fetchly update card has one status message, plain version values and an icon refresh action", () => {
-    const card = template.match(/<section class="ui-card h-100 settings-update-card"[\s\S]*?<\/section>/)?.[0];
-    assert.ok(card, "Fetchly update card is missing");
-    assert.match(card, /<h3[^>]*>Fetchly updates<\/h3>/);
-    assert.match(card, /data-app-update-refresh aria-label="Check for updates"/);
-    assert.equal((card.match(/data-app-update-status/g) || []).length, 1);
-    assert.match(card, /data-app-update-current>/);
-    assert.match(card, /data-app-update-latest>/);
-    assert.doesNotMatch(card, /settings-version-badge|settings-app-update-badge/);
-    assert.match(card, /data-app-update-link[^>]*\bhidden\b/);
-    assert.match(css, /\.settings-update-card-header button \{[^}]*width: var\(--control-height\);[^}]*height: var\(--control-height\)/s);
+test("the fetchly check is the first component row and keeps its update hooks", () => {
+    const list = template.match(/<dl class="settings-info-row-group">\s*<div class="settings-info-row settings-app-update"[\s\S]*?<\/dl>/)?.[0];
+    assert.ok(list, "Fetchly row is not the first component row");
+    const row = list.slice(0, list.indexOf('data-update-component="ytdlp"'));
+    assert.match(row, /<dt>Fetchly<\/dt>/);
+    assert.match(row, /data-app-update-refresh aria-label="Check for updates"/);
+    assert.equal((row.match(/data-app-update-status/g) || []).length, 1);
+    assert.match(row, /data-app-update-current>/);
+    assert.match(row, /data-app-update-latest>/);
+    assert.match(row, /data-app-update-link[^>]*\bhidden\b/);
+    assert.doesNotMatch(template, /settings-update-card/);
 });
 
 test("only the loading and checking states animate; the update-available icon never rotates", () => {

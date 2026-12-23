@@ -1506,41 +1506,37 @@ html body .text-muted {
     overflow-wrap: anywhere;
 }
 
-/* Fetchly self-update card (Settings → System) */
-.settings-update-card,
 .settings-speedtest-card {
     padding: 0;
 }
 
-.settings-update-card-header {
+.settings-speedtest-card .form-switch {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    margin: 0;
 }
 
-.settings-update-card-header>.d-flex {
-    min-width: 0;
-    flex: 1 1 auto;
+.settings-speedtest-card .form-switch>* {
+    margin-top: 0;
+    margin-bottom: 0;
 }
 
-.settings-update-card-header button {
+.settings-app-update-aside {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.settings-grid .settings-app-update .btn-icon {
     flex-shrink: 0;
     width: var(--control-height);
     height: var(--control-height);
     min-width: var(--control-height);
     min-height: var(--control-height);
-}
-
-.settings-update-card-header .icon-inline {
-    font-size: 19px;
-}
-
-.settings-app-update {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
 }
 
 .settings-app-update-status {
@@ -1549,15 +1545,9 @@ html body .text-muted {
     gap: var(--space-2);
     width: fit-content;
     min-width: 0;
-    min-height: 1.5rem;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    margin: 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
-    font-weight: 500;
+    font-size: 0.75rem;
+    font-weight: 600;
     overflow-wrap: anywhere;
 }
 
@@ -1579,35 +1569,17 @@ html body .text-muted {
 }
 
 .settings-app-update-versions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
-    margin: 0;
-}
-
-.settings-app-update-version {
+    grid-column: 1;
+    grid-row: 2;
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-width: 0;
-}
-
-.settings-app-update-version dt {
-    color: var(--text-hint);
-    font-size: 0.875rem;
-    font-weight: 500;
-}
-
-.settings-app-update-version dd {
-    margin: 0;
-    color: var(--text-strong);
-    font-size: 1.5rem;
-    font-weight: 700;
-    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-align: left;
 }
 
 .settings-app-update-link {
-    align-self: flex-start;
     color: var(--primary-text);
     text-decoration: underline;
     text-underline-offset: 0.2em;
@@ -1662,10 +1634,6 @@ html body .text-muted {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.settings-grid--stacked {
-    grid-template-columns: minmax(0, 1fr);
-}
-
 .settings-grid-item--titled {
     flex-direction: column;
     min-width: 0;
@@ -1681,12 +1649,34 @@ html body .text-muted {
 
 .speedtest-results {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-    column-gap: var(--space-5);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-4);
 }
 
-.speedtest-results > .settings-info-row {
+.speedtest-metric--wide2 {
+    grid-column: span 2;
+}
+
+.speedtest-metric {
+    min-width: 0;
+    padding: var(--space-1) 0;
     border-top: 1px solid var(--border);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.speedtest-metric--wide {
+    grid-column: 1 / -1;
+}
+
+.speedtest-metric dt {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.speedtest-metric dd {
+    margin: 0;
 }
 
 .settings-grid .ui-card {
@@ -6390,6 +6380,116 @@ td:last-child {
     .changelog-content:not(:has(details[open])) {
         max-height: none;
         overflow-y: visible;
+    }
+}
+
+/* Desktop: the System tab fits the viewport and the changelog takes the remaining height.
+   Shorter windows keep normal page scrolling, so nothing gets squeezed. */
+@media (min-width: 992px) and (min-height: 680px) {
+    .app-root--settings:has(#settingsSystemPanel.active) .app-shell {
+        height: 100dvh;
+    }
+
+    .app-root--settings:has(#settingsSystemPanel.active) :is(.app-main, .settings-page, #settingsForm, #settingsTabContent, #settingsSystemPanel, .settings-changelog, .settings-changelog-card) {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .app-root--settings:has(#settingsSystemPanel.active) .app-main {
+        padding-top: var(--space-4);
+        padding-bottom: var(--space-4);
+        overflow-y: auto;
+    }
+
+    .app-root--settings:has(#settingsSystemPanel.active) .settings-tabs {
+        margin-bottom: var(--space-3) !important;
+    }
+
+    #settingsSystemPanel .settings-panel-title {
+        margin-bottom: var(--space-2) !important;
+    }
+
+    #settingsSystemPanel .stat-card {
+        min-height: 0;
+        padding: var(--space-2);
+    }
+
+    #settingsSystemPanel .stat-value {
+        font-size: 1.6rem;
+    }
+
+    #settingsSystemPanel .stat-label {
+        margin-top: 0;
+    }
+
+    #settingsSystemPanel :is(.settings-info-row, .settings-info-row:has(.settings-version-cell)) {
+        min-height: 0;
+        padding: var(--space-1) 0;
+    }
+
+    .app-root--settings:has(#settingsSystemPanel.active) .settings-tabs {
+        flex: 0 0 auto;
+    }
+
+    #settingsSystemPanel .settings-info-row:has(.settings-version-cell) {
+        grid-template-columns: 9rem minmax(0, 1fr) auto;
+        grid-template-rows: auto;
+        align-items: center;
+    }
+
+    #settingsSystemPanel .settings-info-row:has(.settings-version-cell) > dt {
+        grid-row: 1;
+        align-self: center;
+    }
+
+    #settingsSystemPanel .settings-version-cell > :is(.settings-version-badge, .settings-app-update-versions) {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: center;
+    }
+
+    #settingsSystemPanel .settings-version-cell > :is(.settings-update-badge, .settings-update-status, .settings-app-update-aside) {
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    #settingsSystemPanel .settings-app-update .btn-icon {
+        width: 2rem;
+        height: 2rem;
+        min-width: 2rem;
+        min-height: 2rem;
+    }
+
+    #settingsSystemPanel .settings-speedtest-card .ui-card-header {
+        padding-block: var(--space-2);
+    }
+
+    #settingsSystemPanel .speedtest-results {
+        margin-top: 0 !important;
+    }
+
+    #settingsSystemPanel .speedtest-metric {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: var(--space-2);
+    }
+
+    #settingsSystemPanel .stat-card {
+        flex-flow: row wrap;
+        column-gap: var(--space-3);
+    }
+
+    #settingsSystemPanel .settings-changelog {
+        margin-top: var(--space-3);
+        min-height: 9rem;
+    }
+
+    #settingsSystemPanel .changelog-content {
+        flex: 1 1 0;
+        max-height: none;
     }
 }
 

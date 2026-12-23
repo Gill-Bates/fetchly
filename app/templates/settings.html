@@ -15,7 +15,7 @@
 
 {% from "macros/stats.html" import dashboard_stats_row %}
 
-<div>
+<div class="settings-page">
     <ul class="nav settings-tabs mb-4" id="settingsTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active" id="settingsGeneralTab" data-bs-toggle="tab"
@@ -979,6 +979,32 @@
                             <div>
                                 <div class="settings-section">
                                     <dl class="settings-info-row-group">
+                                        <div class="settings-info-row settings-app-update" data-app-update
+                                            data-current-version="{{ VERSION | e }}" data-app-update-state="loading">
+                                            <dt>Fetchly</dt>
+                                            <dd class="settings-version-cell">
+                                                <span class="settings-app-update-aside">
+                                                    <span class="settings-app-update-status" role="status"
+                                                        aria-live="polite" data-app-update-status>
+                                                        <span class="material-symbols-outlined icon-inline"
+                                                            aria-hidden="true" data-app-update-icon>progress_activity</span>
+                                                        <span data-app-update-text>Checking…</span>
+                                                    </span>
+                                                    <button class="btn btn-icon btn-outline-secondary" type="button"
+                                                        data-app-update-refresh aria-label="Check for updates"
+                                                        title="Check for updates">
+                                                        <span class="material-symbols-outlined icon-inline"
+                                                            aria-hidden="true">refresh</span>
+                                                    </button>
+                                                </span>
+                                                <span class="settings-app-update-versions">
+                                                    <span class="font-monospace" data-app-update-current>v{{ VERSION | e }}</span>
+                                                    <span>latest <span class="font-monospace" data-app-update-latest>–</span></span>
+                                                    <a class="settings-app-update-link" data-app-update-link href="#"
+                                                        target="_blank" rel="noopener noreferrer" hidden>Release notes</a>
+                                                </span>
+                                            </dd>
+                                        </div>
                                         <div class="settings-info-row">
                                             <dt>yt-dlp</dt>
                                             <dd class="settings-version-cell" data-update-component="ytdlp">
@@ -1083,84 +1109,34 @@
                         </div>
                     </div>
                     <div class="settings-grid-item">
-                        <section class="ui-card h-100 settings-update-card" aria-labelledby="update-card-title">
-                            <header class="ui-card-header settings-update-card-header">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="material-symbols-outlined icon-inline"
-                                        aria-hidden="true">system_update</span>
-                                    <h3 class="h6 fw-semibold mb-0" id="update-card-title">Fetchly updates</h3>
-                                </div>
-                                <button class="btn btn-icon btn-outline-secondary" type="button"
-                                    data-app-update-refresh aria-label="Check for updates" title="Check for updates">
-                                    <span class="material-symbols-outlined icon-inline"
-                                        aria-hidden="true">refresh</span>
-                                </button>
-                            </header>
-                            <div class="ui-card-body">
-                                <div class="settings-app-update" data-app-update
-                                    data-current-version="{{ VERSION | e }}" data-app-update-state="loading">
-                                    <p class="settings-app-update-status mb-0" role="status" aria-live="polite"
-                                        data-app-update-status>
-                                        <span class="material-symbols-outlined icon-inline"
-                                            aria-hidden="true" data-app-update-icon>progress_activity</span>
-                                        <span data-app-update-text>Checking for updates…</span>
-                                    </p>
-                                    <dl class="settings-app-update-versions">
-                                        <div class="settings-app-update-version">
-                                            <dt>Current</dt>
-                                            <dd data-app-update-current>v{{ VERSION | e }}</dd>
-                                        </div>
-                                        <div class="settings-app-update-version">
-                                            <dt>Latest</dt>
-                                            <dd data-app-update-latest>–</dd>
-                                        </div>
-                                    </dl>
-                                    <a class="settings-app-update-link"
-                                        data-app-update-link href="#" target="_blank" rel="noopener noreferrer" hidden>
-                                        View release on GitHub
-                                    </a>
-                                </div>
-                            </div>
-                        </section>
-                    </div>
-                </div>
-
-                <div class="settings-grid settings-grid--stacked mt-3">
-                    <div class="settings-grid-item">
                         <section class="ui-card h-100 settings-speedtest-card" aria-labelledby="speedtest-card-title" data-speedtest>
-                            <header class="ui-card-header d-flex justify-content-between align-items-center gap-2">
+                            <header class="ui-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="material-symbols-outlined icon-inline"
                                         aria-hidden="true">network_check</span>
                                     <h3 class="h6 fw-semibold mb-0" id="speedtest-card-title">Speedtest</h3>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
-                                    data-speedtest-run {{ '' if speedtest_allowed else 'disabled' }}>
-                                    <span class="material-symbols-outlined icon-inline"
-                                        aria-hidden="true">play_arrow</span>
-                                    Run now
-                                </button>
-                            </header>
-                            <div class="ui-card-body">
-                                <div class="settings-switch-with-hint">
-                                    <div class="form-check form-switch">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="form-check form-switch mb-0"
+                                        title="Measures at start and once a day with LibreSpeed; the server is chosen by latency.">
                                         <input class="form-check-input" type="checkbox" role="switch"
                                             id="speedtestEnabled" name="speedtest_enabled" {{ 'checked' if
                                             settings.speedtest_enabled else '' }} {{ '' if speedtest_allowed else
                                             'disabled' }}>
                                         <label class="form-check-label" for="speedtestEnabled">Scheduled</label>
                                     </div>
-                                    <small class="setting-hint setting-hint--with-icon">
-                                        <span class="material-symbols-outlined setting-hint-icon"
-                                            aria-hidden="true">info</span>
-                                        {% if speedtest_allowed %}
-                                        <span>Measures at start and once a day with LibreSpeed; the server is chosen by
-                                            latency.</span>
-                                        {% else %}
-                                        <span>Disabled by SPEEDTEST_ENABLED.</span>
-                                        {% endif %}
-                                    </small>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
+                                        data-speedtest-run {{ '' if speedtest_allowed else 'disabled' }}>
+                                        <span class="material-symbols-outlined icon-inline"
+                                            aria-hidden="true">play_arrow</span>
+                                        Run now
+                                    </button>
                                 </div>
+                            </header>
+                            <div class="ui-card-body">
+                                {% if not speedtest_allowed %}
+                                <p class="text-muted small mb-0">Disabled by SPEEDTEST_ENABLED.</p>
+                                {% endif %}
                                 <div class="d-flex align-items-center flex-wrap gap-2 mt-3 d-none" data-speedtest-running>
                                     <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
                                     <span role="status" data-speedtest-phase></span>
@@ -1169,19 +1145,19 @@
                                 </div>
                                 <p class="text-warning small mt-3 mb-0 d-none" role="alert" data-speedtest-error></p>
                                 <p class="text-muted small mt-3 mb-0" data-speedtest-empty>No result yet.</p>
-                                <dl class="settings-info-row-group speedtest-results mt-3 mb-0 d-none" data-speedtest-result>
-                                    <div class="settings-info-row"><dt>Download</dt><dd data-speedtest-download></dd></div>
-                                    <div class="settings-info-row"><dt>Upload</dt><dd data-speedtest-upload></dd></div>
-                                    <div class="settings-info-row"><dt>RTT</dt><dd data-speedtest-rtt></dd></div>
-                                    <div class="settings-info-row"><dt>Server</dt>
+                                <dl class="speedtest-results mt-3 mb-0 d-none" data-speedtest-result>
+                                    <div class="speedtest-metric"><dt>Download</dt><dd data-speedtest-download></dd></div>
+                                    <div class="speedtest-metric"><dt>Upload</dt><dd data-speedtest-upload></dd></div>
+                                    <div class="speedtest-metric"><dt>RTT</dt><dd data-speedtest-rtt></dd></div>
+                                    <div class="speedtest-metric speedtest-metric--wide2"><dt>Server</dt>
                                         <dd>
                                             <img class="requester-flag d-none" alt="" data-speedtest-flag>
                                             <span data-speedtest-server></span>
                                             <small class="d-block text-muted" data-speedtest-network></small>
                                         </dd>
                                     </div>
-                                    <div class="settings-info-row"><dt>TLS</dt><dd data-speedtest-tls></dd></div>
-                                    <div class="settings-info-row"><dt>Measured</dt><dd data-speedtest-date></dd></div>
+                                    <div class="speedtest-metric"><dt>TLS</dt><dd data-speedtest-tls></dd></div>
+                                    <div class="speedtest-metric speedtest-metric--wide"><dt>Measured</dt><dd data-speedtest-date></dd></div>
                                 </dl>
                             </div>
                         </section>
