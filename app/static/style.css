@@ -1507,7 +1507,8 @@ html body .text-muted {
 }
 
 /* Fetchly self-update card (Settings → System) */
-.settings-update-card {
+.settings-update-card,
+.settings-speedtest-card {
     padding: 0;
 }
 
@@ -1676,6 +1677,16 @@ html body .text-muted {
 
 .settings-grid-item>.ui-card {
     width: 100%;
+}
+
+.speedtest-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    column-gap: var(--space-5);
+}
+
+.speedtest-results > .settings-info-row {
+    border-top: 1px solid var(--border);
 }
 
 .settings-grid .ui-card {
