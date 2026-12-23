@@ -20,7 +20,7 @@ import logging
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Final, Required, TypedDict
+from typing import Any, Final, Required, TypedDict
 
 from gillbates_geoip import GeoIPConfig, GeoIPDatabases, LogSink
 
@@ -31,6 +31,7 @@ __all__ = [
     "RequesterInfo",
     "auto_update_geoip_databases",
     "build_requester_info",
+    "resolve_server_location",
 ]
 
 # The P3TERX mirror refreshes its GeoLite2 build roughly daily; there is no
@@ -41,6 +42,7 @@ _GEOIP_SUBDIR = "geolite2"
 _CHECK_INTERVAL_HOURS = REFRESH_INTERVAL_SECONDS / 3600 - 1
 # Deadline for one whole download; the City database is about 60 MB.
 _DOWNLOAD_TIMEOUT_SECONDS = 600.0
+_SERVER_DNS_TIMEOUT_SECONDS = 3.0
 
 
 class RequesterInfo(TypedDict, total=False):
@@ -99,6 +101,12 @@ def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
     if provider := geo.get("provider"):
         info["as_org"] = provider
     return info
+
+
+def resolve_server_location(url: str) -> dict[str, Any] | None:
+    """Blocking: country, city and network of a speedtest server URL."""
+    server = _databases().lookup_server_from_url(url, timeout=_SERVER_DNS_TIMEOUT_SECONDS)
+    return dict(server) if server else None
 
 
 async def auto_update_geoip_databases() -> None:

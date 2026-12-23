@@ -22,14 +22,15 @@ from weakref import WeakKeyDictionary
 import httpx2
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from gillbates_speedtest import SpeedtestBusyError, SpeedtestCooldownError
 
 from ..audio.cluster import cluster_bpms
 from ..auth.credentials import normalize_admin_username, validate_admin_password
 from ..auth.rate_limit import get_rate_limit_ip, rate_limit
 from ..auth.session import delete_session_cookie, refresh_session_settings_cache
 from ..integrations.lalal.policy import cached_minutes_left
+from ..runtime import speedtest
 from ..runtime.governor import governor
-from ..runtime.speedtest import last_measurement, speedtest_enabled
 from ..utils.boolean import parse_bool_text
 from ..utils.changelog import get_changelog_html
 from ..utils.cookie_args import cookie_args_for_url
@@ -420,8 +421,7 @@ async def settings_page(request: Request) -> Response:
             "ffmpeg_version": ffmpeg_version,
             "wavesurfer_version": wavesurfer_version,
             "changelog_html": changelog_html,
-            "speedtest_enabled": speedtest_enabled(),
-            "speedtest": last_measurement(),
+            "speedtest_allowed": speedtest.speedtest_allowed(),
             "admin_username": str(settings.get("admin_username", "") or ""),
             "has_admin_credentials": credentials_present,
             "auth_enabled": bool(settings.get("enable_authentication", False)),
@@ -431,6 +431,20 @@ async def settings_page(request: Request) -> Response:
             "csrf_token": get_csrf_token(request),
         },
     )
+
+
+@router.post("/api/speedtest/run", status_code=202, dependencies=[Depends(rate_limit("5/minute"))])
+async def api_run_speedtest(_user: str = Depends(require_user)) -> dict[str, bool]:
+    """Start a measurement now; progress arrives on /api/speedtest/events."""
+    if not speedtest.speedtest_allowed():
+        raise HTTPException(status_code=409, detail="Speedtest is disabled by SPEEDTEST_ENABLED")
+    try:
+        await speedtest.start_manual_run()
+    except SpeedtestBusyError:
+        raise HTTPException(status_code=409, detail="Speedtest already in progress") from None
+    except SpeedtestCooldownError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
+    return {"started": True}
 
 
 @router.get("/api/updates", dependencies=[Depends(rate_limit("30/minute"))])
@@ -1129,6 +1143,7 @@ async def api_set_settings(
 
     _stage_bool_setting(payload, settings_to_update, "download_auto_start")
     _stage_bool_setting(payload, settings_to_update, "embed_video_metadata")
+    _stage_bool_setting(payload, settings_to_update, "speedtest_enabled")
 
     for key, (min_value, max_value) in SETTING_INT_BOUNDS.items():
         if key in payload:
@@ -1212,6 +1227,10 @@ async def api_set_settings(
                 refresh_session_settings_cache,
                 session_version_floor=session_version_floor,
             )
+            if "speedtest_enabled" in settings_to_update and _parse_bool(
+                settings_to_update["speedtest_enabled"], "speedtest_enabled"
+            ) != current_settings.get("speedtest_enabled"):
+                speedtest.reschedule()
 
         auth_is_enabled = want_authentication if want_authentication is not None else auth_was_enabled
         # Only bounce to the login page when there is actually a login to

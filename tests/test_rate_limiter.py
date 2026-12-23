@@ -184,6 +184,8 @@ class RateLimitedRoutesTests(WebAppTestCase):
 
 
 _EXPECTED_LIMITED_ROUTES = {
+    ("GET", "/api/speedtest/events", "30/minute"),
+    ("POST", "/api/speedtest/run", "5/minute"),
     ("GET", "/api/cookies", "30/minute"),
     ("DELETE", "/api/cookies/{platform}", "10/minute"),
     ("POST", "/api/cookies/{platform}", "10/minute"),

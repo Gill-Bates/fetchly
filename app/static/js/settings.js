@@ -9,6 +9,7 @@ import { openCookiePasteDialog } from "./cookie-paste.js";
 import { fetchStats, toErrorMessage } from "./api.js";
 import { EMPTY_VALUE, createLatestGuard, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
 import { UPDATE_STATE_VIEW, applyUpdateBadge, renderUpdateState } from "./update-status.js";
+import { bindSpeedtest } from "./speedtest.js";
 import { MAX_LOGO_BYTES, logoFileKind, prepareLogoUpload } from "./watermark-logo.js";
 
 const AUTO_SAVE_DELAY_MS = 800;
@@ -225,6 +226,7 @@ const watermarkCostEl = document.querySelector('[data-role="watermark-cost"]');
 const videoWatermarkEl = document.getElementById("videoWatermark");
 const enableJobHistoryEl = document.getElementById("enableJobHistory");
 const downloadAutoStartEl = document.getElementById("downloadAutoStart");
+const speedtestEnabledEl = document.getElementById("speedtestEnabled");
 const embedVideoMetadataEl = document.getElementById("embedVideoMetadata");
 const enableAuthenticationEl = document.getElementById("enableAuthentication");
 const retentionDaysEl = document.getElementById("retentionDays");
@@ -636,6 +638,7 @@ function validateSettings() {
             session_max_days: sessionMaxDays,
             public_hostname: publicHostname,
             download_output_mode: outputMode,
+            ...(speedtestEnabledEl && { speedtest_enabled: speedtestEnabledEl.checked }),
             ...(platformToggles.length && {
                 disabled_platforms: platformToggles.filter((toggle) => !toggle.checked).map((toggle) => toggle.value),
             }),
@@ -1198,6 +1201,7 @@ window.addEventListener("pageshow", (event) => {
 const AUTO_SAVE_INPUT_SELECTOR = [
     '[name="download_concurrent_fragments"]',
     '[name="video_watermark"]',
+    '[name="speedtest_enabled"]',
     '[name="lalalaai_duration_guard"]',
     '[name="download_worker_count"]',
     '[name="download_timeout_minutes"]',
@@ -2391,6 +2395,7 @@ function init() {
     void loadCookieStatuses();
     bindPasswordVisibilityToggles();
     bindHostStats();
+    bindSpeedtest();
     formEl.addEventListener("submit", (event) => {
         event.preventDefault();
     });

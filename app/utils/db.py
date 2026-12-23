@@ -147,6 +147,7 @@ _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     # instead of waiting for the user to click Download. Applies to newly
     # submitted jobs only, mirroring enable_job_history above.
     "download_auto_start": "true",
+    "speedtest_enabled": "true",
     "embed_video_metadata": "true",
     "login_required": "false",
     # Off on a fresh install, and no credentials exist to go with it. The admin
@@ -314,6 +315,7 @@ _INTERNAL_SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
         "session_version",
         "statistics_reset_at",
         "statistics_reset_excluded_ids",
+        "speedtest_last_result",
     }
 )
 _SECRET_SETTINGS_KEYS: Final[frozenset[str]] = frozenset({"lalalaai_auth_key"})
@@ -391,6 +393,7 @@ _SETTINGS_TYPES: Final[dict[str, Callable[[object], Any]]] = {
     "disabled_platforms": _parse_disabled_platforms,
     "enable_job_history": _parse_bool,
     "download_auto_start": _parse_bool,
+    "speedtest_enabled": _parse_bool,
     "embed_video_metadata": _parse_bool,
     "statistics_reset_at": str,
     "login_required": _parse_bool,

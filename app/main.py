@@ -62,7 +62,7 @@ from .routes.share import init_share
 from .routes.trim import init_trim
 from .runtime.governor import GovernorConfig, governor
 from .runtime.gunicorn_logging import install_access_log_filter
-from .runtime.speedtest import speedtest_daemon, speedtest_enabled
+from .runtime.speedtest import cancel_manual_run, restore_last_result, speedtest_allowed, speedtest_daemon
 from .utils.assets import VersionedStaticFiles, asset_url
 from .utils.cookies import ensure_data_cookies_dir
 from .utils.db import (
@@ -464,7 +464,8 @@ async def lifespan(app: FastAPI):
             ("download_backlog_daemon", _download_backlog_daemon),
             ("session_settings_refresh_daemon", _session_settings_refresh_daemon),
         )
-        if speedtest_enabled():
+        await asyncio.to_thread(restore_last_result)
+        if speedtest_allowed():
             background_factories += (("speedtest_daemon", speedtest_daemon),)
         supervisor = ServiceSupervisor()
         for name, factory in background_factories:
@@ -516,6 +517,7 @@ async def lifespan(app: FastAPI):
                     "stop background services",
                     lambda: supervisor.stop(timeout=0, cancel_timeout=2.0),
                 )
+            await cleanup_async("cancel manual speedtest", cancel_manual_run)
             if analysis_workers_started:
                 await cleanup_async(
                     "stop analysis workers",

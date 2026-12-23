@@ -4,15 +4,18 @@
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 
-"""Speedtest scheduling: at start, daily, with a sooner retry; no network."""
+"""Speedtest scheduling, switching off and live state; no network."""
 
 import asyncio
 import tempfile
-import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from gillbates_speedtest import SpeedtestBusyError
+
 from app.runtime import speedtest
+from app.utils.db import set_settings
+from tests._support import IsolatedDbTestCase, WebAppTestCase
 
 _OK = {
     "status": "ok",
@@ -24,35 +27,80 @@ _OK = {
 }
 
 
-class SpeedtestTests(unittest.TestCase):
+class SpeedtestTests(IsolatedDbTestCase):
     def setUp(self) -> None:
+        super().setUp()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         patcher = patch.object(speedtest, "get_data_dir", lambda: Path(tmp.name))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(setattr, speedtest, "_last_measurement", None)
+        self.addCleanup(setattr, speedtest, "_last", None)
 
     def test_measures_at_start_then_retries_sooner_than_the_daily_interval(self) -> None:
-        sleeps: list[float] = []
+        delays: list[float | None] = []
 
-        async def sleep(seconds: float) -> None:
-            sleeps.append(seconds)
-            if len(sleeps) == 2:
+        async def sleep(_wake, delay):
+            delays.append(delay)
+            if len(delays) == 2:
                 raise asyncio.CancelledError
 
         run = AsyncMock(side_effect=[{"status": "error", "reason": "offline"}, _OK])
         with (
             patch.object(speedtest, "run_speedtest", run),
-            patch.object(speedtest.asyncio, "sleep", sleep),
+            patch.object(speedtest, "_sleep_until_rescheduled", sleep),
             self.assertRaises(asyncio.CancelledError),
         ):
             asyncio.run(speedtest.speedtest_daemon())
 
-        self.assertEqual(sleeps, [speedtest.RETRY_DELAY_SECONDS, speedtest.INTERVAL_SECONDS])
-        self.assertEqual(speedtest.last_measurement().download_mbit, 100.0)
+        self.assertEqual(delays, [speedtest.RETRY_DELAY_SECONDS, speedtest.INTERVAL_SECONDS])
+        self.assertEqual(speedtest.snapshot()["result"]["download_mbit"], 100.0)
+
+    def test_the_setting_stops_scheduled_measurements(self) -> None:
+        set_settings({"speedtest_enabled": False})
+        run = AsyncMock()
+
+        async def scenario() -> None:
+            task = asyncio.create_task(speedtest.speedtest_daemon())
+            await asyncio.sleep(0.2)
+            task.cancel()
+
+        with patch.object(speedtest, "run_speedtest", run):
+            asyncio.run(scenario())
+        run.assert_not_awaited()
+
+    def test_publishes_progress_and_keeps_the_result_across_restarts(self) -> None:
+        states: list[dict] = []
+        previous = speedtest._publisher
+        speedtest.set_publisher(states.append)
+        self.addCleanup(speedtest.set_publisher, previous)
+
+        async def run(*, progress_callback, country_resolver):
+            await progress_callback({"phase": "download", "progress": 0.5, "message": "", "detail": {"mbps": 90.0}})
+            return _OK
+
+        with patch.object(speedtest, "run_speedtest", run):
+            self.assertTrue(asyncio.run(speedtest.measure()))
+
+        self.assertEqual([state["running"] for state in states], [True, True, False])
+        self.assertEqual(states[1]["progress"]["mbps"], 90.0)
+        speedtest._last = None
+        speedtest.restore_last_result()
+        self.assertEqual(speedtest.snapshot()["result"]["upload_mbit"], 40.0)
 
     def test_the_environment_switches_it_off(self) -> None:
         for value, expected in (("false", False), ("0", False), ("true", True), ("", True)):
             with patch.dict("os.environ", {"SPEEDTEST_ENABLED": value}):
-                self.assertIs(speedtest.speedtest_enabled(), expected, value)
+                self.assertIs(speedtest.speedtest_allowed(), expected, value)
+
+
+class SpeedtestRouteTests(WebAppTestCase):
+    def test_a_manual_run_is_refused_while_disabled_or_busy(self) -> None:
+        headers = {"X-CSRF-Token": self._csrf()}
+        self.assertEqual(self.client.post("/api/speedtest/run", headers=headers).status_code, 409)
+        with (
+            patch.object(speedtest, "speedtest_allowed", lambda: True),
+            patch.object(speedtest, "start_manual_run", AsyncMock(side_effect=[None, SpeedtestBusyError("busy")])),
+        ):
+            self.assertEqual(self.client.post("/api/speedtest/run", headers=headers).status_code, 202)
+            self.assertEqual(self.client.post("/api/speedtest/run", headers=headers).status_code, 409)

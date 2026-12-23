@@ -1,5 +1,5 @@
 ## [2.0.0] - 202x-xx-xx
-- ``New`` A speedtest runs at startup and once a day; Settings → System shows the latest result. Set `SPEEDTEST_ENABLED=false` to switch it off.
+- ``New`` A speedtest runs at startup and once a day; Settings → System shows the latest result with live progress, a "Run now" button and a "Scheduled" switch. `SPEEDTEST_ENABLED=false` disables it entirely.
 - ``New`` Download public episodes and tracks from Apple Podcasts, SoundCloud, Mixcloud and Bandcamp.
 - ``New`` Download public videos from Vimeo, Dailymotion, Reddit, X and Twitch. Multi-video posts default to the first video.
 - ``New`` Choose H.265/HEVC video output in Settings → Processing.

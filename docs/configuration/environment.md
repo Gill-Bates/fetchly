@@ -65,12 +65,13 @@ for compatibility with images that set them.
 fetchly measures the bandwidth of its host at application start and once a day with
 [`librespeed-cli`](https://github.com/librespeed/speedtest-cli) against public LibreSpeed servers.
 Each run uses bandwidth on your line, and the server sees your public IP address. A failed run is
-retried after 15 minutes. The latest result is shown in Settings → System and written to the log; it
-is not kept across restarts.
+retried after 15 minutes. Settings → System shows the latest result, which is kept across restarts,
+with live progress and a "Run now" button. Its "Scheduled" switch turns off only the start and daily
+runs.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SPEEDTEST_ENABLED` | `true` | Set to `false` to switch the measurement off |
+| `SPEEDTEST_ENABLED` | `true` | Set to `false` to disable scheduled and manual measurements |
 
 The container image ships the binary. Outside Docker, install it as `/usr/local/bin/librespeed-cli`
 or `/usr/bin/librespeed-cli`.
