@@ -869,14 +869,14 @@ async function detectLoginRequired() {
     }
 }
 
-/** Path of the Server-Sent Events stream, the one deliberately endless request. */
-const EVENT_STREAM_PATH = '/events';
+/** Server-Sent Events streams the pages close on purpose: endless requests by design. */
+const EVENT_STREAM_PATHS = new Set(['/events', '/api/speedtest/events']);
 
 /**
  * Whether a request failure is just the SSE stream being closed.
  *
  * Kept as its own predicate so the two halves stay separable: the endpoint has
- * to be the event stream *and* the reason has to be a cancellation. Each engine
+ * to be an event stream *and* the reason has to be a cancellation. Each engine
  * phrases the cancellation differently, so the wording is matched rather than
  * enumerated per browser.
  * @param {{url?: string, error?: string}} entry
@@ -892,7 +892,7 @@ function isEventStreamCancellation(entry) {
     } catch {
         return false;
     }
-    if (path !== EVENT_STREAM_PATH) return false;
+    if (!EVENT_STREAM_PATHS.has(path)) return false;
 
     return /aborted|cancell?ed|NS_BINDING_ABORTED|ERR_ABORTED/i.test(entry?.error || '');
 }

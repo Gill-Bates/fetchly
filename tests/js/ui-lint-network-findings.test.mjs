@@ -27,11 +27,13 @@ test("each engine's wording for a cancelled stream is recognized", () => {
         "NS_BINDING_ABORTED",               // firefox
         "The operation was aborted",
     ]) {
-        assert.equal(
-            isEventStreamCancellation({ url: `${BASE}/events`, error }),
-            true,
-            `not recognized: ${error}`,
-        );
+        for (const path of ["/events", "/api/speedtest/events"]) {
+            assert.equal(
+                isEventStreamCancellation({ url: `${BASE}${path}`, error }),
+                true,
+                `not recognized: ${path} ${error}`,
+            );
+        }
     }
 });
 
@@ -42,18 +44,20 @@ test("a stream that genuinely failed is still reported", () => {
         "net::ERR_NAME_NOT_RESOLVED",
         "socket hang up",
     ]) {
-        assert.equal(
-            isEventStreamCancellation({ url: `${BASE}/events`, error }),
-            false,
-            `wrongly suppressed: ${error}`,
-        );
+        for (const path of ["/events", "/api/speedtest/events"]) {
+            assert.equal(
+                isEventStreamCancellation({ url: `${BASE}${path}`, error }),
+                false,
+                `wrongly suppressed: ${path} ${error}`,
+            );
+        }
     }
 });
 
-test("only the event stream endpoint is exempt", () => {
+test("only the event stream endpoints are exempt", () => {
     // A cancelled API call is not the same thing: those are finite requests, so
     // a cancellation there is a real finding.
-    for (const path of ["/api/jobs", "/api/settings", "/", "/eventsomething", "/events/extra"]) {
+    for (const path of ["/api/jobs", "/api/settings", "/", "/eventsomething", "/events/extra", "/api/speedtest/run"]) {
         assert.equal(
             isEventStreamCancellation({ url: `${BASE}${path}`, error: "net::ERR_ABORTED" }),
             false,
