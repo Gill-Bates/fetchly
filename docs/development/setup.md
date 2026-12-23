@@ -42,7 +42,7 @@ as satisfied and takes everything else from PyPI. The last command fails when a 
 build slipped in.
 
 `gillbates-country-flags`, `gillbates-geoip`, `gillbates-github-release-checker`,
-`gillbates-lalal-ai`, `gillbates-logging` and `gillbates-shutdown-handler` are compiled packages from the private
+`gillbates-lalal-ai`, `gillbates-logging`, `gillbates-shutdown-handler` and `gillbates-speedtest` are compiled packages from the private
 `Gill-Bates/python-libraries` repository, installed by git tag. The `pip install` above needs
 GitHub read access to it (a git credential helper or SSH-rewritten URL). CI builds the wheels
 once per run and architecture from the commits in `uv.lock` (`docker/Dockerfile.wheels`, using the

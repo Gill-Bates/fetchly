@@ -29,15 +29,15 @@ from .fs import get_data_dir
 __all__ = [
     "REFRESH_INTERVAL_SECONDS",
     "RequesterInfo",
+    "auto_update_geoip_databases",
     "build_requester_info",
-    "ensure_geoip_databases_async",
 ]
 
 # The P3TERX mirror refreshes its GeoLite2 build roughly daily; there is no
 # point checking more often than that.
 REFRESH_INTERVAL_SECONDS: Final = 86_400
 _GEOIP_SUBDIR = "geolite2"
-# Below the daemon's interval, so its next run is never skipped as still fresh.
+# Below the update interval, so the next run is never skipped as still fresh.
 _CHECK_INTERVAL_HOURS = REFRESH_INTERVAL_SECONDS / 3600 - 1
 # Deadline for one whole download; the City database is about 60 MB.
 _DOWNLOAD_TIMEOUT_SECONDS = 600.0
@@ -101,13 +101,9 @@ def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
     return info
 
 
-async def ensure_geoip_databases_async() -> dict[str, bool]:
-    """Download or refresh the databases off the event loop.
-
-    Raises:
-        gillbates_geoip.GeoIPUnavailableError: A database has never been available.
-    """
+async def auto_update_geoip_databases() -> None:
+    """Refresh the databases now and then daily until cancelled; failures are logged and retried."""
     databases = _databases()
-    directory = databases.directory()
-    directory.chmod(0o700)
-    return await databases.ensure_async()
+    databases.directory().chmod(0o700)
+    # No jitter: a shortened interval would be skipped as still fresh.
+    await databases.auto_update(REFRESH_INTERVAL_SECONDS / 3600, jitter=0.0)

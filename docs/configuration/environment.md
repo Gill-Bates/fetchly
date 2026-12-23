@@ -60,6 +60,21 @@ for compatibility with images that set them.
 | `ACCESS_LOG_FORMAT` | `[%(t)s] %(h)s "%(r)s" %(s)s %(b)s` | Gunicorn access-log format (container) |
 | `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` | `10` | Graceful shutdown budget in seconds for `python run.py` |
 
+## Speedtest
+
+fetchly measures the bandwidth of its host at application start and once a day with
+[`librespeed-cli`](https://github.com/librespeed/speedtest-cli) against public LibreSpeed servers.
+Each run uses bandwidth on your line, and the server sees your public IP address. A failed run is
+retried after 15 minutes. The latest result is shown in Settings → System and written to the log; it
+is not kept across restarts.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SPEEDTEST_ENABLED` | `true` | Set to `false` to switch the measurement off |
+
+The container image ships the binary. Outside Docker, install it as `/usr/local/bin/librespeed-cli`
+or `/usr/bin/librespeed-cli`.
+
 !!! danger "`WORKERS` must stay at 1"
     The job queue and the SSE subscriber registry are process-local. A second worker
     means duplicate job processing and clients subscribed to a process that never sees

@@ -326,6 +326,7 @@ dependencies = [
     { name = "gillbates-lalal-ai" },
     { name = "gillbates-logging" },
     { name = "gillbates-shutdown-handler" },
+    { name = "gillbates-speedtest" },
     { name = "gillbates-sqlite-toolkit" },
     { name = "gillbates-watchdog" },
     { name = "gunicorn" },
@@ -363,14 +364,15 @@ requires-dist = [
     { name = "essentia", specifier = "==2.1b6.dev1438" },
     { name = "fastapi", specifier = "==0.168.1" },
     { name = "gillbates-auth-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fauth-toolkit&rev=gillbates-auth-toolkit-v0.3.0" },
-    { name = "gillbates-country-flags", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.1" },
+    { name = "gillbates-country-flags", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.2" },
     { name = "gillbates-geoip", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgeoip&rev=gillbates-geoip-v0.17.0" },
-    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.3" },
+    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.4" },
     { name = "gillbates-lalal-ai", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flalal-ai&rev=gillbates-lalal-ai-v0.1.2" },
-    { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.2" },
-    { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.2" },
+    { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.3" },
+    { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.3" },
+    { name = "gillbates-speedtest", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fspeedtest&rev=gillbates-speedtest-v0.16.2" },
     { name = "gillbates-sqlite-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.0" },
-    { name = "gillbates-watchdog", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.0" },
+    { name = "gillbates-watchdog", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.1" },
     { name = "gunicorn", specifier = "==27.0.1" },
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "jinja2", specifier = "==3.1.6" },
@@ -466,8 +468,8 @@ dependencies = [
 
 [[package]]
 name = "gillbates-country-flags"
-version = "0.6.1"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.1#bea0df044907146c123e84f64ef985445e2f8ba7" }
+version = "0.6.2"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.2#cc8640e73db981ed620057ba0415639d3954c348" }
 
 [[package]]
 name = "gillbates-geoip"
@@ -479,8 +481,8 @@ dependencies = [
 
 [[package]]
 name = "gillbates-github-release-checker"
-version = "0.3.3"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.3#4978adb095edc11f59c9659eda96b69f81004658" }
+version = "0.3.4"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.4#cc8640e73db981ed620057ba0415639d3954c348" }
 
 [[package]]
 name = "gillbates-lalal-ai"
@@ -492,13 +494,18 @@ dependencies = [
 
 [[package]]
 name = "gillbates-logging"
-version = "0.17.2"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.2#9b067bc020a056fa04c8ac68bbd719c6eb557b40" }
+version = "0.17.3"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.3#5d5b1166d2b71b0272aadcc9cac538e264149bfd" }
 
 [[package]]
 name = "gillbates-shutdown-handler"
-version = "0.15.2"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.2#bea0df044907146c123e84f64ef985445e2f8ba7" }
+version = "0.15.3"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.3#cc8640e73db981ed620057ba0415639d3954c348" }
+
+[[package]]
+name = "gillbates-speedtest"
+version = "0.16.2"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fspeedtest&rev=gillbates-speedtest-v0.16.2#5d5b1166d2b71b0272aadcc9cac538e264149bfd" }
 
 [[package]]
 name = "gillbates-sqlite-toolkit"
@@ -507,8 +514,8 @@ source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirector
 
 [[package]]
 name = "gillbates-watchdog"
-version = "0.2.0"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.0#64f7539d2d11edd61145b1177b536105b739ad8e" }
+version = "0.2.1"
+source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.1#cc8640e73db981ed620057ba0415639d3954c348" }
 
 [[package]]
 name = "gunicorn"

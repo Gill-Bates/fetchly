@@ -975,6 +975,32 @@
 
                 <div class="settings-grid">
                     <div class="settings-grid-item">
+                        <section class="ui-card h-100" aria-labelledby="speedtest-card-title">
+                            <header class="ui-card-header">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="material-symbols-outlined icon-inline"
+                                        aria-hidden="true">network_check</span>
+                                    <h3 class="h6 fw-semibold mb-0" id="speedtest-card-title">Speedtest</h3>
+                                </div>
+                            </header>
+                            <div class="ui-card-body">
+                                {% if speedtest %}
+                                <dl class="settings-info-row-group">
+                                    <div class="settings-info-row"><dt>Download</dt><dd>{{ speedtest.download_mbit }} Mbit/s</dd></div>
+                                    <div class="settings-info-row"><dt>Upload</dt><dd>{{ speedtest.upload_mbit }} Mbit/s</dd></div>
+                                    <div class="settings-info-row"><dt>Ping / jitter</dt><dd>{{ speedtest.ping_ms }} / {{ speedtest.jitter_ms }} ms</dd></div>
+                                    <div class="settings-info-row"><dt>Server</dt><dd>{{ speedtest.server or "unknown" }}</dd></div>
+                                    <div class="settings-info-row"><dt>Measured</dt><dd>{{ speedtest.measured_at.strftime("%Y-%m-%d %H:%M UTC") }}</dd></div>
+                                </dl>
+                                {% elif speedtest_enabled %}
+                                <p class="mb-0">No result yet.</p>
+                                {% else %}
+                                <p class="mb-0">Speedtest is disabled.</p>
+                                {% endif %}
+                            </div>
+                        </section>
+                    </div>
+                    <div class="settings-grid-item">
                         <div class="ui-card h-100">
                             <div>
                                 <div class="settings-section">

@@ -224,6 +224,7 @@ jobs:
           mkdir -p "$AUDIT_OUTPUT_DIR"
           FETCHLY_SECRET_KEY="$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
           export FETCHLY_SECRET_KEY
+          export SPEEDTEST_ENABLED=false
           export HOST=127.0.0.1
           export PORT=8000
           export LOG_LEVEL=INFO

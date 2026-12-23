@@ -11,6 +11,24 @@ ARG VCS_REF=dev
 # line the value passed on the command line reaches nothing.
 ARG APT_CACHE_DATE=""
 
+# Upstream librespeed-cli (LGPL-3.0, licence shipped beside it); the Debian package predates --json-stream.
+FROM ${PYTHON_BASE} AS librespeed
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG LIBRESPEED_CLI_VERSION=1.0.15
+ARG LIBRESPEED_CLI_SHA256_AMD64=78c94e6e9cdd69bc4c3fb393ef12a132363a0e9b3f725c5cfd193de5b66e11de
+ARG LIBRESPEED_CLI_SHA256_ARM64=ebba182d9bc9cda28f2e1c3be829d71acd2440d4794b7aa7998ce4e40e8a2f0f
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+        amd64) sha256="$LIBRESPEED_CLI_SHA256_AMD64" ;; \
+        arm64) sha256="$LIBRESPEED_CLI_SHA256_ARM64" ;; \
+        *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    url="https://github.com/librespeed/speedtest-cli/releases/download/v${LIBRESPEED_CLI_VERSION}/librespeed-cli_${LIBRESPEED_CLI_VERSION}_linux_${TARGETARCH}.tar.gz"; \
+    python -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], "/tmp/cli.tar.gz")' "$url"; \
+    echo "$sha256  /tmp/cli.tar.gz" | sha256sum -c -; \
+    mkdir -p /out; \
+    tar -xzf /tmp/cli.tar.gz -C /out librespeed-cli LICENSE
+
 FROM ${PYTHON_BASE} AS ffmpeg
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -312,6 +330,11 @@ RUN echo "APT cache: ${APT_CACHE_DATE}" && \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
+
+# gillbates-speedtest only runs the binary from this trusted location.
+COPY --from=librespeed --chmod=0755 /out/librespeed-cli /usr/local/bin/librespeed-cli
+COPY --from=librespeed --chmod=0444 /out/LICENSE /usr/share/doc/librespeed-cli/LICENSE
+RUN librespeed-cli --version
 
 WORKDIR /app
 

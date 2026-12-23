@@ -62,6 +62,7 @@ from .routes.share import init_share
 from .routes.trim import init_trim
 from .runtime.governor import GovernorConfig, governor
 from .runtime.gunicorn_logging import install_access_log_filter
+from .runtime.speedtest import speedtest_daemon, speedtest_enabled
 from .utils.assets import VersionedStaticFiles, asset_url
 from .utils.cookies import ensure_data_cookies_dir
 from .utils.db import (
@@ -77,8 +78,7 @@ from .utils.db import (
 )
 from .utils.duration import round_seconds
 from .utils.fs import get_data_dir, jobs_dir, thumb_cache_dir
-from .utils.geoip import REFRESH_INTERVAL_SECONDS as GEOIP_REFRESH_INTERVAL_SECONDS
-from .utils.geoip import ensure_geoip_databases_async
+from .utils.geoip import auto_update_geoip_databases
 from .utils.housekeeping import (
     cleanup_expired_jobs,
     cleanup_orphaned_directories,
@@ -252,29 +252,6 @@ async def _housekeeping_daemon() -> None:
                 log.warning("Housekeeping failed: %s", exc)
     except asyncio.CancelledError:
         log.debug("Housekeeping daemon cancelled")
-
-
-async def _geoip_database_daemon() -> None:
-    """Best-effort startup + daily refresh of the GeoLite2 databases.
-
-    Never blocks or fails application startup: the job page's requester tile
-    (app/utils/geoip.py::build_requester_info) simply omits country/ASN
-    data until a first successful download lands the files under
-    DATA_DIR/geolite2.
-    """
-    log = logging.getLogger("fetchly.geoip")
-    try:
-        while True:
-            try:
-                await ensure_geoip_databases_async()
-            except asyncio.CancelledError:
-                raise
-            # A GeoIP refresh failure must not stop the daemon.
-            except Exception as exc:  # noqa: BLE001
-                log.warning("GeoIP database check failed: %s", exc)
-            await asyncio.sleep(GEOIP_REFRESH_INTERVAL_SECONDS)
-    except asyncio.CancelledError:
-        log.debug("GeoIP database daemon cancelled")
 
 
 async def _fill_download_queue() -> None:
@@ -482,11 +459,13 @@ async def lifespan(app: FastAPI):
         background_factories: tuple[tuple[str, Callable[[], Any]], ...] = (
             ("event_broadcaster", lambda: _event_broadcaster(event_queue)),
             ("housekeeping_daemon", _housekeeping_daemon),
-            ("geoip_database_daemon", _geoip_database_daemon),
+            ("geoip_database_daemon", auto_update_geoip_databases),
             ("analysis_backlog_daemon", _analysis_backlog_daemon),
             ("download_backlog_daemon", _download_backlog_daemon),
             ("session_settings_refresh_daemon", _session_settings_refresh_daemon),
         )
+        if speedtest_enabled():
+            background_factories += (("speedtest_daemon", speedtest_daemon),)
         supervisor = ServiceSupervisor()
         for name, factory in background_factories:
             supervisor.add(ServiceSpec(name, factory))

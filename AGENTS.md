@@ -28,7 +28,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Database:** `/app/utils/db.py` — raw `sqlite3` (stdlib, synchronous), hand-written SQL, `sqlite3.Row` results. No ORM, no SQLAlchemy, no Pydantic persistence models.
 - **Business logic:** `/app/audio/` (BPM and audio analysis), `/app/integrations/lalal/` (Lalal.ai policy; the API client is `gillbates-lalal-ai`), `/app/runtime/governor.py` (resource limits), `/app/auth/session.py` (HMAC-signed session tokens)
 - **Utilities:** `/app/utils/` (version detection, changelog rendering, host stats, watermark rendering, cookie import/validation, template filters, housekeeping)
-- **Dependencies:** FastAPI, Starlette, Uvicorn, Gunicorn, yt-dlp (outside `pyproject.toml`, newest release), yt-dlp-ejs, essentia (audio features), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder), gillbates-lalal-ai (Lalal.ai API client), gillbates-geoip (GeoLite2 download and lookups for the job page's requester tile), pydantic (request validation), gillbates-shutdown-handler (signal chaining), gillbates-auth-toolkit (login honeypot), gillbates-sqlite-toolkit (connections, WAL checkpoint), gillbates-watchdog (supervises the background services), gillbates-logging (startup banner), gillbates-country-flags (bundled flag SVGs)
+- **Dependencies:** FastAPI, Starlette, Uvicorn, Gunicorn, yt-dlp (outside `pyproject.toml`, newest release), yt-dlp-ejs, essentia (audio features), beat-this (BPM, pulls torch), soundfile (beat-this's audio decoder), gillbates-lalal-ai (Lalal.ai API client), gillbates-geoip (GeoLite2 download and lookups for the job page's requester tile), pydantic (request validation), gillbates-shutdown-handler (signal chaining), gillbates-auth-toolkit (login honeypot), gillbates-sqlite-toolkit (connections, WAL checkpoint), gillbates-watchdog (supervises the background services), gillbates-speedtest (bandwidth measurement, needs `librespeed-cli`, which the image ships), gillbates-logging (startup banner), gillbates-country-flags (bundled flag SVGs)
 
 ### Working on Frontend Features
 - **Static assets:** `/app/static/` — `js/` (ES modules, served as-is), `style.css` and `login.css` at the directory root, `img/`, `fonts/` (self-hosted), `vendor/` (Bootstrap 5 bundle, WaveSurfer.js)
@@ -59,7 +59,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 
 ### External
 - **Python:** the dependency groups (`[project].dependencies`, the `dev` and `docs` extras) live only in `pyproject.toml`; see *Python and dependency policy* below. `yt-dlp` and `yt-dlp-ejs` stay outside it and follow the newest release.
-- **Private packages:** `gillbates-auth-toolkit`, `-country-flags`, `-geoip`, `-github-release-checker`, `-lalal-ai`, `-logging`, `-shutdown-handler`, `-sqlite-toolkit`, `-watchdog`.
+- **Private packages:** `gillbates-auth-toolkit`, `-country-flags`, `-geoip`, `-github-release-checker`, `-lalal-ai`, `-logging`, `-shutdown-handler`, `-speedtest`, `-sqlite-toolkit`, `-watchdog`.
 - **Frontend tooling:** ESLint, Stylelint, Playwright, @axe-core/playwright, pixelmatch, pngjs
 - **Vendored in-tree:** Bootstrap 5, WaveSurfer.js (+ regions plugin)
 

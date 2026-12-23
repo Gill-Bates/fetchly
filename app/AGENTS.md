@@ -21,7 +21,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 | `audio/`              | BPM and audio analysis: `analysis.py`, `cache.py`, `hashing.py`, `bpm.py`, `beat_this.py`, `cluster.py`, `naming.py`, `normalization.py`, `tags.py` |
 | `integrations/lalal/` | Lalal.ai: `policy.py` (duration, quota and size guards); the API client is the `gillbates-lalal-ai` package                                                                |
 | `auth/`               | `session.py` (HMAC session tokens), `credentials.py` (admin account), `rate_limit.py` (trusted proxies, client IP, sliding-window limiter)               |
-| `runtime/`            | `governor.py` (resource governor) and `gunicorn_logging.py` (`FetchlyGunicornLogger`)                                                               |
+| `runtime/`            | `governor.py` (resource governor), `speedtest.py` (bandwidth measurement) and `gunicorn_logging.py` (`FetchlyGunicornLogger`)                                                               |
 | `utils/`              | Utilities: version, changelog, host stats, watermark, cookies (`cookie_import.py`, `cookie_status.py`, `cookie_args.py`), platform quirks, GeoLite2 lookups (`geoip.py`), static-asset cache busting (`assets.py`), startup banner, template filters, housekeeping, public URL, SQLite access (`db.py`)                          |
 | `static/`             | Web assets: ES modules, CSS, images, self-hosted fonts, vendored Bootstrap 5 and WaveSurfer.js                                                      |
 | `templates/`          | Jinja2 templates: `base.html`, `index.html`, `login.html`, `settings.html`, `job.html`, `share_error.html`, `macros/`, `_`-prefixed partials        |
@@ -74,7 +74,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Security:** nh3 (HTML sanitizing), stdlib `hmac`/`secrets` for tokens
 - **HTTP:** httpx2 (outbound calls to Lalal.ai and GitHub)
 - **Templating:** Jinja2, markupsafe, markdown
-- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-github-release-checker (version lookup, ordering and stable-tag selection in `utils/version.py` and `utils/updates.py`), gillbates-lalal-ai (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs), gillbates-auth-toolkit (login honeypot in `routes/auth.py`), gillbates-sqlite-toolkit (connections and WAL checkpoint in `utils/db.py`), gillbates-watchdog (restarts crashed background services in `main.py`)
+- **Private packages:** gillbates-shutdown-handler (chains the SSE shutdown onto the server's signal handlers in `main.py`), gillbates-logging (banner rendering), gillbates-speedtest (librespeed-cli run and run guard, `runtime/speedtest.py`), gillbates-geoip (GeoLite2 download and lookups, `utils/geoip.py`), gillbates-github-release-checker (version lookup, ordering and stable-tag selection in `utils/version.py` and `utils/updates.py`), gillbates-lalal-ai (Lalal.ai API client, used in `routes/lalal.py`), gillbates-country-flags (bundled flag SVGs), gillbates-auth-toolkit (login honeypot in `routes/auth.py`), gillbates-sqlite-toolkit (connections and WAL checkpoint in `utils/db.py`), gillbates-watchdog (restarts crashed background services in `main.py`)
 
 ## Manual
 

@@ -439,6 +439,7 @@ jobs:
           docker run -d --name "${CONTAINER_NAME}" \
             --platform "${PLATFORM}" \
             -e FETCHLY_SECRET_KEY="ci-smoke-test-key-not-for-production" \
+            -e SPEEDTEST_ENABLED=false \
             -e LOG_LEVEL="info" \
             "$IMAGE_ID"
 

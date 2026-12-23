@@ -15,7 +15,6 @@ import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app import main as app_main
 from app.routes import media
 from app.utils import db, geoip
 from app.utils.geoip import build_requester_info
@@ -78,24 +77,18 @@ class DatabaseBindingTests(IsolatedDbTestCase):
 
         self.assertEqual(directory, Path(self._tmp.name) / "geolite2")
 
-    def test_the_daemon_waits_longer_than_the_freshness_window(self) -> None:
-        # Otherwise the package would skip the daemon's next run as still fresh.
-        sleeps: list[float] = []
-
-        async def stop_after_first_sleep(seconds: float) -> None:
-            sleeps.append(seconds)
-            raise asyncio.CancelledError
-
+    def test_the_auto_update_waits_longer_than_the_freshness_window(self) -> None:
+        # Otherwise the package would skip the next run as still fresh.
         with (
             patch.object(geoip, "get_data_dir", lambda: Path(self._tmp.name)),
-            patch.object(app_main, "ensure_geoip_databases_async", AsyncMock()),
-            patch.object(app_main.asyncio, "sleep", stop_after_first_sleep),
+            patch.object(geoip.GeoIPDatabases, "auto_update", AsyncMock()) as auto_update,
         ):
-            asyncio.run(app_main._geoip_database_daemon())
+            asyncio.run(geoip.auto_update_geoip_databases())
             check_interval_hours = geoip._databases().config.check_interval_hours
 
-        self.assertEqual(len(sleeps), 1)
-        self.assertLess(check_interval_hours * 3600, sleeps[0])
+        interval_hours = auto_update.await_args.args[0]
+        self.assertEqual(auto_update.await_args.kwargs, {"jitter": 0.0})
+        self.assertLess(check_interval_hours, interval_hours)
 
 
 class BuildRequesterInfoTests(IsolatedDbTestCase):

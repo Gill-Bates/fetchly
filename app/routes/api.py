@@ -29,6 +29,7 @@ from ..auth.rate_limit import get_rate_limit_ip, rate_limit
 from ..auth.session import delete_session_cookie, refresh_session_settings_cache
 from ..integrations.lalal.policy import cached_minutes_left
 from ..runtime.governor import governor
+from ..runtime.speedtest import last_measurement, speedtest_enabled
 from ..utils.boolean import parse_bool_text
 from ..utils.changelog import get_changelog_html
 from ..utils.cookie_args import cookie_args_for_url
@@ -419,6 +420,8 @@ async def settings_page(request: Request) -> Response:
             "ffmpeg_version": ffmpeg_version,
             "wavesurfer_version": wavesurfer_version,
             "changelog_html": changelog_html,
+            "speedtest_enabled": speedtest_enabled(),
+            "speedtest": last_measurement(),
             "admin_username": str(settings.get("admin_username", "") or ""),
             "has_admin_credentials": credentials_present,
             "auth_enabled": bool(settings.get("enable_authentication", False)),

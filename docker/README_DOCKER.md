@@ -32,4 +32,6 @@ fetchly is released under the [Mozilla Public License 2.0](https://github.com/Gi
 
 The image also contains proprietary `gillbates-*` libraries as compiled modules. They are licensed under the Gill-Bates Proprietary Non-Commercial Software License: personal, non-commercial use as part of this image is allowed, any commercial use needs prior written permission. Their license texts ship inside the image, in the `*.dist-info/licenses` directory of each package.
 
+The speedtest uses the upstream [`librespeed-cli`](https://github.com/librespeed/speedtest-cli) binary (LGPL-3.0); its license ships in `/usr/share/doc/librespeed-cli/LICENSE`. Each run uses bandwidth and shows your public IP address to the test server; `SPEEDTEST_ENABLED=false` switches it off.
+
 [![Buy Me A Beer](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20beer&emoji=%F0%9F%8D%BA&slug=tnsteinerx&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff)](https://www.buymeacoffee.com/tnsteinerx)
