@@ -313,6 +313,14 @@ async def _await_completion(task: asyncio.Task[Any]) -> Any:
     return result
 
 
+async def read_ffmpeg_stderr_tail(stream: asyncio.StreamReader, tail: bytearray) -> None:
+    """Drain ffmpeg stderr while retaining only the last 4 KiB."""
+    while chunk := await stream.read(8192):
+        tail.extend(chunk)
+        if len(tail) > 4096:
+            del tail[:-4096]
+
+
 async def stop_ffmpeg_process(proc: asyncio.subprocess.Process) -> None:
     """Kill and reap ffmpeg or ffprobe before forwarding even repeated cancellation."""
     if proc.returncode is None:

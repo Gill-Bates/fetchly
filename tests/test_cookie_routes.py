@@ -12,19 +12,54 @@ get a jar on disk that yt-dlp can read, and get told off for the one paste
 that looks right but carries no login.
 """
 
+import contextlib
+import errno
 import json
 import os
 import stat
+import tempfile
+import unittest
 from pathlib import Path
 from time import time
 from unittest.mock import patch
 
+from app.routes import cookies as cookie_routes
 from app.utils import cookies
 from tests._support import WebAppTestCase
 
 SIGNED_IN_HEADER = (
     "VISITOR_INFO1_LIVE=abc; __Secure-3PSID=g.a000xyz; __Secure-3PAPISID=aG5YCo; LOGIN_INFO=AFmmF2s:QUQ3MjN"
 )
+
+
+class CookieStorageTests(unittest.TestCase):
+    def test_permission_failure_closes_the_scratch_descriptor_and_preserves_the_jar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "youtube_cookies.txt"
+            target.write_text("previous jar", encoding="utf-8")
+            descriptors = []
+
+            def fail_permissions(fd, mode):
+                descriptors.append(fd)
+                raise PermissionError("permission change denied")
+
+            with (
+                patch.object(cookie_routes, "_resolve_cookie_path", return_value=target),
+                patch.object(cookie_routes.os, "fchmod", side_effect=fail_permissions),
+                self.assertRaises(PermissionError),
+            ):
+                cookie_routes._validate_and_store("youtube", "new jar", require_login=False)
+
+            self.assertEqual(len(descriptors), 1)
+            try:
+                with self.assertRaises(OSError) as ctx:
+                    os.fstat(descriptors[0])
+                self.assertEqual(ctx.exception.errno, errno.EBADF)
+            finally:
+                with contextlib.suppress(OSError):
+                    os.close(descriptors[0])
+            self.assertEqual(target.read_text(encoding="utf-8"), "previous jar")
+            self.assertEqual(list(Path(directory).iterdir()), [target])
 
 
 class CookieRouteTests(WebAppTestCase):

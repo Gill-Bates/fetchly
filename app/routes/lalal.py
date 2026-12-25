@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from ..audio.tags import stop_ffmpeg_process
+from ..audio.tags import read_ffmpeg_stderr_tail, stop_ffmpeg_process
 from ..auth.rate_limit import rate_limit
 from ..integrations.lalal.policy import (
     LALAL_MAX_DURATION_MINUTES,
@@ -66,18 +66,9 @@ _EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
 # the separation. Lossless keeps the source intact; stems become MP3 afterwards.
 _UPLOAD_READY_SUFFIXES: frozenset[str] = frozenset({".wav", ".flac"})
 _FFMPEG_TIMEOUT_SECONDS = 900
-_FFMPEG_STDERR_TAIL_BYTES = 4096
 _LALAL_MAX_CONCURRENT_PROCESSES = 2
 _LALAL_CAPACITY_WAIT_SECONDS = 1.0
 _LALAL_CAPACITY_EXHAUSTED_DETAIL = "Lalal.ai processing capacity exhausted"
-
-
-async def _read_stderr_tail(stream: asyncio.StreamReader, tail: bytearray) -> None:
-    """Consume stderr without retaining unbounded ffmpeg output in memory."""
-    while chunk := await stream.read(8192):
-        tail.extend(chunk)
-        if len(tail) > _FFMPEG_STDERR_TAIL_BYTES:
-            del tail[:-_FFMPEG_STDERR_TAIL_BYTES]
 
 
 async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
@@ -89,7 +80,7 @@ async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
     )
     assert proc.stderr is not None  # noqa: S101  # stderr=PIPE above guarantees it; narrows the type
     stderr_tail = bytearray()
-    stderr_reader = asyncio.create_task(_read_stderr_tail(proc.stderr, stderr_tail))
+    stderr_reader = asyncio.create_task(read_ffmpeg_stderr_tail(proc.stderr, stderr_tail))
     try:
         await asyncio.wait_for(proc.wait(), timeout=_FFMPEG_TIMEOUT_SECONDS)
         await stderr_reader
@@ -101,11 +92,11 @@ async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
     except BaseException:
         # BaseException catches the CancelledError from the caller's shorter
         # asyncio.timeout, which would else orphan ffmpeg.
-        await asyncio.shield(stop_ffmpeg_process(proc))
-        stderr_reader.cancel()
-        with suppress(asyncio.CancelledError):
-            await stderr_reader
+        await stop_ffmpeg_process(proc)
         raise
+    finally:
+        stderr_reader.cancel()
+        await asyncio.gather(stderr_reader, return_exceptions=True)
     if proc.returncode != 0:
         detail = stderr_tail.decode("utf-8", "replace").strip()[-400:]
         raise RuntimeError(f"{description} failed: {detail}")

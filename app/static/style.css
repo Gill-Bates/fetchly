@@ -2288,24 +2288,23 @@ html body .text-muted {
     gap: var(--space-2);
 }
 
-/* Integrations tab: stacked below 1200px, three columns (Lalal.ai | platforms |
-   cookies) from there so the whole tab fits a 1280x720 viewport without scrolling. */
 .integrations-layout {
-    display: grid;
-    gap: var(--space-5);
+    align-items: start;
 }
 
 .integrations-col {
     min-width: 0;
 }
 
-@media (min-width: 1200px) {
-    .integrations-layout {
-        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr) minmax(0, 1.15fr);
-        align-items: start;
-        gap: var(--space-4);
-    }
+.integrations-col--platforms {
+    grid-column: 1 / -1;
+}
 
+#cookieTiles.settings-grid--cols-2 {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1200px) {
     .integrations-col--lalal .lalal-tile-body {
         flex-direction: column;
     }
@@ -2331,7 +2330,6 @@ html body .text-muted {
     }
 
     #cookieTiles.settings-grid--cols-2 {
-        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-2);
     }
 

@@ -117,6 +117,8 @@ def _is_trusted_proxy(host: str | None) -> bool:
         return False
 
     address = ipaddress.ip_address(normalized)
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
     return any(address in spec for spec in _trusted_proxy_specs())
 
 
@@ -125,21 +127,16 @@ def _forwarded_client_ip(request: Request) -> str | None:
     if not _is_trusted_proxy(peer_host):
         return None
 
-    forwarded_for = request.headers.get("x-forwarded-for", "")
+    forwarded_for = ",".join(request.headers.getlist("x-forwarded-for"))
     if forwarded_for:
-        normalized_parts: list[str] = []
-        for raw_part in forwarded_for.split(","):
-            normalized = _normalize_ip(raw_part)
-            if normalized is None:
-                # A malformed entry must not become an attacker-controlled
-                # rate-limit key; the caller falls back to the socket peer.
+        for raw_part in reversed(forwarded_for.split(",")):
+            forwarded_ip = _normalize_ip(raw_part)
+            if forwarded_ip is None:
+                # A malformed trusted suffix cannot identify a client safely.
                 return None
-            normalized_parts.append(normalized)
-
-        for forwarded_ip in reversed(normalized_parts):
             if not _is_trusted_proxy(forwarded_ip):
                 return forwarded_ip
-        return normalized_parts[0]
+        return forwarded_ip
 
     return _normalize_ip(request.headers.get("x-real-ip"))
 

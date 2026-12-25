@@ -155,7 +155,7 @@ def _prune_empty_job_subscribers(job_id: str) -> None:
 
 def _publish_sse_payload(payload: dict[str, Any]) -> None:
     subscribers = set(_sse_connections)
-    job_id = str(payload.get("id") or "").strip()
+    job_id = str(payload.get("id") or payload.get("job_id") or "").strip()
     if job_id:
         subscribers.update(_job_sse_connections.get(job_id, ()))
 
@@ -214,12 +214,16 @@ async def _sse_stream(request: Request, subscriber: asyncio.Queue[dict[str, Any]
                     shutdown_task.cancel()
                 raise
 
+            # Stop the queue read before yielding to shutdown cleanup at the timeout boundary.
+            if not get_task.done():
+                get_task.cancel()
+
             if shutdown_task and not shutdown_task.done():
                 shutdown_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await shutdown_task
 
-            if not done:
+            if not done and get_task.cancelled():
                 # Timed out: send a keepalive.
                 get_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -237,7 +241,7 @@ async def _sse_stream(request: Request, subscriber: asyncio.Queue[dict[str, Any]
                 yield _format_sse({"type": "shutdown"})
                 return
 
-            if get_task in done:
+            if get_task.done() and not get_task.cancelled():
                 payload = get_task.result()
                 if current_user(request) is None:
                     yield _format_sse({"type": "authentication_required"})

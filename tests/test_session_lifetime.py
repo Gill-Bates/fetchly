@@ -11,6 +11,7 @@ The setting is the only session deadline: it is counted from login, is never
 extended (there is no renewal), and the cookie's Max-Age has to expire with it.
 """
 
+import sqlite3
 from unittest.mock import patch
 
 from app.auth import session
@@ -201,6 +202,25 @@ class SessionRefreshRaceTests(IsolatedDbTestCase):
 
 
 class SessionRefreshOrderingTests(IsolatedDbTestCase):
+    def test_successful_refresh_preserves_a_floor_after_a_failed_read(self):
+        with (
+            patch.object(session, "_SESSION_SETTINGS_CACHE", dict(session._SESSION_SETTINGS_DEFAULTS)),
+            patch.object(session, "get_settings", side_effect=sqlite3.OperationalError("read failed")),
+            self.assertLogs(session.logger, "WARNING"),
+        ):
+            session.refresh_session_settings_cache(session_version_floor=5)
+            revoked = session.create_session("alice", session_version=4)
+            with patch.object(
+                session,
+                "get_settings",
+                return_value={"session_version": 4, "session_max_days": 2, "enable_authentication": False},
+            ):
+                session.refresh_session_settings_cache()
+            self.assertEqual(session._get_session_version(), 5)
+            self.assertIsNone(session.validate_session(revoked))
+            self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+            self.assertFalse(session.get_cached_authentication_enabled())
+
     def test_older_refresh_finishing_last_keeps_the_newer_snapshot(self):
         session.refresh_session_settings_cache()
         real_get_settings = session.get_settings

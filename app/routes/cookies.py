@@ -146,8 +146,8 @@ def _validate_and_store(platform: str, text: str, *, require_login: bool) -> Coo
     tmp_path = Path(tmp_name)
     published = False
     try:
-        os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+            os.fchmod(tmp_file.fileno(), 0o600)
             tmp_file.write(text)
             tmp_file.flush()
             os.fsync(tmp_file.fileno())

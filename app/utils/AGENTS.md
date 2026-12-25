@@ -34,7 +34,7 @@ Utilities here are imported across the app and provide a single source of truth 
 | `geoip.py` | Resolves a job's stored `client_ip` into country/city/ASN for the job detail page's "requester" tile; download and lookups come from `gillbates-geoip`, with the databases cached under `DATA_DIR/geolite2` from a third-party mirror; display-only (no auth decision), and the download has no authenticated integrity check — only a parse check (the mmdb check is a sanity check) |
 | `template_filters.py` | Custom Jinja2 filters registered in `main.py` |
 | `assets.py` | `asset_url()` (the Jinja global that content-hashes `/static` URLs) and `VersionedStaticFiles` (the matching `Cache-Control` policy) |
-| `banner.py` | Startup ASCII banner (rendered by `gillbates-logging`; `print_banner_once` deduplicates it) |
+| `banner.py` | Startup ASCII banner rendered by `gillbates-logging` with `release_repo="Gill-Bates/fetchly"`, enabling its bounded release notice after the banner; `print_banner_once` deduplicates it. The settings checker keeps its separate tag-based contract. |
 | `housekeeping.py` | Retention and orphan sweeps plus thumbnail and watermark caches (7-day TTL; cache cleanup ages entries with `lstat`, so dangling symlinks are removed). For each expired candidate, `cleanup_expired_jobs()` rechecks terminal status and age under `BEGIN IMMEDIATE`, atomically stages its directory, and deletes the row/share links. Recursive deletion follows commit; the next sweep recovers staged directories after a crash or failed removal. A failed staging rename leaves the row for a later sweep. |
 | `__init__.py` | Package init |
 

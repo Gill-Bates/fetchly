@@ -28,6 +28,30 @@ const read = (name) => readFile(new URL(`../../app/static/js/${name}`, import.me
 const jobs = await read("jobs.js");
 const settings = await read("settings.js");
 const css = await readFile(new URL("../../app/static/style.css", import.meta.url), "utf8");
+const settingsTemplate = await readFile(new URL("../../app/templates/settings.html", import.meta.url), "utf8");
+
+test("processing uses equal desktop columns and the shared mobile single-column rule", () => {
+    const processing = settingsTemplate.split('id="settingsProcessingPanel"')[1].split("</section>")[0];
+    assert.match(processing, /<div class="settings-grid settings-grid--cols-2">/);
+    assert.equal((processing.match(/settings-grid-item--titled/g) ?? []).length, 2);
+    assert.ok(processing.indexOf("Output format") < processing.indexOf("Watermark"));
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.match(rules, /\.settings-grid--cols-2\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    assert.match(rules, /@media \(max-width: 767\.98px\)\s*\{[\s\S]*?\.settings-grid\s*\{\s*grid-template-columns: 1fr;/);
+});
+
+test("integrations keeps Lalal and Cookies first with Platforms spanning the second row", () => {
+    const integrations = settingsTemplate.split('id="settingsIntegrationsPanel"')[1].split("</section>")[0];
+    assert.match(integrations, /<div class="integrations-layout settings-grid settings-grid--cols-2">/);
+    assert.deepEqual(
+        [...integrations.matchAll(/class="integrations-col integrations-col--([^"]+)"/g)].map((match) => match[1]),
+        ["lalal", "cookies", "platforms"],
+    );
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.match(rules, /\.integrations-col--platforms\s*\{\s*grid-column: 1 \/ -1;/);
+    assert.match(rules, /#cookieTiles\.settings-grid--cols-2\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*@media/);
+    assert.doesNotMatch(rules, /\.integrations-layout\s*\{[^}]*grid-template-columns:/);
+});
 
 test("breakpoints: jobs.js matches the compact-surface query, settings.js holds none", () => {
     const query = jobs.match(/const MOBILE_BREAKPOINT = "([^"]+)";/)?.[1];

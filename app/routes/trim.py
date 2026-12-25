@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import stat
 import uuid
 from collections.abc import Callable
-from contextlib import suppress
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..audio.naming import apply_bpm_tag
+from ..audio.tags import read_ffmpeg_stderr_tail, stop_ffmpeg_process
 from ..auth.rate_limit import rate_limit
 from ..integrations.lalal.policy import (
     LALAL_MAX_DURATION_MINUTES,
@@ -80,16 +81,12 @@ def _require_init() -> Callable[[str | None], Path]:
     return _resolve_job_path
 
 
-async def _ensure_directory(path: Path) -> None:
-    await asyncio.to_thread(path.mkdir, parents=True, exist_ok=True)
-
-
-async def _replace_file(source: Path, target: Path) -> None:
-    await asyncio.to_thread(source.replace, target)
-
-
-async def _unlink_file(path: Path) -> None:
-    await asyncio.to_thread(path.unlink, missing_ok=True)
+async def _trim_is_ready(path: Path) -> bool:
+    try:
+        result = await asyncio.to_thread(path.stat)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(result.st_mode) and result.st_size > 0
 
 
 def _validate_trim_id(trim_id: str) -> str:
@@ -189,7 +186,7 @@ async def trim_audio(
         return JSONResponse(status_code=400, content={"error": "Not an audio file"})
 
     output_dir = job_dir(job_id_str)
-    await _ensure_directory(output_dir)
+    await asyncio.to_thread(output_dir.mkdir, parents=True, exist_ok=True)
 
     trim_id = f"{start_ms}_{end_ms}"
     lock_file = output_dir / f".trim_{trim_id}.lock"
@@ -220,7 +217,7 @@ async def trim_audio(
 
     try:
         async with exclusive_file_lock(lock_file):
-            if await path_is_file(out_file):
+            if await _trim_is_ready(out_file):
                 logger.info("Trim cache hit: %s", out_file.name)
                 return TrimResponse(
                     ok=True,
@@ -236,26 +233,31 @@ async def trim_audio(
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.PIPE,
                 )
-                stderr = b""
+                assert proc.stderr is not None  # noqa: S101 - stderr=PIPE above guarantees the stream
+                stderr = bytearray()
+                stderr_reader = asyncio.create_task(read_ffmpeg_stderr_tail(proc.stderr, stderr))
                 try:
                     async with asyncio.timeout(timeout):
-                        _, stderr = await proc.communicate()
+                        await proc.wait()
+                        await stderr_reader
                 except TimeoutError:
                     return JSONResponse(status_code=500, content={"error": "Trim operation timed out"})
                 finally:
-                    if proc.returncode is None:
-                        # The process may exit between the check and kill().
-                        with suppress(ProcessLookupError):
-                            proc.kill()
-                        with suppress(ProcessLookupError):
-                            await proc.wait()
+                    try:
+                        if proc.returncode is None:
+                            await stop_ffmpeg_process(proc)
+                    finally:
+                        stderr_reader.cancel()
+                        await asyncio.gather(stderr_reader, return_exceptions=True)
 
                 if proc.returncode != 0:
                     err_text = (stderr.decode(errors="replace") if stderr else "unknown error").strip()
                     logger.error("FFmpeg trim failed: %.4000s", err_text)
                     return JSONResponse(status_code=500, content={"error": "Trim operation failed"})
 
-                await _replace_file(temp_file, out_file)  # atomic
+                if not await _trim_is_ready(temp_file):
+                    return JSONResponse(status_code=500, content={"error": "Trim operation produced no audio"})
+                await asyncio.to_thread(temp_file.replace, out_file)  # atomic
                 logger.info("Trimmed audio: %s (%.2fs - %.2fs)", out_file.name, start, end)
                 return TrimResponse(
                     ok=True,
@@ -267,7 +269,7 @@ async def trim_audio(
 
     except BlockingIOError:
         await asyncio.sleep(0.5)
-        if await path_is_file(out_file):
+        if await _trim_is_ready(out_file):
             logger.info("Trim cache became available after lock contention: %s", out_file.name)
             return TrimResponse(
                 ok=True,
@@ -286,7 +288,7 @@ async def trim_audio(
         logger.exception("Trim failed for job %s", job_id)
         return JSONResponse(status_code=500, content={"error": "Trim operation failed"})
     finally:
-        await _unlink_file(temp_file)
+        await asyncio.to_thread(temp_file.unlink, missing_ok=True)
 
 
 @router.delete("/{job_id}", response_model=None, dependencies=[Depends(rate_limit("30/minute"))])
@@ -327,7 +329,7 @@ async def download_trim(
     job_id_str = str(job_id)
     trim_path = job_dir(job_id_str) / trim_wav_name(trim_id)
 
-    if not await path_is_file(trim_path):
+    if not await _trim_is_ready(trim_path):
         return JSONResponse(
             status_code=404,
             content={"error": "Trimmed file not found. Please trim again."},

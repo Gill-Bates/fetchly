@@ -28,7 +28,23 @@ class LalalPolicyTests(unittest.TestCase):
         self.assertEqual(minutes_from_setting(minutes_to_setting(0.0)), 0.0)
 
     def test_unknown_sentinel_and_missing_values_stay_unknown(self) -> None:
-        for value in (None, LALAL_MINUTES_UNKNOWN, -1.0, -0.5):
+        for value in (
+            None,
+            LALAL_MINUTES_UNKNOWN,
+            -1.0,
+            -0.5,
+            True,
+            False,
+            "corrupt",
+            "",
+            [],
+            {},
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            "Infinity",
+            10**1000,
+        ):
             with self.subTest(value=value):
                 self.assertIsNone(minutes_from_setting(value))
         self.assertEqual(minutes_to_setting(None), LALAL_MINUTES_UNKNOWN)

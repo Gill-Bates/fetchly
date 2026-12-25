@@ -44,6 +44,7 @@ def print_banner() -> None:
         version=VERSION,
         git_sha=BUILD_INFO,
         notes=["(C) 2026 by Gill-Bates (https://github.com/Gill-Bates/fetchly)"],
+        release_repo="Gill-Bates/fetchly",
     )
 
 

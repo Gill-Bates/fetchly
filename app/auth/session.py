@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-# Session management with an absolute lifetime counted from login.
+"""Session management with an absolute lifetime counted from login."""
 
 import base64
 import binascii
@@ -146,6 +146,9 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
                     _SESSION_SETTINGS_CACHE["session_version"] = refreshed["session_version"]
                     _CACHE_GENERATION += 1
                 return
+            refreshed["session_version"] = max(
+                refreshed["session_version"], _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+            )
             _SESSION_SETTINGS_CACHE.clear()
             _SESSION_SETTINGS_CACHE.update(refreshed)
             _CACHE_GENERATION += 1

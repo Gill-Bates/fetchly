@@ -24,6 +24,7 @@ Templates here render the entire UI. There is no client-side framework and no co
 ### Working on Templates
 - **Editing:** change the HTML; Jinja2 picks up template changes without a code restart
 - **Styles:** classes resolve against `/static/style.css` (and `/static/login.css`); Bootstrap 5 utilities are available from the vendored bundle
+- **Settings layout:** Processing uses two equal desktop columns (Output format, Watermark). Integrations puts Lalal.ai and Cookies first, then Platforms spanning both columns. Below 768px both layouts use one column in the same DOM order; cookie tiles stay one column inside their group. Keep this contract covered in `tests/js/ui-lint-source-contracts.test.mjs`.
 - **Asset URLs:** reference stylesheets, scripts and the vendored bundle through `{{ asset_url('/static/…') }}` — it appends the file's content hash. Never write a `?v=` token by hand; `npm run lint:contracts` fails on one. The font `<link rel="preload">` tags in `base.html` are the documented exception (see `app/utils/assets.py`).
 - **Interactivity:** add `data-*` hooks and handle them from an ES module under `/static/js/` — no inline `<script>` blocks, and no framework components
 - **Syntax:** `{{ value }}`, `{% if %}`, `{% for %}`, `{% macro %}`
@@ -106,7 +107,7 @@ Check the specific handler in `app/routes/` for the exact context rather than as
 
 ---
 
-**Last Updated:** 2026-12-23  
+**Last Updated:** 2026-12-25\
 **Template Engine:** Jinja2  
 **CSS Framework:** Bootstrap 5 (vendored)  
 **Live Updates:** Server-Sent Events

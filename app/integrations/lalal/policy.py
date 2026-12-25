@@ -8,6 +8,7 @@
 """Shared product rules for Lalal.ai processing."""
 
 import logging
+import math
 import sqlite3
 from collections.abc import Mapping
 from typing import Any, Final
@@ -26,8 +27,13 @@ LALAL_MINUTES_UNKNOWN: Final[int] = -1
 def minutes_from_setting(value: Any) -> float | None:
     """Read the cached balance setting; None when the balance is unknown."""
     # Not `value or UNKNOWN`: 0 is a real, exhausted balance.
-    minutes = float(LALAL_MINUTES_UNKNOWN if value is None else value)
-    return minutes if minutes >= 0 else None
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        minutes = float(value)
+    except TypeError, ValueError, OverflowError:
+        return None
+    return minutes if math.isfinite(minutes) and minutes >= 0 else None
 
 
 def minutes_to_setting(minutes: float | None) -> float:

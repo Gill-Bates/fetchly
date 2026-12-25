@@ -11,15 +11,19 @@ A regression that reintroduced a second version file, or fell back to "dev",
 would ship mislabelled images.
 """
 
+import io
 import os
 import tomllib
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import gillbates_github_release_checker as release_checker
 from packaging.requirements import Requirement
 from packaging.version import Version
 
+from app.utils import banner
 from app.utils import version as version_module
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +42,30 @@ def _pyproject() -> dict:
 
 
 class VersionSourceTests(unittest.TestCase):
+    def test_startup_banner_prints_a_newer_release_notice(self) -> None:
+        result = release_checker.ReleaseStatus(
+            release_checker.ReleaseState.NEWER, "Gill-Bates/fetchly", "2.0.0", "2.0.1"
+        )
+        output = io.StringIO()
+        with (
+            mock.patch.object(banner, "VERSION", "2.0.0"),
+            mock.patch.object(release_checker, "release_status", return_value=result) as check,
+            redirect_stdout(output),
+        ):
+            banner.print_banner()
+        self.assertEqual(check.call_args.args, ("2.0.0", "Gill-Bates/fetchly"))
+        self.assertIn("A new version is available: v2.0.1", output.getvalue())
+        self.assertIn("running: v2.0.0", output.getvalue())
+
+    def test_failed_release_lookup_keeps_the_banner_without_a_false_success_notice(self) -> None:
+        output = io.StringIO()
+        result = release_checker.ReleaseStatus(release_checker.ReleaseState.FAILED, "Gill-Bates/fetchly", "2.0.0")
+        with mock.patch.object(release_checker, "release_status", return_value=result), redirect_stdout(output):
+            banner.print_banner()
+        self.assertIn("Multi-platform video downloader", output.getvalue())
+        self.assertNotIn("Your version is up to date", output.getvalue())
+        self.assertNotIn("A new version is available", output.getvalue())
+
     def test_get_version_matches_pyproject(self) -> None:
         version_module.get_version.cache_clear()
         self.assertEqual(version_module.get_version(), _pyproject()["project"]["version"])

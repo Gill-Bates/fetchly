@@ -316,7 +316,7 @@
 
             <section class="settings-group tab-pane fade" id="settingsProcessingPanel" role="tabpanel"
                 aria-labelledby="settingsProcessingTab" tabindex="0">
-                <div class="settings-grid settings-grid--stacked">
+                <div class="settings-grid settings-grid--cols-2">
                     <div class="settings-grid-item settings-grid-item--titled">
                         <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                             <span class="material-symbols-outlined icon-inline" aria-hidden="true">movie_edit</span>
@@ -520,7 +520,7 @@
 
             <section class="settings-group tab-pane fade" id="settingsIntegrationsPanel" role="tabpanel"
                 aria-labelledby="settingsIntegrationsTab" tabindex="0">
-                <div class="integrations-layout">
+                <div class="integrations-layout settings-grid settings-grid--cols-2">
                 <div class="integrations-col integrations-col--lalal">
                 <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">extension</span>
@@ -633,56 +633,6 @@
 
                 </div>
 
-                <div class="integrations-col integrations-col--platforms">
-                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1"
-                    id="platformListTitle">
-                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">public</span>
-                    Platforms
-                </h2>
-                <div class="ui-card">
-                    <div class="settings-section">
-                        <small class="setting-hint setting-hint--with-icon">
-                            <span class="material-symbols-outlined setting-hint-icon" aria-hidden="true">info</span>
-                            <span>Links from a disabled platform are rejected, including queued jobs and
-                                retries.</span>
-                        </small>
-                        <ul class="platform-list" aria-labelledby="platformListTitle">
-                            {% for platform in platforms %}
-                            {% set cookie_status = (cookie_statuses | selectattr("platform", "equalto", platform.id) |
-                            first) %}
-                            {% set status_value = cookie_status.status if cookie_status else 'missing' %}
-                            <li class="platform-list__row">
-                                <span class="platform-pill platform-pill--{{ platform.id }}" aria-hidden="true">
-                                    <span class="platform-pill__icon platform-pill__icon--{{ platform.id }}"></span>
-                                </span>
-                                <div class="form-check form-switch platform-list__toggle">
-                                    <label class="form-check-label" for="platform-{{ platform.id }}">{{ platform.name
-                                        }}</label>
-                                    <input class="form-check-input" type="checkbox" role="switch"
-                                        id="platform-{{ platform.id }}" value="{{ platform.id }}" data-platform-toggle
-                                        aria-describedby="platform-{{ platform.id }}-meta" {{ '' if platform.id in
-                                        disabled_platforms else 'checked' }}>
-                                </div>
-                                <small class="platform-list__meta" id="platform-{{ platform.id }}-meta">
-                                    <span>{{ "Audio only" if platform.audio_only else "Video and audio" }}</span>
-                                    {% if platform.cookies %}
-                                    <span data-platform-cookie="{{ platform.id }}">Cookies: {{ "Needs update" if
-                                        cookie_status and cookie_status.needs_update else {
-                                        "valid": "Ready", "missing": "Not set up",
-                                        "expired": "Needs update", "invalid": "Needs update",
-                                        }.get(status_value, "Needs attention") }}</span>
-                                    {% else %}
-                                    <span>No cookie support</span>
-                                    {% endif %}
-                                </small>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-
-                </div>
-
                 <div class="integrations-col integrations-col--cookies">
                 <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">cookie</span>
@@ -757,6 +707,56 @@
                     </div>
                     {% endfor %}
                 </div>
+                </div>
+
+                <div class="integrations-col integrations-col--platforms">
+                <h2 class="settings-panel-title fw-semibold mb-3 d-flex align-items-center gap-1"
+                    id="platformListTitle">
+                    <span class="material-symbols-outlined icon-inline" aria-hidden="true">public</span>
+                    Platforms
+                </h2>
+                <div class="ui-card">
+                    <div class="settings-section">
+                        <small class="setting-hint setting-hint--with-icon">
+                            <span class="material-symbols-outlined setting-hint-icon" aria-hidden="true">info</span>
+                            <span>Links from a disabled platform are rejected, including queued jobs and
+                                retries.</span>
+                        </small>
+                        <ul class="platform-list" aria-labelledby="platformListTitle">
+                            {% for platform in platforms %}
+                            {% set cookie_status = (cookie_statuses | selectattr("platform", "equalto", platform.id) |
+                            first) %}
+                            {% set status_value = cookie_status.status if cookie_status else 'missing' %}
+                            <li class="platform-list__row">
+                                <span class="platform-pill platform-pill--{{ platform.id }}" aria-hidden="true">
+                                    <span class="platform-pill__icon platform-pill__icon--{{ platform.id }}"></span>
+                                </span>
+                                <div class="form-check form-switch platform-list__toggle">
+                                    <label class="form-check-label" for="platform-{{ platform.id }}">{{ platform.name
+                                        }}</label>
+                                    <input class="form-check-input" type="checkbox" role="switch"
+                                        id="platform-{{ platform.id }}" value="{{ platform.id }}" data-platform-toggle
+                                        aria-describedby="platform-{{ platform.id }}-meta" {{ '' if platform.id in
+                                        disabled_platforms else 'checked' }}>
+                                </div>
+                                <small class="platform-list__meta" id="platform-{{ platform.id }}-meta">
+                                    <span>{{ "Audio only" if platform.audio_only else "Video and audio" }}</span>
+                                    {% if platform.cookies %}
+                                    <span data-platform-cookie="{{ platform.id }}">Cookies: {{ "Needs update" if
+                                        cookie_status and cookie_status.needs_update else {
+                                        "valid": "Ready", "missing": "Not set up",
+                                        "expired": "Needs update", "invalid": "Needs update",
+                                        }.get(status_value, "Needs attention") }}</span>
+                                    {% else %}
+                                    <span>No cookie support</span>
+                                    {% endif %}
+                                </small>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+
                 </div>
                 </div>
             </section>
