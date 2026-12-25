@@ -15,6 +15,7 @@ const source = readFileSync(new URL("../../app/static/js/main.js", import.meta.u
 function harness() {
     const calls = [];
     const messages = [];
+    const updates = [];
     let subscriptions = 0;
     let hides = 0;
     const element = () => ({
@@ -22,7 +23,16 @@ function harness() {
         classList: { contains: () => true, add() { }, remove() { }, toggle() { } },
         prepend() { }, appendChild() { }, remove() { }, setAttribute() { }, querySelector: () => null, addEventListener() { },
     });
+    const detailListeners = new Map();
     const detail = element();
+    detail.addEventListener = (name, listener) => {
+        const listeners = detailListeners.get(name) || [];
+        listeners.push(listener);
+        detailListeners.set(name, listeners);
+    };
+    const emitDetail = (name) => {
+        for (const listener of detailListeners.get(name) || []) listener();
+    };
     const context = vm.createContext({
         AbortController, DOMException, Intl, Map, Set, WeakMap, WeakSet,
         Element: class {}, HTMLElement: class {}, HTMLInputElement: class {},
@@ -34,7 +44,14 @@ function harness() {
             querySelector: () => null, querySelectorAll: () => [], addEventListener() { }, createElement: element,
         },
         navigator: { clipboard: { writeText: async () => {} } },
-        bootstrap: { Modal: { getOrCreateInstance: () => ({ hide: () => hides++, show() { } }) } },
+        bootstrap: { Modal: { getOrCreateInstance: () => ({
+            hide() {
+                hides++;
+                emitDetail("hide.bs.modal");
+                emitDetail("hidden.bs.modal");
+            },
+            show: () => emitDetail("show.bs.modal"),
+        }) } },
         createTimeoutSignal: () => ({ signal: undefined, cleanup() { } }),
         getCsrfToken: () => "token", toErrorMessage: (data) => data.detail || "",
         showToast: (message, kind) => messages.push({ message, kind }),
@@ -42,11 +59,15 @@ function harness() {
         initMediaTypeControls: () => null, initTrim() { }, localizeValues() { }, setEventStreamEnabled() { },
         setTimeout: () => 1, clearTimeout() { },
         fetch: (url) => new Promise((resolve) => calls.push({ url, resolve })),
+        getJobById: (id) => ({ id, status: "error" }), fetchJob: async () => ({}),
+        getLiveUpdateEpoch: () => 0, hasLiveUpdateSince: () => false,
+        applyJobUpdate: (payload) => { updates.push(payload); return payload; }, dispatchJobUpdate() { },
     });
     vm.runInContext(source, context);
+    vm.runInContext("populateDetailFromJob = () => {};", context);
     context.button = element();
     context.button.dataset = { jobId: "job", stem: "vocals" };
-    return { context, calls, messages, counts: () => ({ subscriptions, hides }) };
+    return { context, calls, messages, updates, emitDetail, counts: () => ({ subscriptions, hides }) };
 }
 
 test("duplicate dropdown Share and Lalal clicks issue one POST without a false error", async () => {
@@ -65,12 +86,41 @@ test("duplicate dropdown Share and Lalal clicks issue one POST without a false e
 test("a failed retry keeps the detail modal open and a successful retry closes it", async () => {
     for (const success of [false, true]) {
         const { context, calls, counts } = harness();
-        context.success = success;
-        vm.runInContext("getLiveUpdateEpoch = () => 0; applyActionResponse = () => {};", context);
+        vm.runInContext('openDetail("job")', context);
         vm.runInContext('ACTION_HANDLERS["retry-detail"](button, {preventDefault() {}})', context);
         assert.equal(calls.length, 1);
         calls[0].resolve({ ok: success, status: 500, json: async () => success ? { id: "job" } : { detail: "retry failed" } });
         await new Promise((resolve) => setImmediate(resolve));
         assert.equal(counts().hides, success ? 1 : 0);
     }
+});
+
+test("a delayed retry cannot close another job's detail opening", async () => {
+    const { context, calls, counts, updates } = harness();
+    vm.runInContext('openDetail("job"); ACTION_HANDLERS["retry-detail"](button, {preventDefault() {}})', context);
+    assert.equal(calls.length, 1);
+    assert.equal(vm.runInContext("inflightActions.has(button)", context), true);
+
+    vm.runInContext('detailModal.hide(); openDetail("other-job")', context);
+    const payload = { id: "job", status: "queued" };
+    calls[0].resolve({ ok: true, json: async () => payload });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(counts().hides, 1);
+    assert.equal(vm.runInContext("activeDetailId", context), "other-job");
+    assert.deepEqual(updates, [payload]);
+    assert.equal(vm.runInContext("inflightActions.has(button)", context), false);
+});
+
+test("a delayed retry cannot close a reopened detail for the same job", async () => {
+    const { context, calls, counts, updates } = harness();
+    vm.runInContext('openDetail("job"); ACTION_HANDLERS["retry-detail"](button, {preventDefault() {}})', context);
+    vm.runInContext('detailModal.hide(); openDetail("job")', context);
+    const payload = { id: "job", status: "queued" };
+    calls[0].resolve({ ok: true, json: async () => payload });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(counts().hides, 1);
+    assert.equal(vm.runInContext("activeDetailId", context), "job");
+    assert.deepEqual(updates, [payload]);
 });

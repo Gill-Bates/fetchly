@@ -58,6 +58,7 @@ const statCards = new Map(
 const mediaTypeControls = initMediaTypeControls(typeSelect, qualitySelect);
 
 let activeDetailId = null;
+let detailOpening = 0;
 let lastFocusedBeforeModal = null;
 let isLoadingMore = false;
 let isSubmitting = false;
@@ -1322,6 +1323,7 @@ function openDetail(jobId) {
     if (!job) return;
 
     activeDetailId = jobId;
+    detailOpening++;
     populateDetailFromJob(job);
     detailModal.show();
     void hydrateDetailMedia(job);
@@ -1521,8 +1523,12 @@ const ACTION_HANDLERS = Object.freeze({
     },
     "retry-detail": (btn, event) => {
         event.preventDefault();
+        const jobId = btn.dataset.jobId;
+        const opening = detailOpening;
         void handleRetryJob(btn).then((succeeded) => {
-            if (succeeded) detailModal?.hide();
+            if (succeeded && activeDetailId === jobId && detailOpening === opening) {
+                detailModal?.hide();
+            }
         });
     },
     "copy-detail": (btn, event) => {
@@ -1618,6 +1624,7 @@ if (detailModalEl) {
     });
 
     detailModalEl.addEventListener("hide.bs.modal", () => {
+        detailOpening++;
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && detailModalEl.contains(focused)) {
             focused.blur();
