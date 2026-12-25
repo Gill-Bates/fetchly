@@ -189,7 +189,7 @@ def _validate_tiktok_url(url: str) -> tuple[bool, str]:
     """Conservative structural validation for TikTok media/share URLs."""
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    segments = [seg for seg in (parsed.path or "").strip("/").split("/") if seg]
+    segments = _path_segments(parsed.path)
 
     if not segments:
         return (
@@ -225,7 +225,7 @@ def _validate_tiktok_url(url: str) -> tuple[bool, str]:
 def _validate_instagram_url(url: str) -> tuple[bool, str]:
     """Light structural check for Instagram post/reel URLs."""
     parsed = urlparse(url)
-    segments = [seg for seg in (parsed.path or "").strip("/").split("/") if seg]
+    segments = _path_segments(parsed.path)
     # Accept /p/<code>, /reel/<code>, /tv/<code>.
     if len(segments) == 2 and segments[0] in {"p", "reel", "tv"} and re.fullmatch(r"[A-Za-z0-9_-]+", segments[1]):
         return True, ""
@@ -244,7 +244,7 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     """
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    segments = [seg for seg in (parsed.path or "").strip("/").split("/") if seg]
+    segments = _path_segments(parsed.path)
     error = "Invalid Facebook URL. Expected a Facebook video, reel, story, or share link."
 
     # Short share hosts: fb.watch/<code>, fb.gg/<code>
@@ -295,8 +295,8 @@ def _validate_facebook_url(url: str) -> tuple[bool, str]:
     return False, error
 
 
-def _path_segments(url: str) -> list[str]:
-    return [seg for seg in (urlparse(url).path or "").strip("/").split("/") if seg]
+def _path_segments(path: str) -> list[str]:
+    return [seg for seg in (path or "").strip("/").split("/") if seg]
 
 
 def _is_artist_item(segments: list[str], pages: frozenset[str], collections: frozenset[str]) -> bool:
@@ -311,7 +311,7 @@ def _is_artist_item(segments: list[str], pages: frozenset[str], collections: fro
 
 def _validate_soundcloud_url(url: str) -> tuple[bool, str]:
     """A single track, or a short link whose target is checked after redirecting."""
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if (urlparse(url).hostname or "").lower() == SOUNDCLOUD_SHORT_HOST:
         if len(segments) == 1 and _SLUG_RE.fullmatch(segments[0]):
             return True, ""
@@ -321,13 +321,13 @@ def _validate_soundcloud_url(url: str) -> tuple[bool, str]:
 
 
 def _validate_mixcloud_url(url: str) -> tuple[bool, str]:
-    if _is_artist_item(_path_segments(url), _MIXCLOUD_PAGES, _MIXCLOUD_COLLECTIONS):
+    if _is_artist_item(_path_segments(urlparse(url).path), _MIXCLOUD_PAGES, _MIXCLOUD_COLLECTIONS):
         return True, ""
     return False, "Invalid Mixcloud URL. Expected a link to a single show."
 
 
 def _validate_bandcamp_url(url: str) -> tuple[bool, str]:
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if (
         _BANDCAMP_HOST_RE.fullmatch((urlparse(url).hostname or "").lower())
         and len(segments) == 2
@@ -341,7 +341,7 @@ def _validate_bandcamp_url(url: str) -> tuple[bool, str]:
 def vimeo_video_ref(url: str) -> tuple[str, str | None] | None:
     """Return (video ID, unlisted hash or None) of a single-video link, else None."""
     parsed = urlparse(url)
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if (parsed.hostname or "").lower() == "player.vimeo.com":
         if len(segments) != 2 or segments[0] != "video":
             return None
@@ -356,7 +356,7 @@ def vimeo_video_ref(url: str) -> tuple[str, str | None] | None:
 
 def dailymotion_video_id(url: str) -> str | None:
     """Return the video ID of a single-video link, else None."""
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if (urlparse(url).hostname or "").lower() == "dai.ly":
         return segments[0] if len(segments) == 1 and _DAILYMOTION_SHORT_ID_RE.fullmatch(segments[0]) else None
     if len(segments) != 2 or segments[0] != "video":
@@ -368,7 +368,7 @@ def dailymotion_video_id(url: str) -> str | None:
 def apple_episode_ref(url: str) -> tuple[str, str] | None:
     """Return (show path, episode ID) of a single-episode link, else None."""
     parsed = urlparse(url)
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     rest = segments[1:] if segments and _APPLE_COUNTRY_RE.fullmatch(segments[0]) else segments
     episode = (parse_qs(parsed.query).get("i") or [""])[0]
     if len(rest) not in (2, 3) or rest[0] != "podcast" or not _APPLE_ID_RE.fullmatch(rest[-1]):
@@ -405,7 +405,7 @@ def _is_reddit_post(segments: list[str]) -> bool:
 
 def _validate_reddit_url(url: str) -> tuple[bool, str]:
     host = (urlparse(url).hostname or "").lower()
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if host in {"redd.it", "v.redd.it"}:
         valid = len(segments) == 1 and bool(_REDDIT_ID_RE.fullmatch(segments[0]))
     else:
@@ -420,7 +420,7 @@ def _validate_reddit_url(url: str) -> tuple[bool, str]:
 
 def twitter_status_path(url: str) -> str | None:
     """Return the canonical path of a single status link, else None."""
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     media: list[str] = []
     if len(segments) > 3 and segments[-2] in {"video", "photo"} and segments[-1] in {"1", "2", "3", "4"}:
         segments, media = segments[:-2], segments[-2:]
@@ -441,7 +441,7 @@ def _validate_twitter_url(url: str) -> tuple[bool, str]:
 
 
 def _validate_twitch_url(url: str) -> tuple[bool, str]:
-    segments = _path_segments(url)
+    segments = _path_segments(urlparse(url).path)
     if (urlparse(url).hostname or "").lower() == "clips.twitch.tv":
         valid = len(segments) == 1 and segments[0] != "embed" and bool(_SLUG_RE.fullmatch(segments[0]))
     elif len(segments) == 2:

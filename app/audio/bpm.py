@@ -209,8 +209,6 @@ def extract_bpm_cascade(
     logger.debug("Cascade step 1: Running Essentia BPM detection for %s", file_path.name)
     try:
         essentia_result = extract_bpm(file_path, max_duration=max_duration)
-    except MemoryError:
-        raise
     except (ImportError, RuntimeError, OSError, ValueError) as exc:
         logger.warning("Essentia BPM detection failed: %s", exc)
         essentia_result = BPMResult(bpm=0.0, confidence=0.0)
@@ -236,8 +234,6 @@ def extract_bpm_cascade(
             beat_this_result = _validated_detector_result(
                 BPMResult(beat_this_result.bpm, beat_this_result.confidence),
             )
-    except MemoryError:
-        raise
     except ImportError:
         logger.debug("beat_this import failed, using Essentia result only")
         return essentia_result

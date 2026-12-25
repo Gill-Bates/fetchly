@@ -114,8 +114,6 @@ def get_js_runtime_version() -> str:
     return _tool_version(["deno", "--version"], label="deno", timeout=5, pattern=_DENO_VERSION_RE)
 
 
-# The image build writes the version it fetched to /app/.wavesurfer_version.
-_WAVESURFER_VERSION_FILES = (".wavesurfer_version",)
 _WAVESURFER_VERSION_RE = re.compile(r"^\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?$")
 
 
@@ -131,10 +129,10 @@ def get_wavesurfer_version() -> str:
     env_value = (os.environ.get("WAVESURFER_VERSION") or "").strip()
     if env_value:
         return env_value
-    for name in _WAVESURFER_VERSION_FILES:
-        value = _read_file(name)
-        if value and _WAVESURFER_VERSION_RE.fullmatch(value):
-            return value
+    # The image build writes the version it fetched to /app/.wavesurfer_version.
+    value = _read_file(".wavesurfer_version")
+    if value and _WAVESURFER_VERSION_RE.fullmatch(value):
+        return value
     return "unavailable"
 
 

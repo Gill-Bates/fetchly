@@ -111,7 +111,7 @@ class FileSize:
         return self.display
 
 
-def _format_filesize(value: int | None) -> FileSize:
+def filesize(value: int | None) -> FileSize:
     if value is None:
         return FileSize(value="", unit="", display="–")
     if value == 0:
@@ -142,10 +142,6 @@ def localtime(value: str | None) -> Markup:
         f'<time datetime="{escape(iso)}" data-localize>'
         f'<span class="date-part">{date_str}</span> <span class="time-part">{time_str}</span></time>'
     )
-
-
-def filesize(value: int | None) -> FileSize:
-    return _format_filesize(value)
 
 
 def duration(value: Any) -> str:
