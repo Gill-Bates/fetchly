@@ -121,8 +121,17 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
         try:
             settings = get_settings(include_internal=True)
         except InvalidAuthenticationStateError:
-            logger.error("Invalid stored authentication mode; denying session access")
             with _SESSION_SETTINGS_LOCK:
+                if read_generation != _CACHE_GENERATION:
+                    if not last_attempt:
+                        continue
+                    if session_version_floor is not None:
+                        cached = _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+                        if session_version_floor > cached:
+                            _SESSION_SETTINGS_CACHE["session_version"] = session_version_floor
+                            _CACHE_GENERATION += 1
+                    return
+                logger.error("Invalid stored authentication mode; denying session access")
                 _SESSION_SETTINGS_CACHE["enable_authentication"] = True
                 _SESSION_SETTINGS_CACHE["authentication_state_valid"] = False
                 if session_version_floor is not None:

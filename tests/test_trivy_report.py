@@ -8,8 +8,11 @@
 """Report validation, coverage proof and verdict of .github/scripts/trivy_report.py."""
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import source_scan
 import trivy_report as tr
 
 
@@ -414,3 +417,52 @@ def test_report_must_name_the_scanned_reference(tmp_path, capsys):
     assert f"Covered artifact: {ref}" in capsys.readouterr().err
     assert run(path, "--expect-artifact", "sha256:" + "b" * 64) == 2
     assert run(write(tmp_path, [os_result(), lang_result()]), "--expect-artifact", ref) == 2
+
+
+def test_source_scan_keeps_evidence_outside_checkout_and_does_not_filter_findings(tmp_path, monkeypatch):
+    source = tmp_path / "checkout"
+    (source / "docker").mkdir(parents=True)
+    (source / "docker/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    output = tmp_path / "evidence"
+    calls = []
+
+    def scanner(command, **kwargs):
+        calls.append(command)
+        kwargs["stdout"].write("Secret scanning is enabled\n")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(source_scan.subprocess, "run", scanner)
+    assert source_scan.main(["--source", str(source), "--output", str(output)]) == 0
+    assert calls[0][calls[0].index("--scanners") + 1] == "secret,misconfig"
+    assert "--ignore-unfixed" not in calls[0] and "--severity" not in calls[0]
+    assert (output / "empty.ignore").read_text(encoding="utf-8") == ""
+    assert (output / "scanner.log").is_file()
+    assert source_scan.main(["--source", str(source), "--output", str(source / "bad")]) == 2
+    assert len(calls) == 1
+
+
+def test_source_scan_missing_target_or_failed_scanner_is_not_clean(tmp_path, monkeypatch):
+    assert source_scan.main(["--source", str(tmp_path), "--output", str(tmp_path / "out")]) == 2
+    source = tmp_path / "checkout"
+    (source / "docker").mkdir(parents=True)
+    (source / "docker/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    monkeypatch.setattr(source_scan.subprocess, "run", lambda *_args, **_kwargs: SimpleNamespace(returncode=1))
+    assert source_scan.main(["--source", str(source), "--output", str(tmp_path / "out")]) == 2
+
+
+def test_cheap_source_gates_block_expensive_ci_and_need_no_release_secret():
+    import yaml
+
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+    jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+    gates = {"ruff", "actionlint", "manifest", "source-scan", "workflow-security"}
+    for name in ("wheels", "frontend", "container"):
+        assert gates <= set(jobs[name]["needs"])
+    for name in ("source-scan", "workflow-security"):
+        job = jobs[name]
+        assert "environment" not in job and "secrets." not in json.dumps(job)
+        assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+    scan = jobs["source-scan"]["steps"]
+    assert any("--fail-on-findings" in step.get("run", "") for step in scan)
+    security = jobs["workflow-security"]["steps"][-1]["with"]
+    assert security["advanced-security"] is False and security["strict-collection"] is True

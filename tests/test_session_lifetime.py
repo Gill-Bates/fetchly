@@ -202,6 +202,71 @@ class SessionRefreshRaceTests(IsolatedDbTestCase):
 
 
 class SessionRefreshOrderingTests(IsolatedDbTestCase):
+    def test_stale_invalid_read_cannot_replace_a_newer_valid_snapshot(self):
+        newer = {"session_version": 3, "session_max_days": 2, "enable_authentication": False}
+        reads = 0
+
+        def invalid_read_finishes_last(**kwargs):
+            nonlocal reads
+            reads += 1
+            if reads == 1:
+                session.refresh_session_settings_cache()
+                raise db.InvalidAuthenticationStateError("invalid authentication mode")
+            return newer
+
+        with patch.object(session, "get_settings", side_effect=invalid_read_finishes_last):
+            session.refresh_session_settings_cache()
+
+        self.assertFalse(session.get_cached_authentication_enabled())
+        self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+        self.assertEqual(session._get_session_version(), 3)
+        self.assertEqual(session.validate_session(session.create_session("alice")), "alice")
+        self.assertIsNone(session.validate_session(session.create_session("alice", session_version=2)))
+        self.assertEqual(reads, 3)
+
+    def test_exhausted_invalid_reads_preserve_newer_state_and_apply_the_version_floor(self):
+        newer = {"session_version": 3, "session_max_days": 2, "enable_authentication": False}
+
+        for floor in (None, 7):
+            with (
+                self.subTest(floor=floor),
+                patch.object(session, "_SESSION_SETTINGS_CACHE", dict(session._SESSION_SETTINGS_DEFAULTS)),
+            ):
+
+                def always_overtaken(**kwargs):
+                    with patch.object(session, "get_settings", return_value=newer):
+                        session.refresh_session_settings_cache()
+                    raise db.InvalidAuthenticationStateError("invalid authentication mode")
+
+                with patch.object(session, "get_settings", side_effect=always_overtaken) as read:
+                    session.refresh_session_settings_cache(session_version_floor=floor)
+
+                self.assertFalse(session.get_cached_authentication_enabled())
+                self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+                self.assertEqual(session._get_session_version(), max(3, floor or 0))
+                self.assertEqual(session.validate_session(session.create_session("alice")), "alice")
+                self.assertIsNone(session.validate_session(session.create_session("alice", session_version=2)))
+                self.assertEqual(read.call_count, session._REFRESH_ATTEMPTS)
+
+    def test_current_invalid_read_denies_sessions_until_a_valid_refresh(self):
+        token = session.create_session("alice")
+        with (
+            patch.object(session, "get_settings", side_effect=db.InvalidAuthenticationStateError("invalid mode")),
+            self.assertLogs(session.logger, "ERROR"),
+        ):
+            session.refresh_session_settings_cache()
+
+        self.assertTrue(session.get_cached_authentication_enabled())
+        self.assertIsNone(session.validate_session(token))
+        with patch.object(
+            session,
+            "get_settings",
+            return_value={"session_version": 0, "session_max_days": 2, "enable_authentication": False},
+        ):
+            session.refresh_session_settings_cache()
+        self.assertFalse(session.get_cached_authentication_enabled())
+        self.assertEqual(session.validate_session(token), "alice")
+
     def test_successful_refresh_preserves_a_floor_after_a_failed_read(self):
         with (
             patch.object(session, "_SESSION_SETTINGS_CACHE", dict(session._SESSION_SETTINGS_DEFAULTS)),

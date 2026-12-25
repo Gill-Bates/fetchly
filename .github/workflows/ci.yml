@@ -38,6 +38,11 @@ concurrency:
 jobs:
   ruff:
     name: Ruff
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+      PYTHONDONTWRITEBYTECODE: '1'
     # Named image instead of a moving label, so two runs of one commit never disagree about the OS.
     # Python comes from setup-python and Node from setup-node, not from the runner image.
     runs-on: ubuntu-26.04
@@ -63,9 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python tools/pyproject-deps.py dev > requirements-ci.txt
-          cat requirements-ci.txt
-          pip install --only-binary=:all: -r requirements-ci.txt
+          python tools/pyproject-deps.py dev > "$RUNNER_TEMP/requirements-ci.txt"
+          pip install --only-binary=:all: -r "$RUNNER_TEMP/requirements-ci.txt"
 
       - name: Ruff lint
         run: ruff check --output-format=github .
@@ -78,8 +82,9 @@ jobs:
   # Built once here; the tests below and, in a release, the images use exactly these wheels.
   wheels:
     name: Wheels
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: ./.github/workflows/wheels.yml
     permissions:
       contents: read
@@ -88,6 +93,11 @@ jobs:
 
   python:
     name: pytest
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+      PYTHONDONTWRITEBYTECODE: '1'
     needs: wheels
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -157,6 +167,11 @@ jobs:
 
   frontend:
     name: ESLint + Stylelint + contracts + node --test
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
 
@@ -226,6 +241,12 @@ jobs:
 
   container:
     name: Dockerfile + entrypoint
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -280,6 +301,10 @@ jobs:
 
   actionlint:
     name: Workflow lint
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
@@ -307,8 +332,87 @@ jobs:
           pip install actionlint-py==1.7.12.25
           actionlint
 
+  workflow-security:
+    name: zizmor workflow security
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit workflows without write permissions or release secrets
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: '1.33.1'
+          inputs: .github/workflows
+          strict-collection: true
+          advanced-security: false
+          annotations: true
+          online-audits: false
+
+  source-scan:
+    name: Trivy source secrets and misconfigurations
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.14'
+      # The reviewed setup revision uses a pinned installer and verifies release checksums.
+      - name: Set up Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          path: ${{ runner.temp }}/scanner-bin
+          cache: false
+      - name: Trivy version
+        run: trivy --version
+      # Image vulnerabilities belong to docker-build.yml. No shipped source path is excluded here.
+      - name: Scan source without release credentials
+        id: scan
+        run: python .github/scripts/source_scan.py --source "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/source-scan"
+      - name: Evaluate complete source report and scanner coverage
+        if: always() && steps.scan.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          python .github/scripts/trivy_report.py status "$RUNNER_TEMP/source-scan/report.json" \
+            --expect-class secret --expect-class config --input "$GITHUB_WORKSPACE" \
+            --log-file "$RUNNER_TEMP/source-scan/scanner.log" --ignorefile .trivyignore \
+            --fail-on-findings --verdict-file "$RUNNER_TEMP/source-scan/verdict.txt" \
+            --summary-title 'Trivy source security' --list 20 >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain source scan evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-security
+          path: |
+            ${{ runner.temp }}/source-scan/report.json
+            ${{ runner.temp }}/source-scan/scanner.log
+            ${{ runner.temp }}/source-scan/verdict.txt
+          if-no-files-found: warn
+          retention-days: 30
+
   manifest:
     name: pyproject.toml is the only manifest
+    env:
+      TMPDIR: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 

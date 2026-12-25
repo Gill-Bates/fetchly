@@ -10,6 +10,7 @@
 import json
 import os
 import subprocess
+from itertools import takewhile
 from pathlib import Path
 
 import pytest
@@ -304,8 +305,10 @@ def test_assemble_refuses_one_digest_for_both_platforms(tmp_path, registry):
 def test_github_release_rerun_preserves_published_release(tmp_path, draft, complete):
     workflow = Path(__file__).resolve().parents[1] / ".github/workflows/docker-build.yml"
     block = workflow.read_text().split("      - name: Replace GitHub Release\n", 1)[1]
-    block = block.split("   # After the release", 1)[0].split("          script: |\n", 1)[1]
-    source = "\n".join(line[12:] for line in block.splitlines())
+    block = block.split("          script: |\n", 1)[1]
+    source = "\n".join(
+        line[12:] for line in takewhile(lambda line: not line.strip() or line.startswith(" " * 12), block.splitlines())
+    )
     harness = r"""
 const fs = require('node:fs');
 const source = fs.readFileSync(process.argv[2], 'utf8');
@@ -327,7 +330,7 @@ const github = {rest: {repos: api}, paginate: async (method) => {
   if (method === api.listReleaseAssets) return complete ? [{name: 'trivy-amd64.json'}] : [];
   throw new Error('unexpected read');
 }};
-const core = {setFailed: () => calls.push('failed'), error: () => {}};
+const core = {setFailed: () => calls.push('failed'), error: () => {}, info: () => {}};
 const context = {repo: {owner: 'o', repo: 'r'}, runId: 1};
 const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
 new AsyncFunction('require', 'github', 'core', 'context', source)(require, github, core, context)
@@ -335,6 +338,10 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
 """
     (tmp_path / "digests").mkdir()
     (tmp_path / "digests/amd64").write_text(A)
+    reports = tmp_path / "trivy-reports/trivy-findings-amd64"
+    reports.mkdir(parents=True)
+    (reports / "trivy-amd64.json").write_text("{}")
+    (reports / "trivy-amd64.status").write_text("\u2705 PASS")
     (tmp_path / "release-body.js").write_text(source)
     runner = tmp_path / "release-harness.cjs"
     runner.write_text(harness)
@@ -345,8 +352,9 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
         capture_output=True,
         text=True,
         timeout=10,
-        check=True,
+        check=False,
     )
+    assert result.returncode == 0, result.stderr
     calls = json.loads(result.stdout.splitlines()[-1])
     if not draft:
         assert "deleteRelease" not in calls
@@ -357,5 +365,6 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
     else:
         assert "deleteRelease" in calls
         assert "createRelease" in calls
+        assert "uploadReleaseAsset" in calls
         assert "failed" in calls
         assert "updateRelease" not in calls
