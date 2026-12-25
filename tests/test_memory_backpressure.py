@@ -14,11 +14,28 @@ import unittest
 import uuid
 from unittest.mock import MagicMock, patch
 
+from app.runtime import governor as governor_module
 from app.runtime.governor import Governor, GovernorConfig
 from tests._support import WebAppTestCase
 
 
 class CanAcceptJobTests(unittest.TestCase):
+    def test_failed_refresh_thread_can_be_started_again(self) -> None:
+        governor = Governor()
+        governor._memory_cache = (0.0, 64)
+        with (
+            patch.object(governor_module, "monotonic", return_value=1000.0),
+            patch.object(
+                governor_module.threading.Thread, "start", side_effect=[RuntimeError("thread limit"), None]
+            ) as start,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "thread limit"):
+                governor.get_memory_available_mb()
+            self.assertFalse(governor._memory_refreshing)
+            self.assertEqual(governor.get_memory_available_mb(), 64)
+            self.assertTrue(governor._memory_refreshing)
+        self.assertEqual(start.call_count, 2)
+
     def _governor(self, **config: object) -> Governor:
         governor = Governor()
         governor.configure(GovernorConfig(**config))  # type: ignore[arg-type]

@@ -421,6 +421,9 @@ async function _raceWithAbort(promise, signal) {
  */
 async function _apiCallDeduped(url, options = {}, timeoutMs = TIMEOUT_DEFAULT_MS) {
     const { signal: callerSignal, ...sharedOptions } = options;
+    if (callerSignal?.aborted) {
+        throw new DOMException("Request already aborted", "AbortError");
+    }
     const key = _requestKey(url, sharedOptions, timeoutMs);
     const cachedPromise = _inFlightRequests.get(key);
     if (cachedPromise) {

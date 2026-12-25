@@ -123,6 +123,7 @@ function buildModal() {
     });
 
     root.addEventListener("hide.bs.modal", () => {
+        if (root.contains(document.activeElement)) document.activeElement?.blur();
         closing = true;
     });
     // Covers the cancel button, the close icon, Escape and backdrop clicks -

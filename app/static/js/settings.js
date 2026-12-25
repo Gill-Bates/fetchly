@@ -10,9 +10,9 @@ import { confirmModal } from "./confirm.js";
 import { openCookiePasteDialog } from "./cookie-paste.js";
 import { fetchStats, toErrorMessage } from "./api.js";
 import { EMPTY_VALUE, createLatestGuard, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
-import { UPDATE_STATE_VIEW, applyUpdateBadge, renderUpdateState } from "./update-status.js";
+import { UPDATE_STATE_VIEW, applyUpdateBadge, isHttpsUpdateUrl, renderUpdateState } from "./update-status.js";
 import { bindSpeedtest } from "./speedtest.js";
-import { MAX_LOGO_BYTES, logoFileKind, prepareLogoUpload } from "./watermark-logo.js";
+import { prepareLogoUpload } from "./watermark-logo.js";
 
 const AUTO_SAVE_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -427,7 +427,7 @@ function updateLalalAuthButtonLabel(statusText) {
 // badgeClass is the complete class list. A real status uses Bootstrap's
 // .badge with a bg-* utility; the unconfigured state is not a status and uses
 // .ui-badge, the app's shared non-status badge. Mixing the two does not work:
-// the bg-* utilities are !important. Same split as COOKIE_STATUS_BADGE_CLASSES.
+// the bg-* utilities are !important.
 function setLalalStatus(text, badgeClass = "ui-badge") {
     if (lalalStatusBadge) {
         lalalStatusBadge.className = badgeClass;
@@ -1298,15 +1298,6 @@ function setLogoBusy(busy) {
 async function uploadLogo(file) {
     if (!file || isLogoBusy) return;
 
-    if (file.size > MAX_LOGO_BYTES) {
-        showToast(`Error: that file is larger than ${humanSize(MAX_LOGO_BYTES)}`, "danger");
-        return;
-    }
-    if (!logoFileKind(file)) {
-        showToast("Error: please choose an SVG or a PNG file", "danger");
-        return;
-    }
-
     isLogoBusy = true;
     setLogoBusy(true);
     try {
@@ -2096,7 +2087,7 @@ function setAppUpdateState(box, state, { url } = {}) {
         refreshBtn.disabled = state === "loading" || updateRefreshLocked;
     }
     if (linkEl) {
-        if (state === "available" && url) {
+        if (state === "available" && isHttpsUpdateUrl(url)) {
             linkEl.href = url;
             linkEl.hidden = false;
         } else {
@@ -2208,9 +2199,14 @@ function setHostMetric(metric, { value, unit = "", title = null }) {
     if (title) card.setAttribute("title", title);
 }
 
+function finiteMetric(value) {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return false;
+    return Number.isFinite(Number(value));
+}
+
 function renderHostStats(payload) {
     const storage = payload?.storage;
-    setHostMetric("storage", storage && Number.isFinite(Number(storage.free))
+    setHostMetric("storage", storage && finiteMetric(storage.free)
         ? {
             ...splitSize(storage.free),
             title: `${humanSize(storage.free)} free of ${humanSize(storage.total)} · ${formatNumber(storage.percent, { maximumFractionDigits: 1 })}% used`,
@@ -2218,12 +2214,12 @@ function renderHostStats(payload) {
         : { value: EMPTY_VALUE });
 
     const cpu = payload?.cpu;
-    setHostMetric("cpu", cpu && Number.isFinite(Number(cpu.percent))
+    setHostMetric("cpu", cpu && finiteMetric(cpu.percent)
         ? { value: formatNumber(Math.round(cpu.percent)), unit: "%", title: cpu.cores ? `${cpu.cores} logical cores` : null }
         : { value: EMPTY_VALUE });
 
     const memory = payload?.memory;
-    setHostMetric("memory", memory && Number.isFinite(Number(memory.percent))
+    setHostMetric("memory", memory && finiteMetric(memory.percent)
         ? {
             value: formatNumber(Math.round(memory.percent)),
             unit: "%",
@@ -2294,6 +2290,10 @@ function bindHostStats() {
 
     tab.addEventListener("shown.bs.tab", start);
     tab.addEventListener("hidden.bs.tab", stop);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", () => {
+        if (panel.classList.contains("active")) start();
+    });
     if (panel.classList.contains("active")) start();
 }
 
@@ -2304,7 +2304,6 @@ function init() {
 
     applyInitialLalalState();
     renderAuthUseKeyButton();
-    updateLalalAuthButtonLabel(lalalStatusBadge?.textContent || bootstrapData.lalal_status);
     void loadLalalStatus();
     void loadUpdateStatus();
 

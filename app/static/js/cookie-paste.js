@@ -292,9 +292,11 @@ function buildModal() {
 
     root.addEventListener("shown.bs.modal", () => {
         textarea.focus();
+        if (!pendingResolve) modalInstance?.hide();
     });
 
     root.addEventListener("hide.bs.modal", () => {
+        if (root.contains(document.activeElement)) document.activeElement?.blur();
         closing = true;
     });
     // Escape / backdrop / close / Cancel all land here; resolve "not saved" so

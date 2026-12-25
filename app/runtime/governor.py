@@ -595,10 +595,14 @@ class Governor:
 
             if not self._memory_refreshing:
                 self._memory_refreshing = True
-                threading.Thread(
-                    target=self._refresh_memory_cache_background,
-                    daemon=True,
-                ).start()
+                try:
+                    threading.Thread(
+                        target=self._refresh_memory_cache_background,
+                        daemon=True,
+                    ).start()
+                except BaseException:
+                    self._memory_refreshing = False
+                    raise
 
             # Every caller gets the stale value while a refresh is in flight,
             # not just the one that started it - otherwise the callers arriving

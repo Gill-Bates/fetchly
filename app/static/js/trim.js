@@ -193,14 +193,20 @@ function resetButtons({ preservePlayback = false } = {}) {
 
 function updateSelectionActions() {
     const hasSelection = trimRegion !== null;
-    trimDurationSeconds = hasSelection ? trimRegion.end - trimRegion.start : null;
+    const selectionDuration = hasSelection ? trimRegion.end - trimRegion.start : null;
+    if (!trimId) {
+        trimDurationSeconds = selectionDuration;
+    }
+    const canTrim = Number.isFinite(selectionDuration)
+        && selectionDuration >= MIN_SELECTION_SECONDS
+        && selectionDuration <= LALAL_MAX_DURATION_SECONDS;
 
     if (btnDownload) {
         btnDownload.classList.toggle("d-none", !hasSelection);
-        btnDownload.disabled = !hasSelection;
+        btnDownload.disabled = !canTrim;
     }
 
-    const canUseLalal = hasSelection && isLalalEnabled() && !isTrimDurationBlocked();
+    const canUseLalal = canTrim && isLalalEnabled() && !isTrimDurationBlocked();
     setButtonState(btnVocals, { disabled: !canUseLalal });
     setButtonState(btnInstr, { disabled: !canUseLalal });
 }
@@ -1194,8 +1200,9 @@ function setupEventListeners() {
  * @returns {string}
  */
 function formatTime(seconds) {
-    const mins = Math.floor(seconds / 60);
-    const secs = formatNumber(seconds % 60, { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const hundredths = Math.round(seconds * 100);
+    const mins = Math.floor(hundredths / 6000);
+    const secs = formatNumber((hundredths % 6000) / 100, { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return `${mins}:${secs}`;
 }
 
@@ -1300,7 +1307,6 @@ export async function openTrimModal(jobId, options = {}) {
     // Load WaveSurfer dynamically
     const loaded = await loadWaveSurfer();
     if (session !== trimSession) {
-        isOpening = false;
         return;
     }
 
@@ -1314,13 +1320,10 @@ export async function openTrimModal(jobId, options = {}) {
 
     await waitForWaveContainerWidth();
     if (session !== trimSession) {
-        isOpening = false;
         return;
     }
 
     try {
-        if (session !== trimSession) return;
-
         regionPlugin = RegionsPlugin.create();
 
         trimWs = WaveSurfer.create({
@@ -1494,7 +1497,7 @@ async function ensureTrimSelection() {
     const duration = end - start;
 
     // Validate selection
-    if (duration < MIN_SELECTION_SECONDS) {
+    if (!Number.isFinite(duration) || duration < MIN_SELECTION_SECONDS) {
         showToast("Selection too short (minimum 1 second)", "warning");
         return false;
     }
@@ -1538,11 +1541,13 @@ async function ensureTrimSelection() {
         }
 
         // Keep the generated file bound to the exact selection that produced it.
-        trimId = data.trim_id || buildTrimId(start, end);
-        const normalizedTrimDuration = Number(data.duration);
-        trimDurationSeconds = Number.isFinite(normalizedTrimDuration)
-            && normalizedTrimDuration >= 0
-            ? normalizedTrimDuration
+        if (data.trim_id !== buildTrimId(start, end)) {
+            throw new Error("Trim response does not match the current selection");
+        }
+        trimId = data.trim_id;
+        trimDurationSeconds = typeof data.duration === "number"
+            && Number.isFinite(data.duration) && data.duration > 0
+            ? data.duration
             : null;
 
         updateSelectionActions();
@@ -1785,6 +1790,7 @@ export function initTrim() {
     _trimInitialized = true;
 
     document.addEventListener("click", async (e) => {
+        if (!(e.target instanceof Element)) return;
         const btn = e.target.closest("[data-action='open-trim']");
         if (!btn) return;
 

@@ -12,7 +12,7 @@
  * Most exports are side-effect-free and DOM-independent.
  * Exceptions:
  * - {@link getCsrfToken}, which reads the rendered document
- * - {@link isSafeRedirect}, which reads `window.location`
+ * - {@link isSafeSameOriginRedirect}, which reads `window.location`
  * - {@link subscribeToLalalProgress}, which subscribes to DOM events
  * - {@link localizeValues}, which rewrites server-rendered UTC times and numbers
  * - {@link triggerDownload}, which starts a download or navigates the page
@@ -56,7 +56,9 @@ export function createTimeoutSignal(timeoutMs) {
     }
 
     const controller = new AbortController();
-    const timerId = globalThis.setTimeout(() => controller.abort(), durationMs);
+    const timerId = globalThis.setTimeout(
+        () => controller.abort(new DOMException("Request timed out", "TimeoutError")), durationMs,
+    );
 
     return {
         signal: controller.signal,
@@ -84,11 +86,11 @@ export function combineAbortSignals(signals) {
 
     for (const signal of validSignals) {
         if (signal.aborted) {
-            controller.abort();
+            controller.abort(signal.reason);
             break;
         }
 
-        const onAbort = () => controller.abort();
+        const onAbort = () => controller.abort(signal.reason);
         signal.addEventListener("abort", onAbort, { once: true });
         listeners.push([signal, onAbort]);
     }

@@ -23,8 +23,84 @@ globalThis.document = {
     },
 };
 
-const { getCsrfToken } = await import("../../app/static/js/utils.js");
-const { submitJob } = await import("../../app/static/js/api.js");
+const { combineAbortSignals, createTimeoutSignal, getCsrfToken } = await import("../../app/static/js/utils.js");
+const { fetchJobs, submitJob } = await import("../../app/static/js/api.js");
+
+test("an already-aborted read opens no shared network request", async (t) => {
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; return new Response("[]"); };
+    t.after(() => { globalThis.fetch = realFetch; });
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(fetchJobs(0, { signal: controller.signal }), { name: "AbortError" });
+    assert.equal(calls, 0);
+});
+
+test("fallback timeout keeps TimeoutError through combined signals", (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    const anyDescriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    let expire;
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true });
+    Object.defineProperty(AbortSignal, "any", { value: undefined, configurable: true });
+    globalThis.setTimeout = (callback) => { expire = callback; return 1; };
+    globalThis.clearTimeout = () => { };
+    t.after(() => {
+        Object.defineProperty(AbortSignal, "timeout", descriptor);
+        Object.defineProperty(AbortSignal, "any", anyDescriptor);
+        globalThis.setTimeout = realSetTimeout;
+        globalThis.clearTimeout = realClearTimeout;
+    });
+    const timeout = createTimeoutSignal(10);
+    const controller = new AbortController();
+    const combined = combineAbortSignals([controller.signal, timeout.signal]);
+    expire();
+    assert.equal(timeout.signal.reason.name, "TimeoutError");
+    assert.equal(combined.signal.reason.name, "TimeoutError");
+    combined.cleanup();
+    timeout.cleanup();
+});
+
+test("login submits the rotated cookie token rather than the old form token", async (t) => {
+    const listeners = new Map();
+    const element = (value = "") => ({
+        value, textContent: "", disabled: false,
+        classList: { add() { }, remove() { } },
+        addEventListener(type, callback) { this[type] = callback; },
+        setAttribute() { }, removeAttribute() { }, focus() { },
+    });
+    const form = element();
+    const elements = new Map([
+        ["login-form", form], ["submit-btn", element()], ["username", element("admin")], ["password", element("secret")],
+    ]);
+    const oldDocument = { readyState: document.readyState, getElementById: document.getElementById };
+    const realFetch = globalThis.fetch;
+    const realWindow = globalThis.window;
+    const realError = console.error;
+    document.readyState = "complete";
+    document.getElementById = (id) => elements.get(id) || null;
+    document.cookie = "configured_csrf=rotated-token";
+    nodes.set('input[name="csrf_token"]', { value: "old-token" });
+    globalThis.window = { addEventListener: (type, callback) => listeners.set(type, callback), setTimeout: () => 1, clearTimeout() { } };
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+        calls.push({ url, options });
+        return new Response("{}", { status: 401, headers: { "content-type": "application/json" } });
+    };
+    console.error = () => { };
+    t.after(() => {
+        Object.assign(document, oldDocument);
+        globalThis.fetch = realFetch;
+        globalThis.window = realWindow;
+        console.error = realError;
+    });
+    await import("../../app/static/js/login.js");
+    await form.submit({ preventDefault() { } });
+    assert.equal(calls[0].url, "/login");
+    assert.equal(calls[0].options.headers["X-CSRF-Token"], "rotated-token");
+});
 
 test("reads the current cookie using the server-rendered cookie name", () => {
     document.cookie = "unrelated=ignore; configured_csrf=current%20token";

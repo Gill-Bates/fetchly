@@ -80,10 +80,44 @@ class SpeedtestTests(IsolatedDbTestCase):
                 await asyncio.wait_for(started.wait(), 1.0)
                 await speedtest.cancel_manual_run()
             self.assertFalse(speedtest.snapshot()["running"])
+            self.assertEqual(speedtest.snapshot()["error"], "Measurement cancelled")
             lease = await speedtest._acquire()
             await lease.arelease()
 
         asyncio.run(scenario())
+
+    def test_unexpected_measurement_failure_publishes_an_error_and_preserves_the_last_result(self) -> None:
+        previous = {"measured_at": "earlier", "download_mbit": 10.0}
+        states = []
+        with (
+            patch.object(speedtest, "_last", previous),
+            patch.object(speedtest, "_publisher", states.append),
+            patch.object(speedtest, "run_speedtest", AsyncMock(side_effect=RuntimeError("worker failed"))),
+        ):
+            self.assertFalse(asyncio.run(speedtest.measure()))
+        self.assertFalse(states[-1]["running"])
+        self.assertTrue(states[-1]["error"])
+        self.assertIs(states[-1]["result"], previous)
+
+    def test_scheduler_retries_a_failed_settings_read(self) -> None:
+        delays = []
+
+        async def sleep(_wake, delay):
+            delays.append(delay)
+            if len(delays) == 2:
+                raise asyncio.CancelledError
+
+        with (
+            patch.object(
+                speedtest, "get_settings", side_effect=[RuntimeError("read failed"), {"speedtest_enabled": True}]
+            ),
+            patch.object(speedtest, "measure", AsyncMock(return_value=True)) as measure,
+            patch.object(speedtest, "_sleep_until_rescheduled", sleep),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            asyncio.run(speedtest.speedtest_daemon())
+        self.assertEqual(delays, [speedtest.RETRY_DELAY_SECONDS, speedtest.INTERVAL_SECONDS])
+        measure.assert_awaited_once()
 
     def test_measures_at_start_then_retries_sooner_than_the_daily_interval(self) -> None:
         delays: list[float | None] = []

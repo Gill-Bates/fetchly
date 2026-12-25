@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FakeElement } from "./helpers/fake-dom.mjs";
 
 // api.js pulls in config.js, which refuses to load without the page bootstrap data.
 const statusContract = { downloadable: [], cancellable: [], retryable: [], terminal: [], progress: [], meta: {} };
@@ -32,6 +33,12 @@ test("the server network line omits unknown parts", () => {
     assert.equal(formatServerNetwork({ server_city: "Berlin", server_asn: 64500, server_as_org: "Example" }), "Berlin · AS64500 Example");
 });
 
+test("unknown progress never renders NaN percent", () => {
+    for (const progress of [undefined, null, "bad", NaN, Infinity]) {
+        assert.equal(describeProgress({ phase: "ping", progress }).percent, "0%");
+    }
+});
+
 function bindOpenPanel(t, { statsStatus = 200 } = {}) {
     const streams = [];
     const timers = [];
@@ -44,13 +51,21 @@ function bindOpenPanel(t, { statsStatus = 200 } = {}) {
         }
         close() { this.readyState = FakeEventSource.CLOSED; }
     }
-    const button = { disabled: false, addEventListener() { } };
+    const button = new FakeElement("button");
+    const nodes = new Map();
+    const body = new FakeElement("body");
+    const card = { querySelector: (selector) => {
+        if (selector === "[data-speedtest-run]") return button;
+        if (!nodes.has(selector)) nodes.set(selector, new FakeElement("div"));
+        return nodes.get(selector);
+    } };
     const elements = {
         settingsSystemPanel: { classList: { contains: () => true } },
         settingsSystemTab: { addEventListener() { } },
     };
     const windowListeners = {};
     const stubs = {
+        requestAnimationFrame: (callback) => callback(),
         EventSource: FakeEventSource,
         fetch: async () => new Response("{}", { status: statsStatus, headers: { "content-type": "application/json" } }),
         window: {
@@ -62,18 +77,55 @@ function bindOpenPanel(t, { statsStatus = 200 } = {}) {
     };
     const saved = Object.fromEntries(Object.keys(stubs).map((key) => [key, globalThis[key]]));
     Object.assign(globalThis, stubs);
-    document.querySelector = () => ({ querySelector: () => button });
+    const savedDocument = { querySelector: document.querySelector, getElementById: document.getElementById, body: document.body, createElement: document.createElement };
+    document.body = body;
+    document.createElement = (tag) => new FakeElement(tag);
+    document.querySelector = () => card;
     document.getElementById = (id) => elements[id];
     t.after(() => Object.assign(globalThis, saved));
+    t.after(() => Object.assign(document, savedDocument));
 
     bindSpeedtest();
     const settle = async () => {
         for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
     };
-    return { streams, timers, redirects, windowListeners, settle };
+    return { streams, timers, redirects, windowListeners, settle, body, button };
 }
 
 const send = (stream, type) => stream.onmessage({ data: JSON.stringify({ type }) });
+
+test("malformed speedtest payloads are ignored without an exception", (t) => {
+    const { streams } = bindOpenPanel(t);
+    for (const data of ["invalid", "null", "1"]) {
+        assert.doesNotThrow(() => streams[0].onmessage({ data }));
+    }
+});
+
+test("an interrupted measurement cannot announce success for an old result", (t) => {
+    const { streams, body } = bindOpenPanel(t);
+    const deliver = (state) => streams[0].onmessage({ data: JSON.stringify({ type: "speedtest", progress: null, ...state }) });
+    const result = { measured_at: "2026-12-25T10:00:00Z" };
+    deliver({ running: true, result });
+    deliver({ running: false, result, error: "Measurement failed unexpectedly" });
+    deliver({ running: true, result });
+    deliver({ running: false, result, error: null });
+    assert.equal(body.children.length, 0);
+    deliver({ running: true, result });
+    deliver({ running: false, result: { measured_at: "2026-12-25T11:00:00Z" }, error: null });
+    assert.ok(body.textContent.includes("Speed test completed"));
+});
+
+test("a timed-out start request re-enables the button and shows the error", async (t) => {
+    const { button, body } = bindOpenPanel(t);
+    globalThis.fetch = async (_url, options) => {
+        assert.ok(options.signal);
+        throw new DOMException("Request timed out", "TimeoutError");
+    };
+    const listeners = button._listeners.get("click");
+    await listeners[0].handler();
+    assert.equal(button.disabled, false);
+    assert.ok(body.textContent.includes("Request timed out"));
+});
 
 test("a server shutdown reconnects the speedtest stream", (t) => {
     const { streams, timers, redirects } = bindOpenPanel(t);

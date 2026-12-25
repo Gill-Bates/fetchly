@@ -356,6 +356,7 @@ export function getActionButtonCategory(status) {
  * Write a value and its optional unit into a stat tile.
  * @param {Element} card
  * @param {{ value: string, unit?: string }} parts
+ * @returns {void}
  */
 export function renderStatTile(card, { value, unit = "" }) {
     const valueNode = card.querySelector("[data-stat-value]");
@@ -391,6 +392,7 @@ export function resolveJobAction(job) {
  * @param {number | null | undefined} sizeBytes
  * @param {number | null | undefined} progress
  * @param {string | null | undefined} message
+ * @param {{ showSize?: boolean }} [options] Whether to include the file-size badge
  * @returns {HTMLDivElement}
  */
 export function createStatusElement(status, sizeBytes, progress = null, message = null, { showSize = true } = {}) {

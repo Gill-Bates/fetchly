@@ -61,19 +61,17 @@ export function inspectSvg(text) {
     } catch {
         return { ok: false, error: "That file is not valid SVG." };
     }
-    if (doc.querySelector("parsererror") || doc.documentElement?.localName !== "svg") {
+    if (doc.querySelector("parsererror") || doc.documentElement?.localName !== "svg"
+        || doc.documentElement.namespaceURI !== "http://www.w3.org/2000/svg") {
         return { ok: false, error: "That file is not valid SVG." };
     }
 
     const root = doc.documentElement;
 
-    for (const name of FORBIDDEN_ELEMENTS) {
-        if (root.getElementsByTagName(name).length > 0) {
-            return { ok: false, error: `That SVG contains <${name}>, which cannot be part of a watermark.` };
-        }
-    }
-
     for (const element of [root, ...root.querySelectorAll("*")]) {
+        if (FORBIDDEN_ELEMENTS.includes(element.localName)) {
+            return { ok: false, error: `That SVG contains <${element.localName}>, which cannot be part of a watermark.` };
+        }
         for (const attribute of Array.from(element.attributes || [])) {
             if (attribute.name.toLowerCase().startsWith("on")) {
                 return { ok: false, error: "That SVG contains scripted event handlers." };
@@ -180,6 +178,9 @@ export async function rasterizeSvg(text, aspect) {
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
         if (!blob) {
             throw new Error("This browser could not encode the logo.");
+        }
+        if (blob.size > MAX_LOGO_BYTES) {
+            throw new Error(`That rendered logo is larger than ${MAX_LOGO_BYTES / (1024 * 1024)} MB.`);
         }
         return blob;
     } finally {

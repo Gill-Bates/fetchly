@@ -15,6 +15,7 @@ export function initMediaTypeControls(typeSelect, qualitySelect) {
     const snapshot = (select) => [...(select?.options || [])].map((option) => ({
         value: option.value,
         text: option.textContent || "",
+        defaultSelected: option.defaultSelected,
     }));
     const typeOptions = snapshot(typeSelect);
     const qualityOptions = snapshot(qualitySelect);
@@ -22,10 +23,11 @@ export function initMediaTypeControls(typeSelect, qualitySelect) {
     let previousType = "";
 
     const render = (select, options) => {
-        select?.replaceChildren(...options.map(({ value, text }) => {
+        select?.replaceChildren(...options.map(({ value, text, defaultSelected }) => {
             const option = document.createElement("option");
             option.value = value;
             option.textContent = text;
+            option.defaultSelected = Boolean(defaultSelected);
             return option;
         }));
     };

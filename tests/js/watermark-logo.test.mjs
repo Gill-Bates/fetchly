@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { rasterSize, assertUsableAlpha, logoFileKind, pixelSizeProblem, MAX_LOGO_BYTES } = await import(
+const { rasterSize, rasterizeSvg, inspectSvg, prepareLogoUpload, assertUsableAlpha, logoFileKind, pixelSizeProblem, MAX_LOGO_BYTES } = await import(
     "../../app/static/js/watermark-logo.js"
 );
 
@@ -106,4 +106,70 @@ test("a fully opaque render is refused as a box over the video", () => {
 
 test("an empty render is refused", () => {
     assert.throws(() => assertUsableAlpha(pixels([0, 0, 0, 4])), /empty image/);
+});
+
+test("SVG inspection rejects prefixed forbidden elements and a non-SVG namespace", () => {
+    const savedParser = globalThis.DOMParser;
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    let namespaceURI = svgNamespace;
+    let descendants = [];
+    const root = {
+        localName: "svg",
+        get namespaceURI() { return namespaceURI; },
+        attributes: [],
+        getAttribute: (name) => name === "viewBox" ? "0 0 100 100" : null,
+        querySelectorAll: () => descendants,
+        getElementsByTagName: () => [],
+    };
+    globalThis.DOMParser = class {
+        parseFromString() { return { documentElement: root, querySelector: () => null }; }
+    };
+    try {
+        assert.equal(inspectSvg("<svg/>").ok, true);
+        for (const localName of ["script", "foreignObject"]) {
+            descendants = [{ localName, tagName: `s:${localName}`, namespaceURI: svgNamespace, attributes: [] }];
+            assert.match(inspectSvg("<svg/>").error, new RegExp(`<${localName}>`));
+        }
+        descendants = [];
+        namespaceURI = "https://example.test/not-svg";
+        assert.match(inspectSvg("<svg/>").error, /not valid SVG/);
+    } finally {
+        if (savedParser === undefined) delete globalThis.DOMParser;
+        else globalThis.DOMParser = savedParser;
+    }
+});
+
+test("rasterization enforces the encoded PNG size cap and always revokes its source URL", async () => {
+    const savedImage = globalThis.Image;
+    const savedDocument = globalThis.document;
+    const savedCreate = URL.createObjectURL;
+    const savedRevoke = URL.revokeObjectURL;
+    let size = MAX_LOGO_BYTES;
+    let revocations = 0;
+    globalThis.Image = class {
+        set src(_value) { this.onload(); }
+    };
+    globalThis.document = {
+        createElement: () => ({
+            getContext: () => ({ drawImage() {}, getImageData: () => ({ data: pixels([0, 255]) }) }),
+            toBlob: (resolve) => resolve(new Blob([new Uint8Array(size)], { type: "image/png" })),
+        }),
+    };
+    URL.createObjectURL = () => "blob:test";
+    URL.revokeObjectURL = () => { revocations += 1; };
+    try {
+        assert.equal((await rasterizeSvg("<svg/>", 1)).size, MAX_LOGO_BYTES);
+        size += 1;
+        await assert.rejects(rasterizeSvg("<svg/>", 1), /rendered logo is larger than 2 MB/);
+        assert.equal(revocations, 2);
+        await assert.rejects(prepareLogoUpload({ size, type: "image/png" }), /file is larger than 2 MB/);
+        await assert.rejects(prepareLogoUpload({ size: 1, type: "image/jpeg" }), /choose an SVG or a PNG/);
+    } finally {
+        if (savedImage === undefined) delete globalThis.Image;
+        else globalThis.Image = savedImage;
+        if (savedDocument === undefined) delete globalThis.document;
+        else globalThis.document = savedDocument;
+        URL.createObjectURL = savedCreate;
+        URL.revokeObjectURL = savedRevoke;
+    }
 });

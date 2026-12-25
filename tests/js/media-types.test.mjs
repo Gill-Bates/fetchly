@@ -30,7 +30,11 @@ function fakeSelect(entries) {
         classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
         get value() { return this.options[this.selectedIndex]?.value ?? ""; },
         set value(next) { this.selectedIndex = this.options.findIndex((option) => option.value === next); },
-        replaceChildren(...options) { this.options = options; this.selectedIndex = 0; },
+        replaceChildren(...options) {
+            this.options = options;
+            const selected = options.findIndex((option) => option.defaultSelected);
+            this.selectedIndex = selected === -1 ? 0 : selected;
+        },
         addEventListener: (_type, listener) => listeners.push(listener),
         change(next) { this.value = next; listeners.forEach((listener) => listener()); },
     };
@@ -67,6 +71,20 @@ test("leaving an audio-only source restores the previous choice", () => {
     assert.equal(type.value, "video");
     assert.deepEqual(values(quality), ["max", "medium"]);
     assert.equal(quality.disabled, false);
+});
+
+test("restored options retain the server-selected form reset defaults", () => {
+    const type = fakeSelect([["video", "Video"], ["audio", "MP3"]]);
+    const quality = fakeSelect([["max", "Max"], ["medium", "720p"]]);
+    type.options[0].defaultSelected = true;
+    quality.options[1].defaultSelected = true;
+    const controls = initMediaTypeControls(type, quality);
+    controls.apply(["audio"]);
+    controls.apply(["video", "audio"]);
+
+    assert.deepEqual(type.options.map((option) => option.defaultSelected), [true, false]);
+    assert.deepEqual(quality.options.map((option) => option.defaultSelected), [false, true]);
+    assert.equal(quality.value, "medium");
 });
 
 test("a missing media_types keeps video on offer", () => {

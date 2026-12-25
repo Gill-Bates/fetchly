@@ -253,7 +253,7 @@ async function recoverUnknownJobUpdate(payload) {
     try {
         for (let attempt = 0; attempt < MAX_RECONCILE_PASSES; attempt += 1) {
             const startEpoch = jobUpdateEpoch;
-            const job = await fetchJob(jobId);
+            const job = await fetchJob(jobId, { cache: "no-store" });
             // Later live updates of an unknown job were skipped (recovery in
             // flight), so a snapshot older than one of them must be refetched.
             if (hasLiveUpdateSince(jobId, startEpoch)) {
@@ -370,8 +370,9 @@ async function recoverStreamFailure(stream) {
     try {
         // EventSource hides the failing HTTP status; a normal API request
         // tells an expired session apart from a transient failure.
-        await fetchJobs(0);
+        await fetchJobs(0, { cache: "no-store" });
     } catch (error) {
+        if (activeStream || !shouldReconnect || !streamEnabled || document.visibilityState === "hidden") return;
         if (error?.status === 401 || error?.status === 403) {
             shouldReconnect = false;
             window.location.replace("/login");
@@ -379,6 +380,7 @@ async function recoverStreamFailure(stream) {
         }
     }
 
+    if (activeStream) return;
     scheduleReconnect();
 }
 

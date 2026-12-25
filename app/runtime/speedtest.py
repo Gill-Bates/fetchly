@@ -133,6 +133,13 @@ async def _execute(lease: SpeedtestRunLease) -> bool:
         except sqlite3.Error:
             logger.exception("Could not store the speedtest result")
         return True
+    except asyncio.CancelledError:
+        _error = "Measurement cancelled"
+        raise
+    except Exception:
+        _error = "Measurement failed unexpectedly"
+        logger.exception("Speedtest crashed")
+        return False
     finally:
         _running, _progress = False, None
         _publish()
@@ -201,6 +208,10 @@ async def speedtest_daemon() -> None:
     while True:
         _wake.clear()
         delay = None
-        if (await asyncio.to_thread(get_settings))["speedtest_enabled"]:
-            delay = INTERVAL_SECONDS if await measure() else RETRY_DELAY_SECONDS
+        try:
+            if (await asyncio.to_thread(get_settings))["speedtest_enabled"]:
+                delay = INTERVAL_SECONDS if await measure() else RETRY_DELAY_SECONDS
+        except Exception:
+            logger.exception("Scheduled speedtest failed")
+            delay = RETRY_DELAY_SECONDS
         await _sleep_until_rescheduled(_wake, delay)

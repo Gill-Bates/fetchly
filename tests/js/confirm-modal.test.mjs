@@ -170,3 +170,18 @@ test("without Bootstrap nothing is confirmed and the failure is shown", async ()
         delete globalThis.window.setTimeout;
     }
 });
+
+test("hide releases modal focus before aria-hidden and restores the trigger afterwards", async () => {
+    const trigger = new (Object.getPrototypeOf(body).constructor)("button");
+    body.appendChild(trigger);
+    trigger.focus();
+    const pending = confirmModal("Close safely?");
+    const { root, acceptBtn } = modalParts();
+    acceptBtn.blur = () => { activeElement.current = body; };
+    root.dispatchEvent("hide.bs.modal");
+    assert.equal(root.contains(activeElement.current), false);
+    root.setAttribute("aria-hidden", "true");
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(await pending, false);
+    assert.equal(activeElement.current, trigger);
+});

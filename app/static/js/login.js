@@ -12,7 +12,7 @@
  */
 
 import { reportError, reportWarning } from "./errors.js";
-import { isSafeSameOriginRedirect } from "./utils.js";
+import { getCsrfToken, isSafeSameOriginRedirect } from "./utils.js";
 
 let iosKeyboardController = null;
 
@@ -33,9 +33,7 @@ function initLogin() {
     }
 
     function csrfToken() {
-        const token = document.querySelector('input[name="csrf_token"]')?.value
-            || document.querySelector('meta[name="csrf-token"]')?.content
-            || "";
+        const token = getCsrfToken();
         if (!token) {
             reportError(new Error("CSRF token missing"), {
                 module: "login",
@@ -227,7 +225,7 @@ function initLogin() {
             window.clearTimeout(timeoutId);
 
             if (!success) {
-                if (passwordIn) passwordIn.value = "";
+                clearSensitiveInput();
                 resetSubmitState();
                 focusAfterSubmit?.focus();
             }

@@ -5,7 +5,9 @@
 //
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 globalThis.document = {
     cookie: "",
@@ -32,6 +34,106 @@ test("toErrorMessage reads every error shape the backend produces", () => {
     assert.equal(toErrorMessage({ detail: { error: "Invalid trim_id format" } }), "Invalid trim_id format");
     assert.equal(toErrorMessage({}), "");
     assert.equal(toErrorMessage(null), "");
+});
+
+test("host metrics keep absent values unknown and poll only across an active System page lifecycle", async () => {
+    const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8");
+    const hostSource = source.slice(source.indexOf("const HOST_STATS_POLL_MS"), source.indexOf("function init()"))
+        .replace("export async function refreshJobStats", "async function refreshJobStats");
+    const { EMPTY_VALUE, formatNumber, humanSize } = await import("../../app/static/js/utils.js");
+    const pageListeners = new Map();
+    const tabListeners = new Map();
+    const intervals = new Map();
+    const tiles = new Map(["storage", "cpu", "memory", "uptime"].map((name) => {
+        const value = { textContent: "" };
+        const unit = { textContent: "", hidden: false };
+        return [name, { value, unit, querySelector: (selector) => selector === "[data-stat-value]" ? value : unit,
+            toggleAttribute() {}, setAttribute() {} }];
+    }));
+    let active = true;
+    let measurement = null;
+    let reads = 0;
+    const context = {
+        EMPTY_VALUE, formatNumber, humanSize, splitSize,
+        document: {
+            visibilityState: "visible",
+            getElementById: (id) => id === "settingsSystemPanel"
+                ? { classList: { contains: () => active } }
+                : { addEventListener: (name, handler) => tabListeners.set(name, handler) },
+            querySelector: (selector) => tiles.get(selector.match(/data-host-metric="(\w+)"/)?.[1]) || null,
+        },
+        window: {
+            setInterval: (handler) => { intervals.set(handler, handler); return handler; },
+            clearInterval: (id) => intervals.delete(id),
+            addEventListener: (name, handler) => pageListeners.set(name, handler),
+        },
+        renderStatTile: (card, { value, unit = "" }) => { card.value.textContent = value; card.unit.textContent = unit; },
+        fetchWithTimeout: async () => {
+            reads += 1;
+            return { res: { ok: true }, payload: {
+                storage: { free: measurement, total: 100, percent: 1 },
+                cpu: { percent: measurement }, memory: { percent: measurement, used: 1, total: 100 },
+            } };
+        },
+    };
+    runInNewContext(`${hostSource}\nbindHostStats();`, context);
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+    await flush();
+    assert.equal(intervals.size, 1);
+    for (const value of [null, undefined, "", "  ", true, false, "bad", NaN, Infinity]) {
+        measurement = value;
+        intervals.values().next().value();
+        await flush();
+        for (const key of ["storage", "cpu", "memory"]) {
+            assert.equal(tiles.get(key).value.textContent, EMPTY_VALUE, `${key}: ${String(value)}`);
+            assert.equal(tiles.get(key).unit.textContent, "");
+        }
+    }
+    for (const value of [0, "0", 25]) {
+        measurement = value;
+        intervals.values().next().value();
+        await flush();
+        assert.equal(tiles.get("cpu").value.textContent, formatNumber(Number(value)));
+        assert.equal(tiles.get("memory").unit.textContent, "%");
+        assert.equal(tiles.get("storage").value.textContent, splitSize(value).value);
+    }
+    const beforeHide = reads;
+    pageListeners.get("pagehide")();
+    assert.equal(intervals.size, 0);
+    await flush();
+    assert.equal(reads, beforeHide);
+    active = false;
+    pageListeners.get("pageshow")({ persisted: true });
+    assert.equal(intervals.size, 0);
+    active = true;
+    pageListeners.get("pageshow")({ persisted: true });
+    tabListeners.get("shown.bs.tab")();
+    assert.equal(intervals.size, 1, "restore and shown do not double-schedule");
+    await flush();
+    assert.equal(reads, beforeHide + 1);
+    tabListeners.get("hidden.bs.tab")();
+    assert.equal(intervals.size, 0);
+});
+
+test("the Fetchly update row enables only HTTPS destinations without rewriting them", async () => {
+    const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8");
+    const { isHttpsUpdateUrl } = await import("../../app/static/js/update-status.js");
+    const link = { hidden: true, removeAttribute() { delete this.href; } };
+    const box = { dataset: {}, setAttribute() {}, querySelector: (selector) => selector === "[data-app-update-link]" ? link : null };
+    const context = { box, isHttpsUpdateUrl, APP_UPDATE_STATES: { available: {}, unknown: {} }, updateRefreshLocked: false,
+        document: { querySelector: () => null } };
+    runInNewContext(source.slice(source.indexOf("function setAppUpdateState("), source.indexOf("function setAppUpdateVersions(")), context);
+    for (const url of ["https://example.test/v2%2Fstable#notes", "javascript:alert(1)", "java\nscript:alert(1)", "http://example.test/"]) {
+        context.url = url;
+        runInNewContext('setAppUpdateState(box, "available", { url });', context);
+        if (url.startsWith("https:")) {
+            assert.equal(link.href, url);
+            assert.equal(link.hidden, false);
+        } else {
+            assert.equal(link.hidden, true);
+            assert.equal(link.href, undefined);
+        }
+    }
 });
 
 test("parseUtcTimestamp reads SQLite timestamps as UTC and passes ISO strings through", () => {

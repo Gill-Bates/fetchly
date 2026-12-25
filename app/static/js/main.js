@@ -258,6 +258,7 @@ function scheduleDashboardStatsRefresh() {
 }
 
 jobsRenderRoot?.addEventListener("mouseover", (event) => {
+    if (!(event.target instanceof Element)) return;
     const cell = event.target.closest(".job-title-popover-target");
     if (!(cell instanceof HTMLElement) || cell === activeTitleCell) return;
     showTitlePopover(cell);
@@ -1328,6 +1329,7 @@ function openDetail(jobId) {
 }
 
 async function handleLalalSplit(btn) {
+    if (inflightActions.has(btn)) return;
     const jobId = btn.dataset.jobId;
     const stem = btn.dataset.stem;
 
@@ -1409,7 +1411,7 @@ async function handleCancelJob(btn) {
 
 async function handleRetryJob(btn) {
     const jobId = btn.dataset.jobId;
-    if (!jobId) return;
+    if (!jobId) return false;
 
     try {
         const requestEpoch = getLiveUpdateEpoch();
@@ -1419,12 +1421,14 @@ async function handleRetryJob(btn) {
         if (payload && typeof payload === "object") {
             applyActionResponse(jobId, requestEpoch, payload);
             showToast("Retry started", "success", 2200);
+            return true;
         }
     } catch (err) {
         if (err?.name !== "AbortError") {
             showToast(`Retry failed: ${err.message}`, "danger");
         }
     }
+    return false;
 }
 
 /**
@@ -1464,6 +1468,7 @@ async function copyDetailValue(btn) {
 }
 
 async function handleShareJob(btn) {
+    if (inflightActions.has(btn)) return;
     const jobId = String(btn?.dataset.jobId || "");
     if (!jobId) return;
 
@@ -1516,7 +1521,9 @@ const ACTION_HANDLERS = Object.freeze({
     },
     "retry-detail": (btn, event) => {
         event.preventDefault();
-        void handleRetryJob(btn).then(() => detailModal?.hide());
+        void handleRetryJob(btn).then((succeeded) => {
+            if (succeeded) detailModal?.hide();
+        });
     },
     "copy-detail": (btn, event) => {
         event.preventDefault();
@@ -1827,12 +1834,11 @@ window.addEventListener("beforeunload", cleanupDropdownObserver);
  * @param {string} url
  * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<object>} parsed JSON body
- * @throws {Error} if the button is missing, already busy, or the request fails
+ * @throws {Error} if the button is missing or the request fails; AbortError if busy
  */
 async function handleActionPost(btn, url, { timeoutMs = 30_000 } = {}) {
-    if (!btn || inflightActions.has(btn)) {
-        throw new Error("Action already in progress");
-    }
+    if (!btn) throw new Error("Missing action button");
+    if (inflightActions.has(btn)) throw new DOMException("Action already in progress", "AbortError");
 
     // Dropdown items (Share, Lalal stem-split) stay inside an open menu after
     // the click, so toggling the native `disabled` attribute triggers

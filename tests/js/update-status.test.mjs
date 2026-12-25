@@ -23,6 +23,10 @@ function makeCell() {
     const badge = new FakeElement("a");
     badge.hidden = true;
     badge.href = "#";
+    badge.removeAttribute = (name) => {
+        badge.attributes.delete(name);
+        if (name === "href") delete badge.href;
+    };
     const status = new FakeElement("span");
     status.dataset = { state: "checking" };
     const icon = new FakeElement("span");
@@ -82,9 +86,11 @@ for (const key of COMPONENTS) {
 
 test("a stale available badge is hidden again when the state changes", () => {
     const { cell, badge } = makeCell();
-    applyUpdateBadge(cell, { latest: "2", url: "u", status: "available", update_available: true });
+    applyUpdateBadge(cell, { latest: "2", url: "https://example.test/release", status: "available", update_available: true });
+    assert.equal(badge.hidden, false);
     renderUpdateState(cell, "checking");
     assert.equal(badge.hidden, true);
+    assert.equal(badge.href, undefined);
 });
 
 test("resolveUpdateState falls back for payloads without a status field", () => {
@@ -97,7 +103,8 @@ test("resolveUpdateState falls back for payloads without a status field", () => 
 const STATES = [
     ["checking", null],
     ["current", { label: "x", latest: "1", status: "current", url: "u" }],
-    ["available", { label: "x", latest: "2", status: "available", update_available: true, url: "u" }],
+    ["available", { label: "x", latest: "2", status: "available", update_available: true, url: "https://example.test/release" }],
+    ["prerelease", null],
     ["unknown", { label: "x", latest: "", status: "unknown", url: "u" }],
 ];
 
@@ -117,6 +124,25 @@ test("every state renders icon and text from the one shared view table", () => {
         assert.equal(icon.textContent, view.icon, state);
         assert.equal(text.textContent, view.text, state);
     }
+});
+
+test("update links reject non-HTTPS URLs and clear an earlier active link", () => {
+    const { cell, badge, status, text } = makeCell();
+    for (const url of ["javascript:alert(1)", "java\nscript:alert(1)", "data:text/html,hi", "http://example.test/", "//example.test/", "not a URL", "", null]) {
+        renderUpdateState(cell, "available", { latest: "2", url: "https://example.test/release" });
+        renderUpdateState(cell, "available", { latest: "2", url });
+        assert.equal(badge.hidden, true, String(url));
+        assert.equal(badge.href, undefined, String(url));
+        assert.equal(status.hidden, false);
+        assert.equal(text.textContent, "Update available");
+    }
+});
+
+test("accepted HTTPS update links retain their exact destination", () => {
+    const { cell, badge } = makeCell();
+    const url = "https://example.test/releases/tag/v2%2Fstable?view=notes#changes";
+    renderUpdateState(cell, "available", { latest: "2", url });
+    assert.equal(badge.href, url);
 });
 
 test("an unknown state explains whether the installed or the latest version is missing", () => {

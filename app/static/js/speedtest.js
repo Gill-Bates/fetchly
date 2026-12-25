@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 
-import { fetchStats } from "./api.js";
+import { apiCall, fetchStats } from "./api.js";
+import { CONFIG } from "./config.js";
 import { showToast } from "./toast.js";
 import { EMPTY_VALUE, formatDateTime, formatNumber, getCsrfToken } from "./utils.js";
 
@@ -14,7 +15,6 @@ const PHASE_LABELS = Object.freeze({
     upload: "Measuring upload…",
 });
 const COUNTRY_CODE_RE = /^[a-z]{2}$/;
-const RECONNECT_DELAY_MS = 3000;
 
 /** @returns {string} city and network of the server, or an empty string */
 export function formatServerNetwork(result) {
@@ -37,7 +37,7 @@ export function describeProgress(progress, locale = undefined) {
     const measuring = progress.phase === "download" || progress.phase === "upload";
     return {
         phase: PHASE_LABELS[progress.phase] || progress.message || "Running…",
-        percent: `${Math.max(0, Math.min(100, Math.round(progress.progress * 100)))}%`,
+        percent: `${Number.isFinite(progress.progress) ? Math.max(0, Math.min(100, Math.round(progress.progress * 100))) : 0}%`,
         rate: measuring && Number.isFinite(progress.mbps) ? `${formatNumber(progress.mbps, { locale, minimumFractionDigits: 2, maximumFractionDigits: 2 })} Mbit/s`
             : "",
     };
@@ -98,6 +98,7 @@ export function bindSpeedtest() {
     let stream = null;
     let reconnectTimer = null;
     let wasRunning = false;
+    let lastMeasuredAt = null;
 
     const close = () => {
         window.clearTimeout(reconnectTimer);
@@ -106,7 +107,7 @@ export function bindSpeedtest() {
     };
     const reconnectLater = () => {
         close();
-        reconnectTimer = window.setTimeout(open, RECONNECT_DELAY_MS);
+        reconnectTimer = window.setTimeout(open, CONFIG.SSE_RECONNECT_MS);
     };
     const leaveToLogin = () => {
         close();
@@ -128,7 +129,13 @@ export function bindSpeedtest() {
         close();
         stream = new EventSource("/api/speedtest/events");
         stream.onmessage = (event) => {
-            const state = JSON.parse(event.data);
+            let state;
+            try {
+                state = JSON.parse(event.data);
+            } catch {
+                return;
+            }
+            if (!state || typeof state !== "object") return;
             if (state.type === "resync_required") {
                 open();
                 return;
@@ -144,10 +151,12 @@ export function bindSpeedtest() {
             if (state.type !== "speedtest") return;
             renderSpeedtest(card, state);
             button.disabled = !allowed || state.running;
-            if (wasRunning && !state.running && !state.error) {
+            const measuredAt = state.result?.measured_at;
+            if (wasRunning && !state.running && !state.error && measuredAt && measuredAt !== lastMeasuredAt) {
                 showToast("Speed test completed", "success");
             }
             wasRunning = state.running;
+            lastMeasuredAt = measuredAt || null;
         };
         stream.onerror = () => {
             if (stream?.readyState !== EventSource.CLOSED) return;
@@ -158,16 +167,14 @@ export function bindSpeedtest() {
     button.addEventListener("click", async () => {
         button.disabled = true;
         try {
-            const response = await fetch("/api/speedtest/run", {
+            await apiCall("/api/speedtest/run", {
                 method: "POST",
                 credentials: "same-origin",
                 headers: { "X-CSRF-Token": getCsrfToken() },
             });
-            if (response.ok) return;
-            const payload = await response.json().catch(() => ({}));
-            showToast(payload.detail || "Could not start the speed test", "error");
-        } catch {
-            showToast("Could not start the speed test", "error");
+            return;
+        } catch (error) {
+            showToast(error?.message || "Could not start the speed test", "error");
         }
         button.disabled = wasRunning;
     });

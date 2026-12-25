@@ -7,8 +7,8 @@
 /**
  * @module jobs
  *
- * The jobs collection DOM: a desktop table and a mobile feed rendered in
- * parallel from one in-memory job list.
+ * The jobs collection DOM: a desktop table and a mobile feed maintained from
+ * one in-memory job list.
  */
 
 import { AUDIO_TYPE, CONFIG, PROGRESS_STATUSES, TERMINAL_STATUSES } from "./config.js";
@@ -1281,7 +1281,7 @@ export async function loadMore(fetchFn) {
         }
 
         state.preserveHistory = true;
-        state.nextOffset = currentOffset + jobs.length;
+        state.nextOffset += jobs.length;
 
         const previousLength = state.jobs.length;
         let didAppend = false;

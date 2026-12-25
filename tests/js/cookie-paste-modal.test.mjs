@@ -321,3 +321,57 @@ test("without Bootstrap the caller gets a readable reason", async () => {
         globalThis.bootstrap = savedBootstrap;
     }
 });
+
+test("hide releases modal focus before aria-hidden and restores the trigger afterwards", async () => {
+    const trigger = new (Object.getPrototypeOf(body).constructor)("button");
+    body.appendChild(trigger);
+    trigger.focus();
+    const pending = openCookiePasteDialog({ platform: "youtube", label: "YouTube", onSubmit: async () => {} });
+    const { root, textarea } = dialogParts();
+    textarea.blur = () => { activeElement.current = body; };
+    root.dispatchEvent("hide.bs.modal");
+    assert.equal(root.contains(activeElement.current), false);
+    root.setAttribute("aria-hidden", "true");
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(await pending, false);
+    assert.equal(activeElement.current, trigger);
+});
+
+test("a successful paste during show is hidden once Bootstrap finishes the transition", async () => {
+    const savedBootstrap = globalThis.bootstrap;
+    let transitioning = false;
+    let hidden = false;
+    let root;
+    globalThis.bootstrap = {
+        Modal: {
+            getOrCreateInstance(element) {
+                root = element;
+                return {
+                    show() { transitioning = true; },
+                    hide() {
+                        if (transitioning) return;
+                        root.dispatchEvent("hide.bs.modal");
+                        hidden = true;
+                        root.dispatchEvent("hidden.bs.modal");
+                    },
+                };
+            },
+        },
+    };
+    try {
+        const { openCookiePasteDialog: open } = await import("../../app/static/js/cookie-paste.js?transition-test");
+        const pending = open({ platform: "youtube", label: "YouTube", onSubmit: async () => {} });
+        const textarea = findByClass(root, "cookie-paste-input");
+        textarea.blur = () => { activeElement.current = body; };
+        type(textarea, "session=example");
+        findByClass(root, "cookie-connect-save").click();
+        assert.equal(await pending, true);
+        assert.equal(hidden, false, "Bootstrap ignores hide during show");
+        transitioning = false;
+        root.dispatchEvent("shown.bs.modal");
+        assert.equal(hidden, true);
+        assert.equal(textarea.value, "", "session cookies leave the hidden DOM");
+    } finally {
+        globalThis.bootstrap = savedBootstrap;
+    }
+});

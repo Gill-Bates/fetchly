@@ -78,7 +78,7 @@ globalThis.fetch = (url, options) => {
 };
 
 const { connectEventStream, getLiveUpdateEpoch, hasLiveUpdateSince } = await import("../../app/static/js/events.js");
-const { getJobById, upsertJobSnapshot } = await import("../../app/static/js/jobs.js");
+const { getJobById, loadMore, prependJob, upsertJobSnapshot } = await import("../../app/static/js/jobs.js");
 
 const respond = (body) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -234,6 +234,39 @@ test("a snapshot of an unknown job older than a live update is refetched, not st
 
     assert.equal(calls, 2, "the stale snapshot triggers one refetch");
     assert.equal(getJobById("rec-1").status, "done");
+    assert.equal(fetchCalls.at(-1).options.cache, "no-store");
+});
+
+test("pagination preserves prepends during a pending page and counts duplicate server rows", async () => {
+    const offsets = [];
+    let release;
+    const pending = loadMore((offset) => {
+        offsets.push(offset);
+        return new Promise((resolve) => { release = resolve; });
+    });
+    prependJob({ id: "paging-new", status: "queued", created_at: "9999-01-01" });
+    const page = Array.from({ length: 50 }, (_, index) => ({ id: `paging-${index}`, status: "done" }));
+    page[0] = { id: "paging-new", status: "queued" };
+    release(page);
+    await pending;
+    await loadMore((offset) => { offsets.push(offset); return Promise.resolve([]); });
+
+    assert.equal(offsets[1], offsets[0] + 51);
+    assert.equal(getJobById("paging-49").status, "done");
+});
+
+test("a failed stream probe cannot reconnect over a replacement stream", async () => {
+    let release;
+    fetchHandler = () => new Promise((resolve) => { release = resolve; });
+    const failed = streams.at(-1);
+    failed.onerror();
+    assert.equal(fetchCalls.at(-1).options.cache, "no-store");
+    const replacement = connectEventStream();
+    release({ ok: true, json: () => Promise.resolve([]) });
+    await settle();
+
+    assert.equal(connectEventStream(), replacement);
+    assert.equal(replacement.readyState, 1);
 });
 
 test("hasLiveUpdateSince flags a response requested before a live update", () => {
