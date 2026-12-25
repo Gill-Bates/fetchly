@@ -529,10 +529,11 @@ jobs:
             -v "$RUNNER_TEMP/wheel-artifact/checker:/check:ro" -v "$RUNNER_TEMP/expected-private.txt:/expected.txt:ro" \
             "$IMAGE_ID" /check/check_private_packages.py tree /venv/lib/python3.14/site-packages \
             --expected /expected.txt --local-wheel-prefix file:///tmp/libs-wheels/
-          # Every compiled module, submodules included, must load on this platform; none found fails.
+          # Check every native module except the two unused auth extras; none to check fails.
           docker run --rm --network none --entrypoint python \
-            -v "$PWD/tools/private_wheels.py:/check/private_wheels.py:ro" \
-            "$IMAGE_ID" /check/private_wheels.py imports /venv/lib/python3.14/site-packages >/dev/null
+            -v "$PWD/docker/check_private_imports.py:/check/check_private_imports.py:ro" \
+            -v "$PWD/tools/private_wheels.py:/check/tools/private_wheels.py:ro" \
+            "$IMAGE_ID" /check/check_private_imports.py /venv/lib/python3.14/site-packages >/dev/null
 
       # mode=max exports every stage, and the cache tag is public. The private wheels never
       # enter a build stage as a layer, so this confirms from the outside what the registry serves.

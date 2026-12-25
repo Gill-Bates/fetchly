@@ -38,6 +38,53 @@ class SpeedtestTests(IsolatedDbTestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(setattr, speedtest, "_last", None)
 
+    def test_cancelling_an_unstarted_manual_run_releases_its_lease(self) -> None:
+        async def scenario() -> None:
+            await speedtest.start_manual_run()
+            await speedtest.cancel_manual_run()
+            lease = await speedtest._acquire()
+            await lease.arelease()
+
+        run = AsyncMock()
+        with patch.object(speedtest, "run_speedtest", run):
+            asyncio.run(scenario())
+        run.assert_not_awaited()
+
+    def test_task_creation_failure_releases_the_manual_lease(self) -> None:
+        create_task = asyncio.create_task
+
+        def fail_manual_task(coroutine, *, name=None):
+            if name == "speedtest-manual":
+                raise RuntimeError("task creation failed")
+            return create_task(coroutine, name=name)
+
+        async def scenario() -> None:
+            with patch.object(speedtest.asyncio, "create_task", side_effect=fail_manual_task):
+                with self.assertRaisesRegex(RuntimeError, "task creation failed"):
+                    await speedtest.start_manual_run()
+            lease = await speedtest._acquire()
+            await lease.arelease()
+
+        asyncio.run(scenario())
+
+    def test_cancelling_a_running_manual_measurement_releases_its_lease(self) -> None:
+        async def scenario() -> None:
+            started = asyncio.Event()
+
+            async def measure(**_kwargs):
+                started.set()
+                await asyncio.Event().wait()
+
+            with patch.object(speedtest, "run_speedtest", measure):
+                await speedtest.start_manual_run()
+                await asyncio.wait_for(started.wait(), 1.0)
+                await speedtest.cancel_manual_run()
+            self.assertFalse(speedtest.snapshot()["running"])
+            lease = await speedtest._acquire()
+            await lease.arelease()
+
+        asyncio.run(scenario())
+
     def test_measures_at_start_then_retries_sooner_than_the_daily_interval(self) -> None:
         delays: list[float | None] = []
 

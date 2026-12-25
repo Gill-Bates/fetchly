@@ -17,6 +17,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from gillbates_sqlite_toolkit import InsecurePathError
+
 from app.utils import db
 
 
@@ -66,6 +68,32 @@ class FreshSchemaTests(unittest.TestCase):
         db.job_exists("missing")
         db.init_db()
         self.assertEqual(first, _schema_dump(self.db_path))
+
+    def test_database_and_sidecar_links_are_rejected_without_changing_the_target(self) -> None:
+        target = Path(self._tmp.name) / "unrelated"
+        target.write_bytes(b"unchanged")
+        target.chmod(0o644)
+        for suffix in ("", "-wal", "-shm"):
+            with self.subTest(suffix=suffix):
+                path = Path(f"{self.db_path}{suffix}")
+                path.symlink_to(target)
+                try:
+                    with self.assertRaises(InsecurePathError):
+                        db.init_db()
+                    self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+                    self.assertEqual(target.read_bytes(), b"unchanged")
+                finally:
+                    path.unlink()
+
+    def test_existing_database_and_sidecars_are_restricted_to_the_owner(self) -> None:
+        for suffix in ("", "-wal", "-shm"):
+            path = Path(f"{self.db_path}{suffix}")
+            path.touch(mode=0o644)
+            path.chmod(0o644)
+        db._prepare_database_path()
+        self.assertEqual(self.db_path.parent.stat().st_mode & 0o777, 0o700)
+        for suffix in ("", "-wal", "-shm"):
+            self.assertEqual(Path(f"{self.db_path}{suffix}").stat().st_mode & 0o777, 0o600)
 
     def test_init_does_not_stamp_a_schema_version(self) -> None:
         db.init_db()

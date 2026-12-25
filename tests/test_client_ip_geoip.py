@@ -91,6 +91,14 @@ class DatabaseBindingTests(IsolatedDbTestCase):
         self.assertEqual(auto_update.await_args.kwargs, {"jitter": 0.0})
         self.assertLess(check_interval_hours, interval_hours)
 
+    def test_cancelling_the_updater_closes_its_database_readers(self) -> None:
+        databases = MagicMock()
+        databases.auto_update = AsyncMock(side_effect=asyncio.CancelledError)
+        with patch.object(geoip, "_databases", return_value=databases):
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(geoip.auto_update_geoip_databases())
+        databases.close.assert_called_once_with()
+
 
 class BuildRequesterInfoTests(IsolatedDbTestCase):
     def test_returns_none_without_a_client_ip(self) -> None:

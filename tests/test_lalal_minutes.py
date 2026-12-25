@@ -118,7 +118,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         self.assertEqual(payload["remaining_minutes"], 261.5)
 
     def test_a_source_without_a_balance_reports_unknown(self) -> None:
-        FakeLalalClient.quota = {"mode": "web_session"}
+        FakeLalalClient.quota = {}
         payload = self._status()
         self.assertTrue(payload["token_valid"])
         self.assertIsNone(payload["remaining_minutes"])
@@ -195,7 +195,7 @@ class LalalActivationKeyMinutesTests(WebAppTestCase):
 
     def test_a_new_key_does_not_inherit_the_previous_balance(self) -> None:
         self._save_key("key-123")
-        FakeLalalClient.quota = {"mode": "web_session"}
+        FakeLalalClient.quota = {}
 
         self._save_key("key-456")
         self.assertEqual(db.get_settings()["lalalaai_minutes_left"], -1)

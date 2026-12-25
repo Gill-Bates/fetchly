@@ -57,6 +57,7 @@ _error: str | None = None
 _last: dict[str, Any] | None = None
 _wake: asyncio.Event | None = None
 _manual_task: asyncio.Task[bool] | None = None
+_manual_lease: SpeedtestRunLease | None = None
 
 
 def speedtest_allowed() -> bool:
@@ -112,10 +113,10 @@ async def _acquire() -> SpeedtestRunLease:
 async def _execute(lease: SpeedtestRunLease) -> bool:
     """Run one measurement under *lease*; False means it failed."""
     global _running, _progress, _error, _last
-    _running, _progress, _error = True, None, None
-    _publish()
     try:
         async with lease:
+            _running, _progress, _error = True, None, None
+            _publish()
             result = await run_speedtest(progress_callback=_on_progress, country_resolver=resolve_server_location)
             if result["status"] != "ok":
                 _error = str(result["reason"])
@@ -154,18 +155,32 @@ def _log_manual_failure(task: asyncio.Task[bool]) -> None:
 
 async def start_manual_run() -> None:
     """Start a measurement in the background; raises when one is running or too recent."""
-    global _manual_task
+    global _manual_task, _manual_lease
     lease = await _acquire()
-    _manual_task = asyncio.create_task(_execute(lease), name="speedtest-manual")
+    measurement = _execute(lease)
+    try:
+        _manual_task = asyncio.create_task(measurement, name="speedtest-manual")
+    except BaseException:
+        measurement.close()
+        await lease.arelease()
+        raise
+    _manual_lease = lease
     _manual_task.add_done_callback(_log_manual_failure)
 
 
 async def cancel_manual_run() -> None:
     """Stop a running manual measurement at shutdown."""
-    if _manual_task is not None and not _manual_task.done():
-        _manual_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await _manual_task
+    global _manual_task, _manual_lease
+    try:
+        if _manual_task is not None and not _manual_task.done():
+            _manual_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await _manual_task
+    finally:
+        # An unstarted task cannot release the lease through _execute's context manager.
+        if _manual_lease is not None:
+            await _manual_lease.arelease()
+        _manual_task, _manual_lease = None, None
 
 
 def reschedule() -> None:

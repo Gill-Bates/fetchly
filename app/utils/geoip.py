@@ -115,4 +115,7 @@ async def auto_update_geoip_databases() -> None:
     databases = _databases()
     databases.directory().chmod(0o700)
     # No jitter: a shortened interval would be skipped as still fresh.
-    await databases.auto_update(REFRESH_INTERVAL_SECONDS / 3600, jitter=0.0)
+    try:
+        await databases.auto_update(REFRESH_INTERVAL_SECONDS / 3600, jitter=0.0)
+    finally:
+        databases.close()

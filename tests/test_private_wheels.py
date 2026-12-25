@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from docker import check_private_imports
+
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("private_wheels", ROOT / "tools" / "private_wheels.py")
 assert _spec is not None and _spec.loader is not None
@@ -152,6 +154,79 @@ def test_imports_fails_when_a_native_module_does_not_load(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match=re.escape("gillbates_demo.sub.fast: ImportError: undefined symbol")):
         private_wheels.imports(site, PREFIX)
     assert seen == ["gillbates_demo._core", "gillbates_demo.sub.fast"]
+
+
+def test_fetchly_native_smoke_excludes_only_unused_auth_modules(tmp_path, monkeypatch, capsys):
+    required = [
+        "gillbates_auth_toolkit.honeypot",
+        "gillbates_auth_toolkit.login_code",
+        "gillbates_auth_toolkit.login_code_mail_helper",
+        "gillbates_auth_toolkit.passkey_data",
+        "gillbates_auth_toolkit.passkeys_helper",
+        "gillbates_auth_toolkit.relying_party",
+        "gillbates_demo._core",
+    ]
+    optional = {"gillbates_auth_toolkit.login_code_mail", "gillbates_auth_toolkit.passkeys"}
+    site = _native_site(tmp_path, *required, *optional)
+    seen = []
+
+    def fake_import(name):
+        seen.append(name)
+        if name in optional:
+            raise ModuleNotFoundError("unused extra is not installed")
+
+    monkeypatch.setattr(check_private_imports.importlib, "import_module", fake_import)
+    assert check_private_imports.main([str(site)]) == 0
+    assert seen == required
+    output = capsys.readouterr()
+    assert output.out.splitlines() == required
+    assert not output.err
+
+
+@pytest.mark.parametrize("error", [ModuleNotFoundError("missing dependency"), ImportError("undefined symbol")])
+def test_fetchly_native_smoke_fails_for_a_required_module(tmp_path, monkeypatch, capsys, error):
+    site = _native_site(tmp_path, "gillbates_auth_toolkit.passkey_data")
+    seen = []
+
+    def fake_import(name):
+        seen.append(name)
+        raise error
+
+    monkeypatch.setattr(check_private_imports.importlib, "import_module", fake_import)
+    assert check_private_imports.main([str(site)]) == 1
+    assert seen == ["gillbates_auth_toolkit.passkey_data"]
+    output = capsys.readouterr()
+    assert str(error) in output.err
+    assert not output.out
+
+
+def test_fetchly_native_smoke_does_not_suppress_unexpected_failures(tmp_path, monkeypatch):
+    site = _native_site(tmp_path, "gillbates_demo._core")
+
+    def fake_import(_name):
+        raise RuntimeError("native initialization failed")
+
+    monkeypatch.setattr(check_private_imports.importlib, "import_module", fake_import)
+    with pytest.raises(RuntimeError, match="native initialization failed"):
+        check_private_imports.main([str(site)])
+
+
+@pytest.mark.parametrize(
+    "modules",
+    [
+        (),
+        ("other_pkg.skip",),
+        ("gillbates_auth_toolkit.login_code_mail", "gillbates_auth_toolkit.passkeys"),
+    ],
+)
+def test_fetchly_native_smoke_fails_when_no_required_native_module_exists(tmp_path, monkeypatch, capsys, modules):
+    seen = []
+    monkeypatch.setattr(check_private_imports.importlib, "import_module", seen.append)
+    assert check_private_imports.main([str(_native_site(tmp_path, *modules))]) == 1
+    assert seen == []
+    output = capsys.readouterr()
+    assert "no compiled gillbates-* module to check" in output.err
+    assert not output.out
 
 
 def test_an_empty_locked_set_fails_verify_and_expected(tmp_path):

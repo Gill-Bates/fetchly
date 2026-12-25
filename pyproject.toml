@@ -64,7 +64,7 @@ classifiers = [
 # TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
 # wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
 dependencies = [
-    "gillbates-auth-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-auth-toolkit-v0.3.2#subdirectory=packages/auth-toolkit",
+    "gillbates-auth-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-auth-toolkit-v0.3.3#subdirectory=packages/auth-toolkit",
     "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.6.2#subdirectory=packages/country-flags",
     "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.17.0#subdirectory=packages/geoip",
     "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.5#subdirectory=packages/github-release-checker",
@@ -72,15 +72,15 @@ dependencies = [
     "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.5#subdirectory=packages/logging",
     "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.15.3#subdirectory=packages/shutdown-handler",
     "gillbates-speedtest @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-speedtest-v0.16.2#subdirectory=packages/speedtest",
-    "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.2#subdirectory=packages/sqlite-toolkit",
+    "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.3#subdirectory=packages/sqlite-toolkit",
     "gillbates-watchdog @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-watchdog-v0.2.1#subdirectory=packages/watchdog",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
-    "fastapi==0.168.4",
+    "fastapi==0.168.5",
     "gunicorn==27.0.1",
-    "httpx2==2.18.1",
+    "httpx2==2.18.2",
     "jinja2==3.1.6",
-    "markdown==3.11.4",
+    "markdown==3.11.5",
     "markupsafe==3.0.4",
     "nh3==0.3.8",
     "numpy==2.5.5",
@@ -105,7 +105,7 @@ dev = [
     "ruff==0.17.8",
 ]
 docs = [
-    "zensical==0.1.7",
+    "zensical==0.1.8",
 ]
 
 [project.urls]

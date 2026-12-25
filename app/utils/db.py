@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from gillbates_sqlite_toolkit import checkpoint_truncate, connect
+from gillbates_sqlite_toolkit import checkpoint_truncate, connect, prepare_private_path
 
 from ..auth.credentials import normalize_admin_username
 from .boolean import parse_bool_text
@@ -445,9 +445,10 @@ def _prepare_database_path() -> None:
         return
     DB_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     DB_PATH.parent.chmod(0o700)
-    for suffix in ("", "-wal", "-shm"):
+    prepare_private_path(DB_PATH, repair=True)
+    for suffix in ("-wal", "-shm"):
         with suppress(FileNotFoundError):
-            Path(f"{DB_PATH}{suffix}").chmod(0o600)
+            prepare_private_path(Path(f"{DB_PATH}{suffix}"), create=False, repair=True)
     _database_path_prepared = target
 
 
