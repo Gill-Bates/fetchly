@@ -8,6 +8,8 @@
 """Index verification, push digest, version-tag replacement and latest rules of .github/scripts/release_publish.py."""
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 import release_publish as rp
@@ -295,3 +297,64 @@ def test_assemble_refuses_one_digest_for_both_platforms(tmp_path, registry):
     (tmp_path / "arm64").write_text(A)
     with pytest.raises(rp.ToolError, match="same digest"):
         rp.run_assemble(assemble_args(tmp_path))
+
+
+@pytest.mark.parametrize("draft,complete", [(False, True), (False, False), (True, False)])
+def test_github_release_rerun_preserves_published_release(tmp_path, draft, complete):
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/docker-build.yml"
+    block = workflow.read_text().split("      - name: Replace GitHub Release\n", 1)[1]
+    block = block.split("   # After the release", 1)[0].split("          script: |\n", 1)[1]
+    source = "\n".join(line[12:] for line in block.splitlines())
+    harness = r"""
+const fs = require('node:fs');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const draft = process.argv[2] === 'true';
+const complete = process.argv[3] === 'true';
+const calls = [];
+const api = {};
+for (const method of ['listReleases', 'listReleaseAssets', 'deleteRelease', 'createRelease',
+    'uploadReleaseAsset', 'updateRelease']) {
+  api[method] = async () => {
+    calls.push(method);
+    if (method === 'createRelease') return {data: {id: 2}};
+    if (method === 'uploadReleaseAsset') throw new Error('partial upload');
+    return {};
+  };
+}
+const github = {rest: {repos: api}, paginate: async (method) => {
+  if (method === api.listReleases) return [{id: 1, tag_name: 'v1.6.2', draft}];
+  if (method === api.listReleaseAssets) return complete ? [{name: 'trivy-amd64.json'}] : [];
+  throw new Error('unexpected read');
+}};
+const core = {setFailed: () => calls.push('failed'), error: () => {}};
+const context = {repo: {owner: 'o', repo: 'r'}, runId: 1};
+const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
+new AsyncFunction('require', 'github', 'core', 'context', source)(require, github, core, context)
+  .then(() => process.stdout.write(JSON.stringify(calls)));
+"""
+    (tmp_path / "digests").mkdir()
+    (tmp_path / "digests/amd64").write_text(A)
+    (tmp_path / "release-body.js").write_text(source)
+    runner = tmp_path / "release-harness.cjs"
+    runner.write_text(harness)
+    result = subprocess.run(
+        ["node", str(runner), str(tmp_path / "release-body.js"), str(draft).lower(), str(complete).lower()],
+        cwd=tmp_path,
+        env={"PATH": __import__("os").environ["PATH"], "VERSION": "1.6.2", "IMAGE_NAME": "o/r"},
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    calls = json.loads(result.stdout.splitlines()[-1])
+    if not draft:
+        assert "deleteRelease" not in calls
+        assert "createRelease" not in calls
+        assert "uploadReleaseAsset" not in calls
+        assert "updateRelease" not in calls
+        assert ("failed" in calls) == (not complete)
+    else:
+        assert "deleteRelease" in calls
+        assert "createRelease" in calls
+        assert "failed" in calls
+        assert "updateRelease" not in calls

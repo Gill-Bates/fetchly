@@ -264,6 +264,27 @@ class RetryEndpointRejectsActiveJobsTests(WebAppTestCase):
 
 
 class CancelRetryHandoffTests(WebAppTestCase):
+    def test_running_cancel_terminates_process_after_persisting_marker(self) -> None:
+        insert_job(*JOB, "downloading")
+        process = object()
+
+        def terminate(proc, *, grace_seconds):
+            self.assertIs(proc, process)
+            self.assertEqual(grace_seconds, 1.0)
+            self.assertEqual(get_job(JOB[0])["status"], "cancelled")
+            self.assertTrue(worker.is_job_cancelled(JOB[0]))
+            self.assertTrue(worker._cancel_lock.acquire(blocking=False))
+            worker._cancel_lock.release()
+
+        with (
+            patch.object(worker, "_active_processes", {JOB[0]: process}),
+            patch.object(worker, "_cancelled_jobs", set()),
+            patch.object(worker, "_terminate_process", side_effect=terminate) as stop,
+        ):
+            response = self.client.post(f"/api/jobs/{JOB[0]}/cancel", headers={"X-CSRF-Token": self._csrf()})
+        self.assertEqual(response.status_code, 200)
+        stop.assert_called_once()
+
     def test_deferred_cancel_cannot_cancel_a_newer_retry(self) -> None:
         insert_job(*JOB, "queued")
         jobs: queue.Queue[worker.Job] = queue.Queue(maxsize=4)

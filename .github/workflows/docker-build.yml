@@ -873,13 +873,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Download image digests
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -959,6 +952,13 @@ jobs:
       - name: Assemble and verify index
         run: python3 .github/scripts/release_publish.py assemble --image "$IMAGE_NAME" --digests-dir digests --work-dir "$RUNNER_TEMP/index"
 
+      - name: Log in to Docker Hub
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Writes the index to the version tag and compares the registry's copy with the verified one.
       - name: Publish and verify version tag
         id: publish
@@ -980,6 +980,10 @@ jobs:
           INDEX_DIGEST: ${{ steps.publish.outputs.index_digest }}
           PUBLISH_LATEST: ${{ steps.decide.outputs.publish_latest }}
         run: python3 .github/scripts/release_publish.py latest --image "$IMAGE_NAME" --version "$VERSION" --digest "$INDEX_DIGEST" --is-newest "$PUBLISH_LATEST"
+
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout "$REGISTRY"
 
   # Provenance for the index digest this run published, never for a tag. Only this job
   # holds the attestation scopes; the cleanup of older releases, the release and the pruning wait for it.
