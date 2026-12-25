@@ -257,7 +257,10 @@ class RetryEndpointRejectsActiveJobsTests(WebAppTestCase):
         self.assertEqual(job["status"], "queued")
 
     def test_retry_rechecks_worker_ownership_at_the_transition(self) -> None:
-        with patch.object(api, "is_job_active", return_value=False):
+        with (
+            patch.object(api, "is_job_active", return_value=False),
+            patch.object(api, "get_job_queue", return_value=queue.Queue(maxsize=4)),
+        ):
             response = self.client.post(f"/api/jobs/{self.job_id}/retry", headers={"X-CSRF-Token": self._csrf()})
         self.assertEqual(response.status_code, 409)
         self.assertEqual(get_job(self.job_id)["status"], "cancelled")

@@ -1804,11 +1804,14 @@ async function pasteCookies(platform) {
 
     const label = cookieTileLabel(els, platform);
     setCookieTileBusy(els, true);
+    let releaseInvoker;
+    const readinessPromise = new Promise((resolve) => { releaseInvoker = resolve; });
     let request;
     try {
         await openCookiePasteDialog({
             platform,
             label,
+            readinessPromise,
             // Rejecting keeps the dialog open with the paste intact.
             onSubmit: (text) => (request = (async () => {
                 const { res, payload } = await fetchWithTimeout(
@@ -1839,6 +1842,7 @@ async function pasteCookies(platform) {
         // A dismissed dialog resolves early; the dialog itself reports a late failure.
         await request?.catch(() => {});
         setCookieTileBusy(els, false);
+        releaseInvoker();
     }
 }
 

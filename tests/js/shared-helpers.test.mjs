@@ -55,12 +55,51 @@ function settingsHarness() {
         .replace(/^import[\s\S]*?;\s*$/gm, "").replace(/^export /gm, "")
         .replace(/localizeValues\(document\);\s*init\(\);\s*$/, "");
     runInNewContext(`${source}\nloadLalalStatus = async () => { statusReads += 1; };
-        globalThis.actions = {bindLalalEvents, bindSettingsInputs, saveCredentials, validateCredentials, setPasswordError};`, context);
+        globalThis.actions = {bindLalalEvents, bindSettingsInputs, saveCredentials, validateCredentials, setPasswordError, pasteCookies};`, context);
     context.actions.bindLalalEvents();
     return { context, nodes, timers, pending };
 }
 
 const flushSettings = () => new Promise((resolve) => setImmediate(resolve));
+
+test("cookie invoker readiness follows dialog settlement and the outstanding write", async () => {
+    for (const outcome of ["success", "failure", "unavailable"]) {
+        const { context, pending } = settingsHarness();
+        const pasteBtn = new FakeElement("button");
+        const removeBtn = new FakeElement("button");
+        context.tile = { pasteBtn, removeBtn, section: { querySelector: () => ({ textContent: "YouTube" }) } };
+        runInNewContext("cookieTileElements = () => tile; renderCookieStatus = () => {};", context);
+        let options;
+        let dismiss;
+        context.openCookiePasteDialog = (next) => {
+            options = next;
+            if (outcome === "unavailable") return Promise.reject(new Error("Dialog unavailable"));
+            return new Promise((resolve) => { dismiss = resolve; });
+        };
+        const operation = context.actions.pasteCookies("youtube");
+        let ready = false;
+        options.readinessPromise.then(() => {
+            assert.equal(pasteBtn.disabled, false);
+            assert.equal(removeBtn.disabled, false);
+            ready = true;
+        });
+        assert.equal(pasteBtn.disabled, true);
+        if (outcome !== "unavailable") {
+            const write = options.onSubmit("session=example");
+            const observedWrite = write.catch(() => {});
+            dismiss(false);
+            await flushSettings();
+            assert.equal(ready, false, "dismissal does not release an outstanding write");
+            assert.equal(pasteBtn.disabled, true);
+            if (outcome === "success") pending[0].resolve(new Response("{}", { headers: { "content-type": "application/json" } }));
+            else pending[0].reject(new Error("Write failed"));
+            await observedWrite;
+        }
+        await operation;
+        await options.readinessPromise;
+        assert.equal(ready, true, "settlement never depends on invoker readiness");
+    }
+});
 
 test("Lalal outcomes and delayed dismissal belong only to their current opening and request", async () => {
     for (const outcome of ["success", "failure"]) {

@@ -8,6 +8,7 @@
 """Index verification, push digest, version-tag replacement and latest rules of .github/scripts/release_publish.py."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -307,9 +308,9 @@ def test_github_release_rerun_preserves_published_release(tmp_path, draft, compl
     source = "\n".join(line[12:] for line in block.splitlines())
     harness = r"""
 const fs = require('node:fs');
-const source = fs.readFileSync(process.argv[1], 'utf8');
-const draft = process.argv[2] === 'true';
-const complete = process.argv[3] === 'true';
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const draft = process.argv[3] === 'true';
+const complete = process.argv[4] === 'true';
 const calls = [];
 const api = {};
 for (const method of ['listReleases', 'listReleaseAssets', 'deleteRelease', 'createRelease',
@@ -340,7 +341,7 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
     result = subprocess.run(
         ["node", str(runner), str(tmp_path / "release-body.js"), str(draft).lower(), str(complete).lower()],
         cwd=tmp_path,
-        env={"PATH": __import__("os").environ["PATH"], "VERSION": "1.6.2", "IMAGE_NAME": "o/r"},
+        env={"PATH": os.environ["PATH"], "VERSION": "1.6.2", "IMAGE_NAME": "o/r"},
         capture_output=True,
         text=True,
         timeout=10,

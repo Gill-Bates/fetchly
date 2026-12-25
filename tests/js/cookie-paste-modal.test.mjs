@@ -5,9 +5,11 @@
 //
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
-import { findByClass, installFakeDom } from "./helpers/fake-dom.mjs";
+import { FakeElement, findByClass, installFakeDom } from "./helpers/fake-dom.mjs";
 
 // cookie-paste.js builds its dialog node once and reuses it for every call,
 // so the body is never reset between tests here.
@@ -344,6 +346,93 @@ test("hide releases modal focus before aria-hidden and restores the trigger afte
     root.dispatchEvent("hidden.bs.modal");
     assert.equal(await pending, false);
     assert.equal(activeElement.current, trigger);
+});
+
+test("settings cancellation restores the cookie invoker only after it is enabled", async () => {
+    const trigger = new FakeElement("button");
+    body.appendChild(trigger);
+    trigger.focus();
+    const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8");
+    const context = { openCookiePasteDialog,
+        cookieTileElements: () => ({ pasteBtn: trigger, section: { querySelector: () => ({ textContent: "YouTube" }) } }) };
+    runInNewContext(source.slice(source.indexOf("function setCookieTileBusy("), source.indexOf("async function removeCookieFile(")), context);
+    const operation = context.pasteCookies("youtube");
+    const { root, textarea } = dialogParts();
+    textarea.blur = () => { activeElement.current = body; };
+    root.dispatchEvent("hide.bs.modal");
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(trigger.disabled, true);
+    assert.equal(activeElement.current, body, "hidden cannot focus a disabled invoker");
+    await operation;
+    assert.equal(trigger.disabled, false);
+    assert.equal(activeElement.current, trigger);
+});
+
+test("deferred focus respects connection, enabled state, newer focus and newer openings", async () => {
+    for (const nextState of ["ready", "removed", "disabled", "new-focus", "new-opening"]) {
+        const trigger = new FakeElement("button");
+        body.appendChild(trigger);
+        trigger.focus();
+        trigger.disabled = true;
+        let release;
+        const readinessPromise = new Promise((resolve) => { release = resolve; });
+        const pending = openCookiePasteDialog({ platform: "youtube", label: "YouTube", readinessPromise, onSubmit: async () => {} });
+        const { root, textarea } = dialogParts();
+        textarea.blur = () => { activeElement.current = body; };
+        root.dispatchEvent("hide.bs.modal");
+        root.dispatchEvent("hidden.bs.modal");
+        assert.equal(await pending, false, "dialog settles before readiness");
+        assert.equal(activeElement.current, body);
+        trigger.disabled = nextState === "disabled";
+        let newer;
+        let expected = body;
+        if (nextState === "removed") trigger.remove();
+        if (nextState === "ready") expected = trigger;
+        if (nextState === "new-focus") {
+            expected = new FakeElement("button");
+            body.appendChild(expected);
+            expected.focus();
+        }
+        if (nextState === "new-opening") {
+            newer = openCookiePasteDialog({ platform: "instagram", label: "Instagram", onSubmit: async () => {} });
+            expected = textarea;
+        }
+        release();
+        await readinessPromise;
+        assert.equal(activeElement.current, expected, nextState);
+        if (newer) {
+            root.dispatchEvent("hide.bs.modal");
+            root.dispatchEvent("hidden.bs.modal");
+            await newer;
+        }
+        trigger.remove();
+    }
+});
+
+test("a reopen during hide owns focus and survives an older invoker release", async () => {
+    const trigger = new FakeElement("button");
+    body.appendChild(trigger);
+    trigger.focus();
+    trigger.disabled = true;
+    let release;
+    const readinessPromise = new Promise((resolve) => { release = resolve; });
+    const first = openCookiePasteDialog({ platform: "youtube", label: "YouTube", readinessPromise, onSubmit: async () => {} });
+    const { root, textarea } = dialogParts();
+    textarea.blur = () => { activeElement.current = body; };
+    root.dispatchEvent("hide.bs.modal");
+    const second = openCookiePasteDialog({ platform: "instagram", label: "Instagram", onSubmit: async () => {} });
+    assert.equal(await first, false);
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(activeElement.current, textarea);
+    trigger.disabled = false;
+    release();
+    await readinessPromise;
+    assert.equal(activeElement.current, textarea);
+    assert.equal(root.getAttribute("data-cookie-platform"), "instagram");
+    root.dispatchEvent("hide.bs.modal");
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(await second, false);
+    trigger.remove();
 });
 
 test("a successful paste during show is hidden once Bootstrap finishes the transition", async () => {

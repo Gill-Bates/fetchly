@@ -42,6 +42,8 @@ let pendingResolve = null;
 let submitHandler = null;
 /** @type {HTMLElement | null} */
 let lastFocused = null;
+/** @type {Promise<void> | null} */
+let focusRestoreReady = null;
 let busy = false;
 // Bumped on every open. An in-flight submit checks it still matches before
 // resolving, so dismissing mid-request and reopening cannot let the first
@@ -61,10 +63,20 @@ function settle(saved) {
 
 function restoreFocus() {
     const target = lastFocused;
+    const ready = focusRestoreReady;
+    const generation = openGeneration;
     lastFocused = null;
-    if (target && document.body.contains(target)) {
+    focusRestoreReady = null;
+    const restore = (deferred) => {
+        if (generation !== openGeneration || pendingResolve || closing || reopen) return;
+        if (!target || !document.body.contains(target) || target.disabled) return;
+        const active = document.activeElement;
+        if (active !== document.body && (deferred || !els.root.contains(active))) return;
         target.focus();
-    }
+    };
+    // The caller may still own a cookie write and keep the invoker disabled after hidden.
+    if (target?.disabled && ready) void ready.then(() => restore(true), () => {});
+    else restore(false);
 }
 
 function setBusy(next) {
@@ -390,10 +402,10 @@ function renderSteps(list, label, siteUrl) {
 /**
  * Open the paste dialog for one platform. ``onSubmit`` should reject with a
  * readable Error; the dialog then stays open and shows it.
- * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void> }} options
+ * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void>, readinessPromise?: Promise<void> }} options
  * @returns {Promise<boolean>} true once the handler succeeded
  */
-export function openCookiePasteDialog({ platform, label, onSubmit }) {
+export function openCookiePasteDialog({ platform, label, onSubmit, readinessPromise }) {
     // No Bootstrap = no modal; the caller surfaces this as a toast.
     if (typeof bootstrap === "undefined" || !bootstrap?.Modal) {
         return Promise.reject(new Error("Dialog unavailable - reload the page and try again"));
@@ -406,6 +418,7 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
 
     settle(false);  // dismiss any prior dialog before reusing the node
     openGeneration += 1;
+    focusRestoreReady = readinessPromise || null;
 
     submitHandler = onSubmit;
     const cookies = PLATFORMS.find((entry) => entry.id === platform)?.cookies;
