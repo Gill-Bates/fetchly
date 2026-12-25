@@ -95,6 +95,13 @@ test("paging: a seed outside init() does not count", () => {
     assert.equal(pagingOffsetContractBroken(`${outside}\nfunction later() {\n    ${SEED}\n}\n`), true);
 });
 
+test("paging: a completed page cannot overwrite concurrent prepend increments", () => {
+    assert.equal(
+        pagingOffsetContractBroken(mutate(jobs, "state.nextOffset += jobs.length;", "state.nextOffset = currentOffset + jobs.length;")),
+        true,
+    );
+});
+
 test("status reads: a missing guard on the success path is caught even if catch keeps one", () => {
     const guard = "that state wins.\n        if (generation !== lalalStatusGeneration) return;\n";
     assert.equal(

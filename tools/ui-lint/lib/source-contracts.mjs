@@ -248,7 +248,7 @@ export function pagingOffsetContractBroken(jobsJsSource) {
     const tracksMonotonicOffset = /nextOffset:\s*0/.test(jobsJsSource)
         && /const currentOffset = state\.nextOffset/.test(jobsJsSource)
         && /await fetchFn\(currentOffset\)/.test(jobsJsSource)
-        && /state\.nextOffset\s*=\s*currentOffset\s*\+\s*jobs\.length/.test(jobsJsSource);
+        && /state\.nextOffset\s*\+=\s*jobs\.length/.test(jobsJsSource);
     const usesRenderedCountAsFetchOffset = /fetchFn\(\s*(?:getRenderedJobCount\(|tbody\s*\.\s*querySelectorAll\(|document\s*\.\s*querySelectorAll\()[\s\S]*?\)/.test(jobsJsSource);
 
     return !tracksMonotonicOffset || usesRenderedCountAsFetchOffset || usesLegacyDomSyncHelper || !seedsOnceInOrder;

@@ -62,9 +62,12 @@ globalThis.document = {
     querySelector: () => null,
 };
 const timers = [];
+const cancelledTimers = new Set();
+const windowHandlers = new Map();
 globalThis.window = {
-    addEventListener() { },
+    addEventListener: (type, handler) => windowHandlers.set(type, handler),
     setTimeout: (callback) => timers.push(callback),
+    clearTimeout: (id) => cancelledTimers.add(id),
     location: { replace() { } },
 };
 
@@ -121,4 +124,55 @@ test("a snapshot requested before a live terminal update does not revert it", as
 
     assert.equal(statusText(), "Done");
     assert.equal(stream.readyState, FakeEventSource.CLOSED);
+});
+
+test("pagehide cancels a pending reconnect and persisted pageshow reconnects once", async () => {
+    await import("../../app/static/js/job.js?pagehide-test");
+    const stream = streams.at(-1);
+    stream.close();
+    const before = snapshots.length;
+    stream.onerror();
+    answer(snapshots[before], { id: "job-9", status: "processing" });
+    await settle();
+    const timerId = timers.length;
+    const streamCount = streams.length;
+
+    windowHandlers.get("pagehide")();
+    assert.equal(cancelledTimers.has(timerId), true);
+    timers.at(-1)();
+    assert.equal(streams.length, streamCount, "even a delivered cancelled callback cannot reopen a hidden page");
+    windowHandlers.get("pageshow")({ persisted: true });
+    assert.equal(streams.length, streamCount + 1);
+});
+
+test("a terminal recovery snapshot is applied without scheduling a reconnect", async () => {
+    await import("../../app/static/js/job.js?terminal-recovery-test");
+    const stream = streams.at(-1);
+    stream.close();
+    const before = snapshots.length;
+    const timerCount = timers.length;
+    stream.onerror();
+    stream.onerror();
+    assert.equal(snapshots.length, before + 1, "only one recovery probe owns this closed stream");
+    answer(snapshots[before], { id: "job-9", status: "done" });
+    await settle();
+
+    assert.equal(statusText(), "Done");
+    assert.equal(timers.length, timerCount);
+});
+
+test("a recovery snapshot resolving after pagehide cannot render or reconnect", async () => {
+    await import("../../app/static/js/job.js?late-recovery-test");
+    const stream = streams.at(-1);
+    stream.close();
+    const before = snapshots.length;
+    stream.onerror();
+    const label = statusText();
+    const timerCount = timers.length;
+    windowHandlers.get("pagehide")();
+    answer(snapshots[before], { id: "job-9", status: "processing" });
+    await settle();
+
+    assert.equal(statusText(), label);
+    assert.equal(timers.length, timerCount);
 });

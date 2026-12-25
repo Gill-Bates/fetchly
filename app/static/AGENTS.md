@@ -55,9 +55,13 @@ There is no `css/` subdirectory. Stylelint globs `app/static/**/*.css`, which pi
 - **DOM selectors:** prefer `data-*` attributes for stable hooks
 - **Event handling:** `addEventListener()`; no inline `onclick`
 - **Async:** use the `api.js` wrappers rather than raw `fetch()` — they attach the CSRF header and normalize errors
+- **Requests:** login uses `getCsrfToken()` so a rotated cookie overrides stale rendered tokens. Timeout fallbacks retain `TimeoutError`; already-aborted reads must not open shared requests.
 - **Dialogs:** `confirmModal()` from `confirm.js`. Native browser dialogs are not used anywhere in this codebase.
 - **Error display:** surface user-facing failures through `toast.js`
 - **Live updates:** subscribe via `events.js` (SSE). Ordering rule: a live update always wins over an HTTP snapshot requested before it; a returning tab reconciles once on the next stream open.
+- **Lifecycle:** close streams and cancel owned reconnect/poll timers on `pagehide`; resume only the active view after BFCache restoration. A stale callback cannot replace a newer session or stream.
+- **Trim/actions:** retain the server-confirmed duration for a matching trim ID and the backend's independent 600-second trim limit. Duplicate dropdown actions are ignored; a failed retry must leave its detail modal open.
+- **Logo images:** SVG validation covers prefixed elements; the encoded PNG must also fit the size limit. Local Blob images are permitted only by `img-src`, not `script-src` or `connect-src`.
 - **Testing:** `tests/js/*.test.mjs`, run with `npm test`
 
 ### The status contract

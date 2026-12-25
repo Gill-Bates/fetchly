@@ -35,6 +35,12 @@ _DATASET_NONCE_RE = re.compile(r'data-wavesurfer-csp-nonce="([^"]*)"')
 
 
 class WaveSurferCspNonceTests(unittest.TestCase):
+    def test_logo_rasterization_can_load_blob_images_without_allowing_blob_scripts(self) -> None:
+        directives = dict(part.split(" ", 1) for part in build_csp("nonce").split("; "))
+        self.assertIn("blob:", directives["img-src"].split())
+        self.assertNotIn("blob:", directives["script-src"].split())
+        self.assertNotIn("blob:", directives["connect-src"].split())
+
     def test_policy_uses_a_scoped_nonce_without_unsafe_inline(self) -> None:
         csp = build_csp("test-nonce-value")
         directive = next(part for part in csp.split("; ") if part.startswith("style-src"))

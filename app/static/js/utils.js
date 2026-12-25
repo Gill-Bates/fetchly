@@ -256,6 +256,7 @@ export function humanSize(bytes, locale = undefined) {
 /**
  * Split a humanSize() result into its number and unit for a stat tile.
  * @param {number | string | null | undefined} bytes
+ * @param {string | string[] | undefined} [locale] defaults to the browser locale
  * @returns {{ value: string, unit: string }}
  */
 export function splitSize(bytes, locale = undefined) {
@@ -558,7 +559,7 @@ export function platformMediaTypes(url) {
 }
 
 /**
- * Short pill label (YT / TikTok / Insta / FB) for a platform id, or "" if unknown.
+ * Short pill label (e.g. YT / TikTok / Insta / FB) for a platform id, or "" if unknown.
  * @param {unknown} platform
  * @returns {string}
  */
@@ -714,7 +715,7 @@ export function isPreviewRejection(error) {
 }
 
 /**
- * Describe the pre-download warning for a /api/info login-required answer.
+ * Describe the pre-download warning for a /api/info login-required or livestream answer.
  * @param {{reason?: string, message?: string, cookies_configured?: boolean, platform?: string} | null | undefined} info
  * @returns {{title: string, message: string, showSettingsLink: boolean} | null}
  */

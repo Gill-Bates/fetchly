@@ -5,8 +5,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-# Centralized resource governor for CPU detection, semaphore management,
-# backpressure control, and worker scaling. Designed for a small VPS under load.
+"""Resource governance for CPU detection, semaphores, backpressure and worker scaling."""
 
 import asyncio
 import contextlib

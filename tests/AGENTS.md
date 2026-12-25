@@ -22,7 +22,7 @@
 | `test_active_jobs_reload.py` | A reloaded dashboard finds running jobs again (`list_active_jobs()`, including history-disabled jobs) with their last live progress |
 | `test_updates.py` | Update check: per-component status (current/available/unknown) and `reason`, ffmpeg build comparison within the installed series, large release payloads, request headers, calendar/`v` version parsing, per-component isolation and timeout, short negative cache with failed-only retry |
 | `test_runtime_settings.py` | Settings persistence |
-| `test_speedtest.py` | Speedtest switches, run and cooldown handling, stored result and endpoints; manual lease cleanup on immediate/running cancellation and task-creation failure |
+| `test_speedtest.py` | Speedtest switches, stored results and endpoints; manual lease cleanup, explicit crash/cancellation state and scheduled retry after settings-read failure |
 | `test_private_wheels.py` | Unchanged shared `tools/private_wheels.py` against `uv.lock`, equal Python bases, and Fetchly consumer smoke: exact optional exclusions, required-module failures and empty/optional-only trees; pytest functions with fixtures |
 | `test_pyproject_deps.py` | The requirements export of `tools/pyproject-deps.py` |
 | `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated; database/sidecar symlinks rejected without changing targets and existing file permissions repaired to owner-only |

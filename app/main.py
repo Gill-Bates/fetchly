@@ -565,7 +565,7 @@ def build_csp(style_nonce: str) -> str:
             # nonce covers the one <style> the app does not author - WaveSurfer's
             # shadow-root sheet, stamped with the same nonce in trim.js.
             f"style-src 'self' 'nonce-{style_nonce}'",
-            "img-src 'self' data: https://img.youtube.com https://i.ytimg.com",
+            "img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com",
             "font-src 'self'",
             "connect-src 'self'",
             "media-src 'self' blob:",
