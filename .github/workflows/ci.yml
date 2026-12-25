@@ -39,9 +39,6 @@ jobs:
   ruff:
     name: Ruff
     env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
       PYTHONDONTWRITEBYTECODE: '1'
     # Named image instead of a moving label, so two runs of one commit never disagree about the OS.
     # Python comes from setup-python and Node from setup-node, not from the runner image.
@@ -49,6 +46,15 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # Reuse step setup because runner is unavailable in workflow and job env.
+      - &configure-temp
+        name: Configure temporary directories
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: printf '%s\n' "TMPDIR=$TMPDIR" "TMP=$TMP" "TEMP=$TEMP" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,15 +100,14 @@ jobs:
   python:
     name: pytest
     env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
       PYTHONDONTWRITEBYTECODE: '1'
     needs: wheels
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,15 +172,13 @@ jobs:
 
   frontend:
     name: ESLint + Stylelint + contracts + node --test
-    env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
     needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,15 +245,14 @@ jobs:
   container:
     name: Dockerfile + entrypoint
     env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
       PYTHONDONTWRITEBYTECODE: '1'
     needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -301,14 +303,12 @@ jobs:
 
   actionlint:
     name: Workflow lint
-    env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -334,13 +334,11 @@ jobs:
 
   workflow-security:
     name: zizmor workflow security
-    env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -358,13 +356,12 @@ jobs:
   source-scan:
     name: Trivy source secrets and misconfigurations
     env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
       PYTHONDONTWRITEBYTECODE: '1'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -409,14 +406,12 @@ jobs:
 
   manifest:
     name: pyproject.toml is the only manifest
-    env:
-      TMPDIR: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
-      TEMP: ${{ runner.temp }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

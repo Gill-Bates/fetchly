@@ -62,11 +62,6 @@ on:
 permissions:
   contents: read
 
-env:
-  TMPDIR: ${{ runner.temp }}
-  TMP: ${{ runner.temp }}
-  TEMP: ${{ runner.temp }}
-
 concurrency:
   group: ui-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -113,10 +108,6 @@ jobs:
       UI_LINT_BROWSER_CONCURRENCY: '2'
       UI_LINT_DEVICE_CONCURRENCY: '1'
       UI_LINT_AXE_FAIL_ON: serious
-      AUDIT_OUTPUT_DIR: ${{ runner.temp }}/ui-audit-out
-      AUDIT_LOG: ${{ runner.temp }}/ui-audit-out/audit.log
-      SERVER_LOG: ${{ runner.temp }}/ui-audit-out/server.log
-      DATA_DIR: ${{ runner.temp }}/ui-audit-data
 
     steps:
       - name: Checkout repository
@@ -126,6 +117,22 @@ jobs:
 
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
+
+      # The runner context is available in step env, not workflow or job env.
+      - name: Configure temporary directories
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          AUDIT_OUTPUT_DIR: ${{ runner.temp }}/ui-audit-out
+          AUDIT_LOG: ${{ runner.temp }}/ui-audit-out/audit.log
+          SERVER_LOG: ${{ runner.temp }}/ui-audit-out/server.log
+          DATA_DIR: ${{ runner.temp }}/ui-audit-data
+        run: |
+          set -euo pipefail
+          printf '%s\n' "TMPDIR=$TMPDIR" "TMP=$TMP" "TEMP=$TEMP" \
+            "AUDIT_OUTPUT_DIR=$AUDIT_OUTPUT_DIR" "AUDIT_LOG=$AUDIT_LOG" \
+            "SERVER_LOG=$SERVER_LOG" "DATA_DIR=$DATA_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0

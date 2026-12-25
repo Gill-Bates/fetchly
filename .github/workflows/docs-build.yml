@@ -39,11 +39,6 @@ on:
 permissions:
   contents: read
 
-env:
-  TMPDIR: ${{ runner.temp }}
-  TMP: ${{ runner.temp }}
-  TEMP: ${{ runner.temp }}
-
 # Allow one concurrent deployment
 concurrency:
   group: docs-${{ github.workflow }}-${{ github.ref }}
@@ -65,6 +60,15 @@ jobs:
 
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
+
+      # Reuse step setup because runner is unavailable in workflow and job env.
+      - &configure-temp
+        name: Configure temporary directories
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: printf '%s\n' "TMPDIR=$TMPDIR" "TMP=$TMP" "TEMP=$TEMP" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -119,6 +123,8 @@ jobs:
 
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
+
+      - *configure-temp
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -227,6 +233,8 @@ jobs:
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
 
+      - *configure-temp
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -248,6 +256,8 @@ jobs:
 
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
+
+      - *configure-temp
 
       # Trivy reports on what a manifest names, and the docs extra names its
       # direct dependencies only: zensical alone pulls in jinja2,

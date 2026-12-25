@@ -12,11 +12,6 @@
 name: Wheels
 run-name: wheels-${{ github.run_number }}
 
-env:
-  TMPDIR: ${{ runner.temp }}
-  TMP: ${{ runner.temp }}
-  TEMP: ${{ runner.temp }}
-
 on:
   workflow_call:
     inputs:
@@ -52,6 +47,14 @@ jobs:
 
       - name: Agent information
         run: python3 .github/scripts/ci_output.py
+
+      # The runner context is available in step env, not workflow or job env.
+      - name: Configure temporary directories
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: printf '%s\n' "TMPDIR=$TMPDIR" "TMP=$TMP" "TEMP=$TEMP" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
