@@ -58,7 +58,6 @@ from ..utils.db import (
     set_settings_and_bump_session_version,
     to_iso_utc,
     update_job,
-    update_job_if_status,
     utc_timestamp,
 )
 from ..utils.duration import round_seconds
@@ -109,12 +108,13 @@ from ..utils.watermark_logo import (
 from ..utils.youtube import normalize_info_url
 from ..utils.ytdlp import LivestreamError, source_args
 from ..workers.worker import (
+    JobStillActiveError,
     auth_required_message,
-    clear_cancellation,
     cookies_configured_for,
     get_job_queue,
     get_progress_snapshot,
     is_job_active,
+    requeue_job_if_status,
     submit_download,
 )
 from ..workers.worker import cancel_job as cancel_worker_job
@@ -1417,9 +1417,9 @@ async def cancel_job(
         raise HTTPException(status_code=400, detail=f"Cannot cancel job with status: {status}")
 
     cancelled = await asyncio.to_thread(
-        update_job_if_status,
+        cancel_worker_job,
         job_id_str,
-        CANCELLABLE_JOB_STATUSES,
+        expected_statuses=CANCELLABLE_JOB_STATUSES,
         status="cancelled",
         message="Cancelled by user",
         finished_at=utc_timestamp(),
@@ -1428,9 +1428,6 @@ async def cancel_job(
     if not cancelled:
         raise HTTPException(status_code=409, detail="Job state changed before cancellation")
 
-    # Terminates the job's subprocess with a SIGTERM/SIGKILL grace period, so it
-    # blocks for up to ~2s - off the event loop, like every other call here.
-    await asyncio.to_thread(cancel_worker_job, job_id_str)
     logger.info("Cancellation requested for job %s (status: %s)", job_id_str, status)
 
     job = await asyncio.to_thread(get_job, job_id_str)
@@ -1476,29 +1473,30 @@ async def retry_job(
     await _require_enabled_platform(str(job["url"]))
     await _require_job_headroom()
 
-    requeued = await asyncio.to_thread(
-        update_job_if_status,
-        job_id_str,
-        (status,),
-        status="queued",
-        message="",
-        filename=None,
-        finished_at=None,
-        filesize_bytes=None,
-        duration_seconds=None,
-        codec=None,
-        bitrate_kbps=None,
-        bpm=None,
-        bpm_confidence=None,
-        audio_hash=None,
-        lalal_split_done=0,
-    )
+    try:
+        requeued = await asyncio.to_thread(
+            requeue_job_if_status,
+            job_id_str,
+            (status,),
+            status="queued",
+            message="",
+            filename=None,
+            finished_at=None,
+            filesize_bytes=None,
+            duration_seconds=None,
+            codec=None,
+            bitrate_kbps=None,
+            bpm=None,
+            bpm_confidence=None,
+            audio_hash=None,
+            lalal_split_done=0,
+        )
+    except JobStillActiveError as exc:
+        raise HTTPException(
+            status_code=409, detail="Job is still being processed by a worker; try again shortly"
+        ) from exc
     if not requeued:
         raise HTTPException(status_code=409, detail="Job state changed before retry")
-
-    # A job cancelled while queued still carries its in-memory cancel marker
-    # (and maybe its queue entry); both would cancel the retry again.
-    clear_cancellation(job_id_str)
 
     if not submit_download((job_id_str, str(job["url"]), str(job["type"]), str(job["quality"]))):
         await _reject_queue_overflow(job_id_str, "retry")

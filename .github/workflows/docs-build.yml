@@ -1,3 +1,4 @@
+# .github/workflows/docs-build.yml: build and scan docs before Pages deployment; related: ci.yml.
 name: Deploy Documentation
 run-name: docs-build-${{ github.run_number }}
 
@@ -86,7 +87,7 @@ jobs:
         with:
           name: docs-requirements
           path: docs-requirements-frozen.txt
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
   build:

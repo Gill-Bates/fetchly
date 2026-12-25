@@ -1382,6 +1382,10 @@ def purge_old_jobs(keep_days: int, *, batch_size: int = _MAX_QUERY_LIMIT) -> lis
     return deleted
 
 
+class InvalidAuthenticationStateError(ValueError):
+    """The persisted authentication mode cannot be interpreted safely."""
+
+
 def get_settings(
     *,
     include_internal: bool = False,
@@ -1415,6 +1419,8 @@ def get_settings(
         try:
             settings[key] = parser(value)
         except (TypeError, ValueError) as exc:
+            if key == "enable_authentication":
+                raise InvalidAuthenticationStateError("Invalid stored enable_authentication setting") from exc
             logger.warning("Invalid stored setting %s=%r: %s; using default", key, value, exc)
             default_value = _SETTINGS_DEFAULTS.get(key, value)
             settings[key] = parser(default_value)

@@ -113,6 +113,7 @@ Supported for development and for hosts where Docker is not an option.
 |---|---|
 | Linux | The host-stats and process handling are Linux-first |
 | Python 3.14 | The version the image is built against |
+| `uv` / `uvx` | Install [uv](https://docs.astral.sh/uv/getting-started/installation/) before using the commands below |
 | `ffmpeg` | On `PATH` — transcoding, trimming, waveform peaks |
 | `yt-dlp` | On `PATH` |
 | `deno` | On `PATH` — solves YouTube JS challenges via `yt-dlp-ejs` |

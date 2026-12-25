@@ -173,6 +173,7 @@ function initLogin() {
             }
 
             if (response.status === 401) {
+                clearSensitiveInput();
                 setFieldInvalid(passwordIn, true);
                 setMessage("Invalid username or password.", "error");
                 focusAfterSubmit = passwordIn;
@@ -198,6 +199,7 @@ function initLogin() {
             }
 
             if (data.ok === false) {
+                clearSensitiveInput();
                 setFieldInvalid(passwordIn, true);
                 setMessage("Invalid username or password.", "error");
                 focusAfterSubmit = passwordIn;
@@ -225,7 +227,6 @@ function initLogin() {
             window.clearTimeout(timeoutId);
 
             if (!success) {
-                clearSensitiveInput();
                 resetSubmitState();
                 focusAfterSubmit?.focus();
             }

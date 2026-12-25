@@ -73,7 +73,7 @@ Returns an array of job objects:
     "id": "0f5c...", "url": "https://...", "platform": "youtube",
     "video_title": "...", "video_meta_hover": "...",
     "type": "audio", "quality": "max", "status": "analysis_done",
-    "created_at": "2026-09-01 12:00:00", "finished_at": "2026-09-01 12:01:14",
+    "created_at": "2026-09-01T12:00:00Z", "finished_at": "2026-09-01T12:01:14Z",
     "message": null, "filesize_bytes": 5242880, "duration_seconds": 214,
     "codec": "mp3", "bitrate_kbps": 192,
     "bpm": 128, "bpm_confidence": 0.87,

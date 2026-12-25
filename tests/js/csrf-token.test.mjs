@@ -67,9 +67,11 @@ test("login submits the rotated cookie token rather than the old form token", as
     const listeners = new Map();
     const element = (value = "") => ({
         value, textContent: "", disabled: false,
+        attributes: new Map(),
         classList: { add() { }, remove() { } },
         addEventListener(type, callback) { this[type] = callback; },
-        setAttribute() { }, removeAttribute() { }, focus() { },
+        setAttribute(name, value) { this.attributes.set(name, value); },
+        removeAttribute(name) { this.attributes.delete(name); }, focus() { },
     });
     const form = element();
     const elements = new Map([
@@ -100,6 +102,34 @@ test("login submits the rotated cookie token rather than the old form token", as
     await form.submit({ preventDefault() { } });
     assert.equal(calls[0].url, "/login");
     assert.equal(calls[0].options.headers["X-CSRF-Token"], "rotated-token");
+    const password = elements.get("password");
+    assert.equal(password.value, "", "credential rejection clears the submitted password");
+    for (const outcome of [429, 403, 500, "network", "timeout"]) {
+        password.value = "retry-password";
+        globalThis.fetch = async () => {
+            if (outcome === "network") throw new TypeError("Failed to fetch");
+            if (outcome === "timeout") throw new DOMException("Timed out", "AbortError");
+            return new Response("{}", { status: outcome, headers: { "content-type": "application/json" } });
+        };
+        await form.submit({ preventDefault() { } });
+        assert.equal(password.value, "retry-password", String(outcome));
+        assert.equal(password.disabled, false);
+        assert.equal(elements.get("submit-btn").disabled, false);
+        assert.equal(password.attributes.has("aria-invalid"), false);
+    }
+    globalThis.fetch = async () => new Response('{"ok":false}', { headers: { "content-type": "application/json" } });
+    await form.submit({ preventDefault() { } });
+    assert.equal(password.value, "");
+    password.value = "success-password";
+    const redirects = [];
+    window.location = { origin: "https://fetchly.test", assign: (url) => redirects.push(url) };
+    globalThis.fetch = async () => new Response('{"ok":true,"redirect":"/"}', { headers: { "content-type": "application/json" } });
+    await form.submit({ preventDefault() { } });
+    assert.equal(password.value, "");
+    assert.deepEqual(redirects, ["/"]);
+    password.value = "leaving-password";
+    listeners.get("pagehide")();
+    assert.equal(password.value, "");
 });
 
 test("reads the current cookie using the server-rendered cookie name", () => {

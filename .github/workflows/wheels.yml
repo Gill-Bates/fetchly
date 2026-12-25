@@ -73,5 +73,5 @@ jobs:
         with:
           name: wheels-${{ matrix.arch }}
           path: ${{ runner.temp }}/wheel-artifact/
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error

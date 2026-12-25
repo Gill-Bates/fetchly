@@ -6,6 +6,14 @@
 #
 
 set -euo pipefail
+DEPENDENCIES=(date id stat realpath mkdir python)
+
+usage() {
+    printf '%s\n' 'Usage: entrypoint.sh [COMMAND [ARGUMENT...]]' \
+        'Validate writable runtime paths, then execute COMMAND or Gunicorn.' \
+        'Dependencies: date id stat realpath mkdir python; gunicorn for server startup.' \
+        'Example: entrypoint.sh python --version'
+}
 
 readonly DATA_DIR="${DATA_DIR:-/app/data}"
 # beat-this resolves checkpoint "final0" through torch.hub and downloads an
@@ -180,8 +188,17 @@ bootstrap() {
 
 # Validated before anything else runs: a bad DATA_DIR or WORKERS value must not
 # get as far as a started server.
-validate_config
-bootstrap
+main() {
+    if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+        usage
+        return
+    fi
+    local dep
+    for dep in "${DEPENDENCIES[@]}"; do
+        command -v "${dep}" >/dev/null || fail "missing dependency: ${dep}"
+    done
+    validate_config
+    bootstrap
 
 # Escape hatch for e.g. `docker run <image> bash`: run the given command
 # instead of continuing to the Gunicorn startup below.
@@ -208,3 +225,8 @@ exec gunicorn app.main:app \
     --access-logfile - \
     --access-logformat "${ACCESS_LOG_FORMAT}" \
     --error-logfile -
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

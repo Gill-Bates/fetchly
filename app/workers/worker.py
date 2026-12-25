@@ -349,6 +349,10 @@ class JobCancelledError(Exception):
     """Raised when a job is explicitly cancelled by user request."""
 
 
+class JobStillActiveError(Exception):
+    """A retry cannot replace an attempt that still owns its resources."""
+
+
 class ShutdownError(Exception):
     """Raised when a running command fails because the worker is shutting down."""
 
@@ -463,15 +467,28 @@ def signal_shutdown() -> None:
     _shutdown_event.set()
 
 
-def cancel_job(job_id: str) -> None:
-    """Mark a job for cancellation."""
-    # Best-effort: terminate currently running subprocess for immediate cancel.
-    with _active_lock:
-        proc = _active_processes.get(job_id)
+def cancel_job(job_id: str, *, expected_statuses: tuple[str, ...] | None = None, **fields: Any) -> bool:
+    """Persist and mark cancellation together; terminate outside the state lock."""
     with _cancel_lock:
+        if expected_statuses is not None and not update_job_if_status(job_id, expected_statuses, **fields):
+            return False
         _cancelled_jobs.add(job_id)
+        with _active_lock:
+            proc = _active_processes.get(job_id)
     if proc is not None:
         _terminate_process(proc, grace_seconds=1.0)
+    return True
+
+
+def requeue_job_if_status(job_id: str, expected_statuses: tuple[str, ...], **fields: Any) -> bool:
+    """Serialize retry eligibility and marker cleanup with cancellation and pickup."""
+    with _cancel_lock:
+        if is_job_active(job_id):
+            raise JobStillActiveError(job_id)
+        if not update_job_if_status(job_id, expected_statuses, **fields):
+            return False
+        _cancelled_jobs.discard(job_id)
+        return True
 
 
 def clear_cancellation(job_id: str) -> None:
@@ -2142,24 +2159,16 @@ def worker() -> None:
             if _shutdown_event.is_set():
                 return
 
-            if is_job_cancelled(job_id):
-                # Only from "queued": the row this entry was enqueued for has
-                # never been worked on, so anything else means it moved on
-                # (a retry re-queues and re-enqueues, and this stale entry must
-                # not cancel that new attempt).
-                _transition_if_status(job_id, ("queued",), "cancelled", "Job was cancelled by user")
-                continue
-            if not update_job_if_status(job_id, ("queued",), status="processing"):
-                logger.info(
-                    "Skipping job %s because its state changed before worker pickup",
-                    job_id,
-                )
-                continue
-            # Claimed: this thread owns job_id until process_job() returns
-            # below, including any time spent blocked on the transcode
-            # semaphore. See is_job_active() and app/routes/api.py::retry_job.
-            _mark_job_active(job_id)
-            owns_job = True
+            with _cancel_lock:
+                if job_id in _cancelled_jobs:
+                    _transition_if_status(job_id, ("queued",), "cancelled", "Job was cancelled by user")
+                    _cancelled_jobs.discard(job_id)
+                    continue
+                if not update_job_if_status(job_id, ("queued",), status="processing"):
+                    logger.info("Skipping job %s because its state changed before worker pickup", job_id)
+                    continue
+                _mark_job_active(job_id)
+                owns_job = True
             _emit(job_id, "processing", "Worker picked up job")
             process_job(job)
         except ShutdownError:
@@ -2172,9 +2181,9 @@ def worker() -> None:
             except Exception:
                 logger.exception("Failed to persist internal error state for job %s", job_id)
         finally:
-            with _cancel_lock:
-                _cancelled_jobs.discard(job_id)
             if owns_job:
+                with _cancel_lock:
+                    _cancelled_jobs.discard(job_id)
                 with _progress_lock:
                     _progress_snapshots.pop(job_id, None)
                 _mark_job_inactive(job_id)

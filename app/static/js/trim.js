@@ -363,7 +363,8 @@ function syncLoopButton() {
 
 function handleKeydown(e) {
     if (!trimWs || !trimReady) return;
-    if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea, [role='button']")) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    if (e.target instanceof Element && (e.target.isContentEditable || e.target.closest("button, a, input, select, textarea, [role='button'], [contenteditable]:not([contenteditable='false'])"))) {
         return;
     }
 

@@ -26,6 +26,7 @@ from ..utils.boolean import parse_bool_text
 from ..utils.db import (
     SESSION_MAX_DAYS_MAX,
     SESSION_MAX_DAYS_MIN,
+    InvalidAuthenticationStateError,
     get_settings,
     set_settings_and_bump_session_version,
     setting_default,
@@ -57,6 +58,7 @@ _SESSION_SETTINGS_DEFAULTS: Final[dict[str, Any]] = {
     # Fail closed until app/main.py's lifespan refreshes the cache: a login gate
     # briefly reading as "on" is safe, one briefly reading as "off" is not.
     "enable_authentication": True,
+    "authentication_state_valid": True,
 }
 _SESSION_SETTINGS_CACHE: dict[str, Any] = dict(_SESSION_SETTINGS_DEFAULTS)
 _SESSION_SETTINGS_LOCK = threading.Lock()
@@ -118,6 +120,16 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
             read_generation = _CACHE_GENERATION
         try:
             settings = get_settings(include_internal=True)
+        except InvalidAuthenticationStateError:
+            logger.error("Invalid stored authentication mode; denying session access")
+            with _SESSION_SETTINGS_LOCK:
+                _SESSION_SETTINGS_CACHE["enable_authentication"] = True
+                _SESSION_SETTINGS_CACHE["authentication_state_valid"] = False
+                if session_version_floor is not None:
+                    cached = _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+                    _SESSION_SETTINGS_CACHE["session_version"] = max(cached, session_version_floor)
+                _CACHE_GENERATION += 1
+            return
         except (sqlite3.Error, OSError) as exc:
             logger.warning("Failed to refresh session settings cache: %s", exc)
             if session_version_floor is not None:
@@ -131,6 +143,7 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
             "session_version": _as_version(settings.get("session_version", 0)),
             "session_max_days": settings.get("session_max_days", _DEFAULT_MAX_DAYS),
             "enable_authentication": bool(settings.get("enable_authentication", True)),
+            "authentication_state_valid": True,
         }
         if session_version_floor is not None:
             refreshed["session_version"] = max(refreshed["session_version"], session_version_floor)
@@ -210,6 +223,8 @@ def _sign_payload(payload: str) -> str:
 
 def _validate_live_session(session: SessionData, now: int) -> bool:
     """Return True when a parsed session is still current and accepted."""
+    if not _get_cached_session_setting("authentication_state_valid", True):
+        return False
     if _is_session_expired(session, now):
         return False
     return session.session_version == _get_session_version()

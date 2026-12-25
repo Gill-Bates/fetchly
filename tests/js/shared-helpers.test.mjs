@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { FakeElement } from "./helpers/fake-dom.mjs";
 
 globalThis.document = {
     cookie: "",
@@ -25,6 +26,125 @@ globalThis.document = {
 
 const { toErrorMessage } = await import("../../app/static/js/api.js");
 const { createLatestGuard, isSameTrimSelection, releaseLalalRun, resetLalalLabel, parseUtcTimestamp, splitSize, statParts } = await import("../../app/static/js/utils.js");
+
+function settingsHarness() {
+    const ids = ["adminUsername", "adminPassword", "adminPasswordConfirm", "passwordError", "lalalAuthModal",
+        "lalalAuthAlert", "lalalAuthForm", "lalalAuthSuccess", "lalalAuthEmail", "lalalAuthUseKeyBtn",
+        "lalalAuthUseKeySpinner", "lalalActivationKey"];
+    const nodes = new Map(ids.map((id) => {
+        const node = new FakeElement("input");
+        node.id = id;
+        node.removeAttribute = (name) => node.attributes.delete(name);
+        node.reportValidity = () => true;
+        return [id, node];
+    }));
+    const timers = new Map();
+    const pending = [];
+    let timerId = 0;
+    const context = {
+        createLatestGuard, toErrorMessage, AbortController, DOMException, UPDATE_STATE_VIEW: {},
+        document: { getElementById: (id) => nodes.get(id) || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+        window: { matchMedia: () => ({ matches: false }), addEventListener() {},
+            setTimeout: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; },
+            clearTimeout: (id) => timers.delete(id) },
+        getCsrfToken: () => "test-token", showToast() {}, statusReads: 0, hides: 0,
+        bootstrap: { Modal: { getInstance: () => ({ hide: () => { context.hides += 1; } }) } },
+        fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    };
+    const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8")
+        .replace(/^import[\s\S]*?;\s*$/gm, "").replace(/^export /gm, "")
+        .replace(/localizeValues\(document\);\s*init\(\);\s*$/, "");
+    runInNewContext(`${source}\nloadLalalStatus = async () => { statusReads += 1; };
+        globalThis.actions = {bindLalalEvents, bindSettingsInputs, saveCredentials, validateCredentials, setPasswordError};`, context);
+    context.actions.bindLalalEvents();
+    return { context, nodes, timers, pending };
+}
+
+const flushSettings = () => new Promise((resolve) => setImmediate(resolve));
+
+test("Lalal outcomes and delayed dismissal belong only to their current opening and request", async () => {
+    for (const outcome of ["success", "failure"]) {
+        const { context, nodes, timers, pending } = settingsHarness();
+        const modal = nodes.get("lalalAuthModal");
+        const email = nodes.get("lalalAuthEmail");
+        const key = nodes.get("lalalActivationKey");
+        const button = nodes.get("lalalAuthUseKeyBtn");
+        modal.dispatchEvent("show.bs.modal");
+        email.value = "first@example.test"; key.value = "first-key";
+        button.click();
+        modal.dispatchEvent("hide.bs.modal"); modal.dispatchEvent("hidden.bs.modal");
+        modal.dispatchEvent("show.bs.modal");
+        email.value = "second@example.test"; key.value = "second-key";
+        button.click();
+        if (outcome === "success") pending[0].resolve(new Response("{}", { headers: { "content-type": "application/json" } }));
+        else pending[0].reject(new Error("Old request failed"));
+        await flushSettings();
+        assert.equal(key.value, "second-key");
+        assert.equal(button.disabled, true, "old finally cannot release the new request");
+        assert.equal(nodes.get("lalalAuthAlert").textContent, "");
+        assert.equal(context.hides, 0);
+        assert.equal(context.statusReads, outcome === "success" ? 1 : 0);
+        pending[1].resolve(new Response("{}", { headers: { "content-type": "application/json" } }));
+        await flushSettings();
+        assert.equal(key.value, "");
+        assert.equal(button.disabled, false);
+        const delayed = [...timers.entries()].find(([, timer]) => timer.delay === 2000);
+        assert.ok(delayed);
+        modal.dispatchEvent("hide.bs.modal"); modal.dispatchEvent("hidden.bs.modal");
+        assert.equal(timers.has(delayed[0]), false, "close cancels its owned timer");
+        modal.dispatchEvent("show.bs.modal");
+        key.value = "third-key";
+        delayed[1].callback();
+        assert.equal(context.hides, 0, "even a queued old timer cannot close a new opening");
+        assert.equal(key.value, "third-key");
+    }
+});
+
+test("closing Lalal clears only its credentials and preserves paired admin drafts and enable intent", () => {
+    const { context, nodes } = settingsHarness();
+    nodes.get("adminUsername").value = "admin";
+    nodes.get("adminPassword").value = "draft-password";
+    nodes.get("adminPasswordConfirm").value = "draft-password";
+    runInNewContext("authEnablePending = true;", context);
+    nodes.get("lalalAuthEmail").value = "account@example.test";
+    nodes.get("lalalActivationKey").value = "activation-key";
+    nodes.get("lalalAuthModal").dispatchEvent("hide.bs.modal");
+    nodes.get("lalalAuthModal").dispatchEvent("hidden.bs.modal");
+    assert.equal(nodes.get("lalalAuthEmail").value, "");
+    assert.equal(nodes.get("lalalActivationKey").value, "");
+    const validation = context.actions.validateCredentials();
+    assert.equal(validation.data.admin_password, "draft-password");
+    assert.equal(nodes.get("adminPasswordConfirm").value, "draft-password");
+    assert.equal(validation.data.enable_authentication, true);
+});
+
+test("credential errors describe and invalidate the relevant field without losing hint IDs", async () => {
+    const { context, nodes } = settingsHarness();
+    const username = nodes.get("adminUsername");
+    const password = nodes.get("adminPassword");
+    const confirmation = nodes.get("adminPasswordConfirm");
+    password.setAttribute("aria-describedby", "adminPasswordHint passwordError");
+    confirmation.setAttribute("aria-describedby", "passwordError");
+    password.value = confirmation.value = "draft-password";
+    username.value = "invalid123";
+    await context.actions.saveCredentials();
+    assert.equal(username.getAttribute("aria-invalid"), "true");
+    assert.equal(username.getAttribute("aria-describedby"), "passwordError");
+    assert.equal(password.getAttribute("aria-invalid"), null);
+    assert.equal(confirmation.getAttribute("aria-invalid"), null);
+    assert.equal(password.getAttribute("aria-describedby"), "adminPasswordHint");
+    assert.equal(nodes.get("passwordError").textContent, "Username may only contain letters, hyphens and underscores");
+    context.actions.bindSettingsInputs();
+    username.value = "admin";
+    username.dispatchEvent("input");
+    assert.equal(username.getAttribute("aria-invalid"), null);
+    password.value = "short";
+    await context.actions.saveCredentials();
+    assert.equal(username.getAttribute("aria-invalid"), null);
+    assert.equal(password.getAttribute("aria-invalid"), "true");
+    assert.equal(confirmation.getAttribute("aria-invalid"), "true");
+    assert.equal(password.getAttribute("aria-describedby"), "adminPasswordHint passwordError");
+});
 
 test("toErrorMessage reads every error shape the backend produces", () => {
     assert.equal(toErrorMessage({ detail: "Bad input" }), "Bad input");

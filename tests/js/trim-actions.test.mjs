@@ -76,6 +76,45 @@ test("trim time carries rounded hundredths into the next minute", () => {
     assert.equal(vm.runInContext("formatTime(59.996)", context), "1:00.00");
 });
 
+test("trim shortcuts ignore modifiers, composition and editable ancestors without cancelling native keys", () => {
+    const { context } = harness(10);
+    const actions = [];
+    context.actions = actions;
+    vm.runInContext(`trimReady = true;
+        trimWs = {isPlaying: () => false, pause: () => actions.push("pause"),
+            play: () => actions.push("play"), getCurrentTime: () => 5, setTime: () => actions.push("seek")};
+        btnLoop = {classList: {toggle() {}}, setAttribute() {}};`, context);
+    const target = new context.Element();
+    target.closest = () => null;
+    for (const key of [" ", "l", "ArrowLeft", "ArrowRight"]) {
+        for (const condition of ["ctrlKey", "metaKey", "altKey", "shiftKey", "isComposing", "defaultPrevented", "keyCode"]) {
+            let prevented = false;
+            context.event = { key, target, [condition]: condition === "keyCode" ? 229 : true,
+                preventDefault: () => { prevented = true; } };
+            vm.runInContext("handleKeydown(event)", context);
+            assert.equal(prevented, false, `${key}: ${condition}`);
+        }
+    }
+    for (const editable of ["self", "ancestor", "native"]) {
+        const input = new context.Element();
+        input.isContentEditable = editable === "self";
+        input.closest = (selector) => {
+            if (editable === "ancestor") {
+                assert.ok(selector.includes("[contenteditable]"));
+                return {};
+            }
+            return editable === "native" ? {} : null;
+        };
+        context.event = { key: " ", target: input, preventDefault: () => actions.push("prevent") };
+        vm.runInContext("handleKeydown(event)", context);
+    }
+    assert.deepEqual(actions, []);
+    assert.equal(vm.runInContext("isLooping", context), false);
+    context.event = { key: " ", target, preventDefault: () => actions.push("prevent") };
+    vm.runInContext("handleKeydown(event)", context);
+    assert.deepEqual(actions, ["prevent", "play"], "plain non-editable shortcut still works");
+});
+
 test("an obsolete opening cannot release the newer modal opening lock", async () => {
     const { context } = harness(10);
     const loads = [];

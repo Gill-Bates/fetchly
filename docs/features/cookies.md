@@ -66,28 +66,19 @@ page to refresh it. Every download checks the cookies again.
 
 ## What a tile shows
 
-Each tile in **Settings → Integrations → Cookies** carries a status badge, and under it
-a line of chips describing what is actually stored.
+Each tile in **Settings → Integrations → Cookies** carries a status badge and a summary.
 
 | Badge | Status | Meaning | Downloads for that platform |
 |---|---|---|---|
-| None stored | `missing` | No jar imported yet | Run signed out |
-| Valid | `valid` | Parses, and holds unexpired cookies for the platform's domains | Use the jar |
-| Expired | `expired` | Every cookie for the platform's domains is past its expiry | Run signed out |
-| Invalid | `invalid` | Not a Netscape jar, empty, or holds no cookies for this platform's domains | Run signed out |
+| Not set up | `missing` | No jar imported yet | Run signed out |
+| Ready | `valid`, with `needs_update: false` | Usable cookies are stored | Use the jar |
+| Needs update | `expired`, `invalid`, or `needs_update: true` | Cookies have expired, are unusable, or lack the required session cookie | Public downloads can run signed out; replace the jar for signed-in content |
 
-The chips under a stored jar:
+The summary explains whether to add or replace cookies. A ready jar also shows when
+it was updated. yt-dlp rewrites the jar after a download, so that time is not proof
+that the platform session still works.
 
-| Chip | Meaning |
-|---|---|
-| `12 cookies for .youtube.com, .google.com` | How many cookies the file holds, and which of the platform's domains they cover. Worth reading: a jar copied from the wrong request is otherwise indistinguishable from a working one |
-| `expires 14 Mar 2027, 193 days left` | The **earliest** expiry among the platform's unexpired cookies — not a promise the session is still alive |
-| `no expiry date` | The import came from a copied request header, which carries no expiry dates at all. Only a cookie-extension JSON export does |
-| `updated 2 hours ago` | The file's last modification time. yt-dlp rewrites the jar at the end of every run, so it moves when a download ran. It is not proof that the login still works |
-| `Missing sessionid - downloads run signed out` | Structurally fine, but the cookie that marks a signed-in session is gone. The downloader looks for these by name |
-| `Expired on 14 Mar 2026 - downloads run signed out` | Shown in place of the chips above once everything has expired |
-
-Each tile's actions: **Paste cookies** opens the guided import dialog (it stays open on
+Each tile's actions: **Add cookies** or **Replace cookies** opens the guided import dialog (it stays open on
 a rejected paste, so the text is never lost), and **Remove**, shown only while a jar
 exists, deletes it.
 

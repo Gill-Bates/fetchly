@@ -13,10 +13,12 @@ conditional, or an observation made before the retry lands would overwrite the
 fresh attempt (ABA).
 """
 
+import concurrent.futures
 import queue
 import threading
 from unittest.mock import patch
 
+from app.routes import api
 from app.runtime.governor import GovernorConfig
 from app.utils.db import get_job, insert_job, update_job, utc_timestamp
 from app.workers import worker
@@ -253,3 +255,59 @@ class RetryEndpointRejectsActiveJobsTests(WebAppTestCase):
         job = get_job(self.job_id)
         assert job is not None
         self.assertEqual(job["status"], "queued")
+
+    def test_retry_rechecks_worker_ownership_at_the_transition(self) -> None:
+        with patch.object(api, "is_job_active", return_value=False):
+            response = self.client.post(f"/api/jobs/{self.job_id}/retry", headers={"X-CSRF-Token": self._csrf()})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(get_job(self.job_id)["status"], "cancelled")
+
+
+class CancelRetryHandoffTests(WebAppTestCase):
+    def test_deferred_cancel_cannot_cancel_a_newer_retry(self) -> None:
+        insert_job(*JOB, "queued")
+        jobs: queue.Queue[worker.Job] = queue.Queue(maxsize=4)
+        waiting = threading.Event()
+        release = threading.Event()
+        csrf = self._csrf()
+        real_cancel = api.cancel_worker_job
+
+        def delayed_cancel(*args, **kwargs):
+            waiting.set()
+            if not release.wait(timeout=5):
+                raise TimeoutError("cancel handoff was not released")
+            return real_cancel(*args, **kwargs)
+
+        def finish(job):
+            update_job(job[0], status="done")
+            worker.signal_shutdown()
+
+        with (
+            patch.object(worker, "_job_queue", jobs),
+            patch.object(worker, "_queued_job_ids", set()),
+            patch.object(worker, "_cancelled_jobs", set()),
+            patch.object(worker, "_shutdown_event", threading.Event()),
+            patch.object(worker, "_status_callback", None),
+            patch.object(api, "cancel_worker_job", side_effect=delayed_cancel),
+            concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor,
+        ):
+            self.assertTrue(worker.submit_download(JOB))
+            cancellation = executor.submit(
+                self.client.post, f"/api/jobs/{JOB[0]}/cancel", headers={"X-CSRF-Token": csrf}
+            )
+            try:
+                self.assertTrue(waiting.wait(timeout=5), "cancel did not reach the deferred handoff")
+                retry = self.client.post(f"/api/jobs/{JOB[0]}/retry", headers={"X-CSRF-Token": csrf})
+                self.assertIn(retry.status_code, (200, 400))
+            finally:
+                release.set()
+            self.assertEqual(cancellation.result(timeout=5).status_code, 200)
+            if retry.status_code == 400:
+                retry = self.client.post(f"/api/jobs/{JOB[0]}/retry", headers={"X-CSRF-Token": csrf})
+            self.assertEqual(retry.status_code, 200)
+            self.assertFalse(worker.is_job_cancelled(JOB[0]))
+            self.assertEqual(jobs.qsize(), 1)
+            with patch.object(worker, "process_job", side_effect=finish) as process:
+                worker.worker()
+            process.assert_called_once_with(JOB)
+            self.assertEqual(get_job(JOB[0])["status"], "done")

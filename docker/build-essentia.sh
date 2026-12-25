@@ -24,9 +24,26 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 readonly REPO_URL="${ESSENTIA_REPO:-https://github.com/MTG/essentia.git}"
-readonly SRC_DIR="${ESSENTIA_SRC:-/src/essentia}"
 readonly FFTW_BASE_URL="${FFTW_BASE_URL:-https://www.fftw.org}"
-readonly VERIFY_VENV="${ESSENTIA_VERIFY_VENV:-/tmp/essentia-verify}"
+DEPENDENCIES=(curl git python pip realpath mktemp tar md5sum make nproc)
+WORK_DIR=
+SRC_DIR=
+VERIFY_VENV=
+
+usage() {
+    printf '%s\n' 'Usage: build-essentia.sh [OUTPUT_DIR|resolve-fftw|--help]' \
+        'Build and verify a CPU-only wheel (default output: /wheels).' \
+        'Dependencies: curl git python pip realpath mktemp tar md5sum make nproc.' \
+        'Example: TARGETARCH=amd64 build-essentia.sh /wheels'
+}
+
+cleanup() {
+    local status=$?
+    if [[ -n "${WORK_DIR}" ]]; then
+        rm -rf -- "${WORK_DIR}"
+    fi
+    return "${status}"
+}
 
 die() {
     echo "build-essentia: $*" >&2
@@ -70,7 +87,7 @@ build_fftw() {
     version="$(sed -n 's/^fftw_version=//p' <<<"${resolved}")"
     md5="$(sed -n 's/^fftw_md5=//p' <<<"${resolved}")"
     name="fftw-${version}"
-    tmp="$(mktemp -d)"
+    tmp="$(mktemp -d "${WORK_DIR}/fftw.XXXXXX")"
     echo "fftw: ${name} md5 ${md5}"
     fftw_fetch -o "${tmp}/${name}.tar.gz" "${FFTW_BASE_URL}/${name}.tar.gz"
     (cd "${tmp}" && printf '%s  %s.tar.gz\n' "${md5}" "${name}" | md5sum -c --quiet -) ||
@@ -80,7 +97,6 @@ build_fftw() {
     bash -c '. ../build_config.sh >/dev/null && cd "$1" &&
         CPPFLAGS=-fPIC ./configure --prefix="${PREFIX}" --enable-float "$2" ${SHARED_OR_STATIC} &&
         make && make install' _ "${tmp}/${name}" "${simd}"
-    rm -rf "${tmp}"
 }
 resolve_ref() {
     local ref="${ESSENTIA_REF:-}"
@@ -93,7 +109,6 @@ resolve_ref() {
 
 fetch_source() {
     local ref="$1" head
-    rm -rf "${SRC_DIR}"
     git clone --quiet --filter=blob:none "${REPO_URL}" "${SRC_DIR}"
     git -C "${SRC_DIR}" checkout --quiet --detach "${ref}"
     head="$(git -C "${SRC_DIR}" rev-parse HEAD)"
@@ -111,8 +126,8 @@ build_static_deps() {
     cd "${SRC_DIR}/packaging/debian_3rdparty"
     if [[ "${TARGETARCH}" == "arm64" ]]; then
         # FFTW's bundled config.guess does not know this aarch64 host.
-        printf 'ac_cv_build=aarch64-unknown-linux-gnu\nac_cv_host=aarch64-unknown-linux-gnu\n' > /tmp/config.site
-        export CONFIG_SITE=/tmp/config.site
+        printf 'ac_cv_build=aarch64-unknown-linux-gnu\nac_cv_host=aarch64-unknown-linux-gnu\n' > "${WORK_DIR}/config.site"
+        export CONFIG_SITE="${WORK_DIR}/config.site"
     fi
     MAKEFLAGS="-j$(nproc)"
     export MAKEFLAGS
@@ -139,21 +154,37 @@ build_wheel() {
 
 verify_wheel() {
     local out="$1" venv="${VERIFY_VENV}"
-    rm -rf "${venv}"
     python -m venv "${venv}"
     # setup.py declares no runtime requirements, but essentia/common.py imports both.
     "${venv}/bin/pip" install --quiet --no-cache-dir numpy six
     "${venv}/bin/pip" install --quiet --no-cache-dir --no-deps "${out}"/essentia-*.whl
     "${venv}/bin/python" "${SCRIPT_DIR}/essentia_check.py"
-    rm -rf "${venv}"
 }
 
 main() {
+    if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+        usage
+        return
+    fi
+    (( $# <= 1 )) || die 'expected at most one argument'
+    local dep
+    for dep in "${DEPENDENCIES[@]}"; do
+        command -v "${dep}" >/dev/null || die "missing dependency: ${dep}"
+    done
     if [[ "${1:-}" == "resolve-fftw" ]]; then
         resolve_fftw
         return
     fi
     local out ref
+    # Never delete or reuse caller-owned paths; TMPDIR selects the private scratch parent.
+    [[ -z "${ESSENTIA_SRC:-}" && -z "${ESSENTIA_VERIFY_VENV:-}" ]] || \
+        die 'ESSENTIA_SRC and ESSENTIA_VERIFY_VENV are unsafe overrides; select the scratch parent with TMPDIR'
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/essentia-build.XXXXXX")"
+    SRC_DIR="${WORK_DIR}/source"
+    VERIFY_VENV="${WORK_DIR}/verify"
     out="$(realpath -m "${1:-/wheels}")"
     ref="$(resolve_ref)"
     echo "essentia ref: ${ref} [${TARGETARCH:-unset}]"
@@ -161,8 +192,6 @@ main() {
     build_static_deps
     build_wheel "${out}"
     verify_wheel "${out}"
-    # The stage layer lands in the public mode=max registry cache, whose scan rejects any .git tree.
-    rm -rf "${SRC_DIR}"
     echo "essentia ${ref} built and verified"
 }
 

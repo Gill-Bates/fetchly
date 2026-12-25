@@ -10,6 +10,7 @@ Setting up fetchly for local development, outside the container.
 | Python 3.14             | `python3.14-venv`, `python3.14-dev`                            |
 | `ffmpeg`                | On `PATH`                                                      |
 | `git`                   | For version metadata                                           |
+| `uv` / `uvx`            | Install [uv](https://docs.astral.sh/uv/getting-started/installation/); the commands below use its `uvx` launcher |
 | `yt-dlp` + `yt-dlp-ejs` | Installed via pip, deliberately not pinned in `pyproject.toml` |
 | `deno`                  | On `PATH` — solves YouTube JS challenges                       |
 

@@ -1,8 +1,21 @@
 # Environment Variables
 
 Bootstrap, networking, storage, and process-level integration are configured with
-environment variables. With Compose, put them in an `.env` file next to the compose
-file.
+environment variables. Compose reads a neighboring `.env` file for interpolation;
+it passes only values declared under the service's `environment:` or `env_file:`
+to the container. The supplied Compose file forwards a selected set of variables.
+
+For another application variable, add an explicit entry to the service:
+
+```yaml
+environment:
+  SPEEDTEST_ENABLED: "${SPEEDTEST_ENABLED:-true}"
+  FETCHLY_BEHIND_HTTPS: "${FETCHLY_BEHIND_HTTPS:-0}"
+```
+
+Merge these entries into the existing `environment:` mapping, then recreate the
+service with `docker compose up -d`. Alternatively, use a dedicated `env_file:`
+containing only the variables intended for the application.
 
 Everything that a *user* changes at runtime — credentials, retention, share limits, the
 runtime limits, the Lalal.ai key — lives in the database instead; see

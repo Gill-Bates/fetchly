@@ -82,6 +82,7 @@ function showError(message) {
     if (!els) return;
     els.error.textContent = message || "";
     els.error.classList.toggle("d-none", !message);
+    els.textarea.setAttribute("aria-invalid", message ? "true" : "false");
 }
 
 /** @returns {PasteElements} */
@@ -227,8 +228,10 @@ function buildModal() {
         "Use one of the Fetch/XHR requests instead.";
 
     const error = document.createElement("p");
+    error.id = "cookiePasteError";
     error.className = "cookie-paste-error d-none";
     error.setAttribute("role", "alert");
+    textarea.setAttribute("aria-describedby", error.id);
 
     pastePanel.append(pasteHeader, textarea, formatList, formats, error);
     layout.append(guide, pastePanel);

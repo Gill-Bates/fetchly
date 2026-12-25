@@ -116,7 +116,7 @@ services:
       # host address is reachable from the whole network.
       - "127.0.0.1:8000:8000"
     environment:
-      FETCHLY_SECRET_KEY: ${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}
+      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}"
     volumes:
       - ./data:/app/data
 ```

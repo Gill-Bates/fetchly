@@ -1,3 +1,5 @@
+# .github/workflows/docker-build.yml: verify images without publish credentials, then release.
+# Related workflows: ci.yml and wheels.yml.
 name: Docker Multi-Arch Build
 run-name: docker-build-${{ github.run_number }}
 
@@ -58,15 +60,6 @@ jobs:
         run: |
           set -euo pipefail
           echo 'matrix={"include":[{"arch":"amd64","runner":"ubuntu-26.04","platform":"linux/amd64","test_image":"fetchly:test-amd64","container_name":"fetchly-test-amd64","image_suffix":"amd64","timeout":180},{"arch":"arm64","runner":"ubuntu-26.04-arm","platform":"linux/arm64","test_image":"fetchly:test-arm64","container_name":"fetchly-test-arm64","image_suffix":"arm64","timeout":180}]}' >> "$GITHUB_OUTPUT"
-
-      - name: Validate Docker Hub secrets
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${DOCKERHUB_USERNAME:?Missing DOCKERHUB_USERNAME secret}"
-          : "${DOCKERHUB_TOKEN:?Missing DOCKERHUB_TOKEN secret}"
 
       - name: Validate and set build metadata
         id: meta
@@ -221,15 +214,15 @@ jobs:
           ytdlp_ejs_version="$(curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 2 \
             https://pypi.org/pypi/yt-dlp-ejs/json | jq -r '.info.version')"
           for v in "$ytdlp_version" "$ytdlp_ejs_version"; do
-            if [[ -z "$v" || "$v" == "null" ]]; then
+            if [[ ! "$v" =~ ^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?$ ]]; then
               echo "ERROR: could not resolve a yt-dlp / yt-dlp-ejs version from PyPI"
               exit 1
             fi
           done
 
           deno_version="$(curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-delay 2 \
-            https://dl.deno.land/release-latest.txt | tr -d ' \t\r\n')"
-          if [[ -z "$deno_version" ]]; then
+            https://dl.deno.land/release-latest.txt)"
+          if [[ ! "$deno_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "ERROR: could not resolve the latest deno release"
             exit 1
           fi
@@ -244,6 +237,9 @@ jobs:
           fi
 
           {
+            [[ "$fftw_version" =~ ^3\.[0-9]+\.[0-9]+$ && "$fftw_md5" =~ ^[0-9a-f]{32}$ ]]
+            [[ "$ffmpeg_release_url" =~ ^https://github\.com/BtbN/FFmpeg-Builds/releases/download/autobuild-[0-9-]+$ ]]
+            [[ "$ffmpeg_series" =~ ^[0-9]+(\.[0-9]+)*$ ]]
             echo "python_base=${python_base}"
             echo "essentia_ref=${essentia_ref}"
             echo "fftw_version=${fftw_version}"
@@ -280,6 +276,7 @@ jobs:
     name: Record registry state
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    environment: release
     env:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
     permissions:
@@ -302,7 +299,7 @@ jobs:
         with:
           name: registry-before
           path: registry-before.json
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: ignore
   build:
     name: Build ${{ matrix.arch }} image
@@ -316,6 +313,20 @@ jobs:
       IMAGE_SUFFIX: ${{ matrix.image_suffix }}
       TEST_IMAGE: ${{ matrix.test_image }}
       CONTAINER_NAME: ${{ matrix.container_name }}
+      APT_CACHE_DATE: ${{ needs.meta.outputs.apt_cache_date }}
+      BUILD_DATE: ${{ needs.meta.outputs.build_date }}
+      PYTHON_BASE: ${{ needs.meta.outputs.python_base }}
+      ESSENTIA_REF: ${{ needs.meta.outputs.essentia_ref }}
+      FFTW_VERSION: ${{ needs.meta.outputs.fftw_version }}
+      FFTW_MD5: ${{ needs.meta.outputs.fftw_md5 }}
+      FFMPEG_RELEASE_URL: ${{ needs.meta.outputs.ffmpeg_release_url }}
+      FFMPEG_SERIES: ${{ needs.meta.outputs.ffmpeg_series }}
+      YTDLP_VERSION: ${{ needs.meta.outputs.ytdlp_version }}
+      YTDLP_EJS_VERSION: ${{ needs.meta.outputs.ytdlp_ejs_version }}
+      DENO_VERSION: ${{ needs.meta.outputs.deno_version }}
+      WAVESURFER_VERSION: ${{ needs.meta.outputs.wavesurfer_version }}
+      VCS_REF: ${{ github.sha }}
+      SOURCE_REPOSITORY: ${{ github.repository }}
     strategy:
       fail-fast: false
       # Native runners, no QEMU, so essentia is compiled the same way on both. The list lives in
@@ -368,13 +379,6 @@ jobs:
         with:
           cache-binary: false
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       # Version and date travel as OCI labels; VCS_REF also creates BUILD_INFO.
       # The rolling toolchain arrives as meta's build args, so both images match.
       - name: Build image for smoke tests
@@ -390,28 +394,27 @@ jobs:
             --platform "${PLATFORM}" \
             --target runtime \
             --load \
-            --build-arg "APT_CACHE_DATE=${{ needs.meta.outputs.apt_cache_date }}" \
-            --build-arg "APP_VERSION=${{ needs.meta.outputs.version }}" \
+            --build-arg "APT_CACHE_DATE=${APT_CACHE_DATE}" \
+            --build-arg "APP_VERSION=${VERSION}" \
             --build-arg "VCS_REF=${VCS_REF}" \
-            --build-arg "BUILD_DATE=${{ needs.meta.outputs.build_date }}" \
-            --build-arg "PYTHON_BASE=${{ needs.meta.outputs.python_base }}" \
-            --build-arg "ESSENTIA_REF=${{ needs.meta.outputs.essentia_ref }}" \
-            --build-arg "FFTW_VERSION=${{ needs.meta.outputs.fftw_version }}" \
-            --build-arg "FFTW_MD5=${{ needs.meta.outputs.fftw_md5 }}" \
-            --build-arg "FFMPEG_RELEASE_URL=${{ needs.meta.outputs.ffmpeg_release_url }}" \
-            --build-arg "FFMPEG_SERIES=${{ needs.meta.outputs.ffmpeg_series }}" \
-            --build-arg "YTDLP_VERSION=${{ needs.meta.outputs.ytdlp_version }}" \
-            --build-arg "YTDLP_EJS_VERSION=${{ needs.meta.outputs.ytdlp_ejs_version }}" \
-            --build-arg "DENO_VERSION=${{ needs.meta.outputs.deno_version }}" \
-            --build-arg "WAVESURFER_VERSION=${{ needs.meta.outputs.wavesurfer_version }}" \
+            --build-arg "BUILD_DATE=${BUILD_DATE}" \
+            --build-arg "PYTHON_BASE=${PYTHON_BASE}" \
+            --build-arg "ESSENTIA_REF=${ESSENTIA_REF}" \
+            --build-arg "FFTW_VERSION=${FFTW_VERSION}" \
+            --build-arg "FFTW_MD5=${FFTW_MD5}" \
+            --build-arg "FFMPEG_RELEASE_URL=${FFMPEG_RELEASE_URL}" \
+            --build-arg "FFMPEG_SERIES=${FFMPEG_SERIES}" \
+            --build-arg "YTDLP_VERSION=${YTDLP_VERSION}" \
+            --build-arg "YTDLP_EJS_VERSION=${YTDLP_EJS_VERSION}" \
+            --build-arg "DENO_VERSION=${DENO_VERSION}" \
+            --build-arg "WAVESURFER_VERSION=${WAVESURFER_VERSION}" \
             --cache-from "type=registry,ref=${IMAGE_NAME}:buildcache-${IMAGE_SUFFIX}" \
-            --cache-to "type=registry,ref=${IMAGE_NAME}:buildcache-${IMAGE_SUFFIX},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
             --label "org.opencontainers.image.title=fetchly" \
             --label "org.opencontainers.image.description=Multi-platform video downloader with live dashboard, waveform trimming and BPM analysis" \
-            --label "org.opencontainers.image.version=${{ needs.meta.outputs.version }}" \
-            --label "org.opencontainers.image.revision=${{ github.sha }}" \
-            --label "org.opencontainers.image.created=${{ needs.meta.outputs.build_date }}" \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            --label "org.opencontainers.image.revision=${VCS_REF}" \
+            --label "org.opencontainers.image.created=${BUILD_DATE}" \
+            --label "org.opencontainers.image.source=https://github.com/${SOURCE_REPOSITORY}" \
             -t "${TEST_IMAGE}" \
             -f docker/Dockerfile \
             .
@@ -535,14 +538,6 @@ jobs:
             -v "$PWD/tools/private_wheels.py:/check/tools/private_wheels.py:ro" \
             "$IMAGE_ID" /check/check_private_imports.py /venv/lib/python3.14/site-packages >/dev/null
 
-      # mode=max exports every stage, and the cache tag is public. The private wheels never
-      # enter a build stage as a layer, so this confirms from the outside what the registry serves.
-      - name: Verify registry cache holds no private sources
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: python3 .github/scripts/scan_cache_layers.py "${IMAGE_NAME}" "buildcache-${IMAGE_SUFFIX}"
-
       - name: Verify toolchain and build metadata
         run: |
           set -euo pipefail
@@ -562,7 +557,7 @@ jobs:
           # logging goes to stderr and stays out of this step's stdout.
           docker exec -i \
             -e EXPECTED_VERSION="${VERSION}" \
-            -e EXPECTED_BUILD_INFO="${{ github.sha }}" \
+            -e EXPECTED_BUILD_INFO="${VCS_REF}" \
             "${CONTAINER_NAME}" /entrypoint.sh python - <<'PY'
           import os
           import sys
@@ -624,7 +619,7 @@ jobs:
       - name: Verify BPM analysis (${{ matrix.arch }})
         run: |
           set -euo pipefail
-          expected="${{ needs.meta.outputs.essentia_ref }}"
+          expected="${ESSENTIA_REF}"
           actual="$(docker exec "${CONTAINER_NAME}" cat /venv/.essentia-commit)"
           echo "essentia commit: expected ${expected}, image carries ${actual}"
           if [[ "$actual" != "$expected" ]]; then
@@ -698,7 +693,7 @@ jobs:
         with:
           name: toolchain-${{ matrix.image_suffix }}
           path: toolchain/${{ matrix.image_suffix }}.txt
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
       - name: Remove smoke-test container
@@ -716,14 +711,12 @@ jobs:
       # default of the SHA-pinned action revision; the verdict is derived in the next step.
       - name: Trivy vulnerability scan
         id: trivy_scan
-        # Pinned to an immutable commit SHA, not a mutable ref. In March 2026
-        # (GHSA-69fq-xp46-6x23) an attacker force-pushed 76 of 77 trivy-action
-        # tags to a credential-stealing commit; this step runs after the Docker
-        # Hub login, so a compromised action would see those credentials.
+        # No publish credential reaches this job; only the local checked image is scanned.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           # Trivy loads ./.trivyignore by default; the report must stay complete.
           TRIVY_IGNOREFILE: /dev/null
+          TRIVY_IMAGE_SRC: docker
         with:
           cache: "false"
           image-ref: ${{ steps.image.outputs.image_id }}
@@ -765,7 +758,7 @@ jobs:
           path: |
             trivy-${{ matrix.image_suffix }}.json
             trivy-${{ matrix.image_suffix }}.status
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: warn
 
       # Declared before the push so the fragment cleanup knows about this tag even
@@ -780,30 +773,87 @@ jobs:
         with:
           name: fragment-intent-${{ matrix.image_suffix }}
           path: intents/${{ matrix.image_suffix }}
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
-      # The tag must still name the scanned image ID, else the step fails before the push. The
-      # digest comes from the push output (exactly one), never from a later lookup by tag.
-      - name: Push arch-specific image
+      - name: Save checked image
         env:
-          ARCH: ${{ matrix.image_suffix }}
           IMAGE_ID: ${{ steps.image.outputs.image_id }}
-        run: python3 .github/scripts/release_publish.py push --ref "${IMAGE_NAME}:${VERSION}-${ARCH}" --expect-id "$IMAGE_ID" --out "digests/${ARCH}"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/checked-image"
+          docker image save "$TEST_IMAGE" -o "$RUNNER_TEMP/checked-image/image.tar"
+          printf '%s' "$IMAGE_ID" > "$RUNNER_TEMP/checked-image/image-id"
+          (cd "$RUNNER_TEMP/checked-image" && sha256sum image.tar > SHA256SUMS)
+
+      - name: Upload checked image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked-image-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/checked-image/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    name: Publish checked ${{ matrix.arch }} image
+    needs: [meta, build]
+    environment: release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.matrix) }}
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
+      ARCH: ${{ matrix.image_suffix }}
+      TEST_IMAGE: ${{ matrix.test_image }}
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Download checked image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: checked-image-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/checked-image
+      - name: Verify and load checked image
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/checked-image" && sha256sum --check SHA256SUMS)
+          docker image load -i "$RUNNER_TEMP/checked-image/image.tar"
+          image_id="$(<"$RUNNER_TEMP/checked-image/image-id")"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" == "$image_id" ]]
+          docker tag "$image_id" "${IMAGE_NAME}:${VERSION}-${ARCH}"
+      - name: Log in to Docker Hub
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push arch-specific image
+        run: python3 .github/scripts/release_publish.py push --ref "${IMAGE_NAME}:${VERSION}-${ARCH}" --expect-id "$(<"$RUNNER_TEMP/checked-image/image-id")" --out "digests/${ARCH}"
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout "$REGISTRY"
 
       - name: Upload image digest (${{ matrix.arch }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-digest-${{ matrix.image_suffix }}
           path: digests/${{ matrix.image_suffix }}
-          retention-days: 1
+          retention-days: 30
           if-no-files-found: error
 
   create-manifest:
     name: Create multi-arch manifest
     # Nothing is published from code that failed lint or tests.
-    needs: [meta, build, lint-test]
-    if: needs.build.result == 'success' && needs.lint-test.result == 'success'
+    needs: [meta, publish, lint-test]
+    if: needs.publish.result == 'success' && needs.lint-test.result == 'success'
+    environment: release
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
@@ -938,6 +988,7 @@ jobs:
     needs: [meta, create-manifest]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    environment: release
     # No storage record: those exist only for organization-owned repositories.
     permissions:
       contents: read
@@ -981,10 +1032,11 @@ jobs:
   # A tag that was declared but never pushed answers 404, which is fine.
   cleanup-arch-tags:
     name: Remove architecture fragment tags
-    needs: [meta, build, create-manifest]
+    needs: [meta, build, publish, create-manifest]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    environment: release
     permissions:
       contents: read
 
@@ -1009,7 +1061,7 @@ jobs:
       - name: Delete architecture tags
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_DELETE_TOKEN }}
           REPOSITORY: fetchly
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
@@ -1079,6 +1131,7 @@ jobs:
     runs-on: ubuntu-26.04
     # Deletion is verified with polling loops, so cap the total runtime.
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: read
 
@@ -1092,7 +1145,7 @@ jobs:
       - name: Delete older releases
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_DELETE_TOKEN }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: python3 .github/scripts/release_tags.py prune
 
@@ -1110,6 +1163,7 @@ jobs:
       needs.cleanup-dockerhub-tags.result != 'failure'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    environment: release
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
@@ -1260,12 +1314,21 @@ jobs:
 
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            // A re-run replaces the release instead of patching it: every release for the
-            // tag, drafts included, is deleted first (the git tag stays), then a fresh draft
-            // is filled, checked and published. A re-run on an older tag must not take over "Latest".
+            // Published releases are immutable here; only interrupted drafts may be repaired.
             const makeLatest = !isPrerelease && latestPublished ? 'true' : 'false';
             const stale = (await github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 }))
               .filter(r => r.tag_name === tagName);
+            const expectedAssets = arches.map(arch => `trivy-${arch}.json`).sort();
+            const published = stale.filter(r => !r.draft);
+            if (published.length) {
+              const attached = (await github.paginate(github.rest.repos.listReleaseAssets, {
+                owner, repo, release_id: published[0].id, per_page: 100
+              })).map(a => a.name).sort();
+              if (published.length !== 1 || attached.join('|') !== expectedAssets.join('|')) {
+                core.setFailed('Published release assets differ; refusing to modify the published release.');
+              }
+              return;
+            }
             for (const old of stale) {
               await github.rest.repos.deleteRelease({ owner, repo, release_id: old.id });
               console.log('Deleted existing release ' + old.id + ' for ' + tagName + (old.draft ? ' (draft)' : ''));
@@ -1286,7 +1349,6 @@ jobs:
             // The body links to the scan reports; run artifacts expire after
             // retention-days, so the reports are attached to the release itself.
             // All architectures are tried, then the assets are compared with the expected list.
-            const expectedAssets = arches.map(arch => `trivy-${arch}.json`).sort();
             const attachFailures = [];
             for (const arch of arches) {
               const assetName = `trivy-${arch}.json`;
@@ -1334,6 +1396,7 @@ jobs:
       needs.create-release.result == 'success'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    environment: release
     env:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
     permissions:
@@ -1355,7 +1418,7 @@ jobs:
         if: steps.snapshot.outcome == 'success'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_DELETE_TOKEN }}
         run: python3 .github/scripts/prune_replaced.py prune snapshot/registry-before.json
       - name: Note a missing snapshot
         if: steps.snapshot.outcome != 'success'

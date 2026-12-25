@@ -158,6 +158,14 @@ test("a rejected paste keeps the dialog open with the text and the reason", asyn
     assert.equal(textarea.value, "PREF=f6=4");
     assert.equal(saveBtn.disabled, false);
 
+    assert.equal(textarea.getAttribute("aria-describedby"), error.id);
+    assert.equal(error.id, "cookiePasteError");
+    assert.equal(textarea.getAttribute("aria-invalid"), "true");
+    type(textarea, "LOGIN_INFO=corrected");
+    assert.equal(textarea.getAttribute("aria-invalid"), "false");
+    assert.equal(error.textContent, "");
+    assert.equal(textarea.value, "LOGIN_INFO=corrected");
+
     root.dispatchEvent("hidden.bs.modal");
     assert.equal(await pending, false);
 });
@@ -191,6 +199,7 @@ test("reopening clears the previous paste, error and steps", async () => {
     assert.equal(title.textContent, "Connect TikTok");
     assert.equal(textarea.value, "");
     assert.equal(error.textContent, "");
+    assert.equal(textarea.getAttribute("aria-invalid"), "false");
     assert.equal(steps.children.length, 5);
     assert.match(steps.children[0].textContent, /www\.tiktok\.com/);
 

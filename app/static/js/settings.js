@@ -284,6 +284,9 @@ let pendingSettingsSuccessToast = null;
 let settingsDirty = false;
 let isSavingAuthentication = false;
 let isAuthUseKeyBusy = false;
+let lalalAuthGeneration = 0;
+let lalalAuthRequest = null;
+let lalalAuthHideTimer = null;
 let isResettingStats = false;
 // Whether an admin account exists in the database. Authentication cannot be
 // switched on without one, so the toggle stays "pending" until the credentials
@@ -658,14 +661,15 @@ function validateCredentials() {
     const confirmPassword = adminPasswordConfirmEl?.value || "";
 
     if (!username) {
-        return { valid: false, error: "Username is required" };
+        return { valid: false, field: "username", error: "Username is required" };
     }
     if (username.length > 64) {
-        return { valid: false, error: "Username must be at most 64 characters" };
+        return { valid: false, field: "username", error: "Username must be at most 64 characters" };
     }
     if (!USERNAME_RE.test(username)) {
         return {
             valid: false,
+            field: "username",
             error: "Username may only contain letters, hyphens and underscores",
         };
     }
@@ -691,36 +695,36 @@ function validateCredentials() {
     return { valid: true, data };
 }
 
-function setPasswordError(message) {
+function setPasswordError(message, field = "password") {
     if (!adminPasswordEl || !adminPasswordConfirmEl || !passwordErrorEl) {
         return;
     }
 
-    if (message) {
-        passwordErrorEl.textContent = message;
-        passwordErrorEl.classList.remove("d-none");
-        adminPasswordConfirmEl.classList.add("is-invalid");
-        adminPasswordEl.classList.add("is-invalid");
-        adminPasswordConfirmEl.setAttribute("aria-invalid", "true");
-        adminPasswordEl.setAttribute("aria-invalid", "true");
-        return;
+    for (const input of [adminUsernameEl, adminPasswordEl, adminPasswordConfirmEl]) {
+        if (!input) continue;
+        const invalid = Boolean(message) && (field === "username" ? input === adminUsernameEl : field === "password" && input !== adminUsernameEl);
+        input.classList.toggle("is-invalid", invalid);
+        if (invalid) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+        const descriptions = (input.getAttribute("aria-describedby") || "").split(/\s+/)
+            .filter((id) => id && id !== passwordErrorEl.id);
+        if (invalid) descriptions.push(passwordErrorEl.id);
+        if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
+        else input.removeAttribute("aria-describedby");
     }
 
-    passwordErrorEl.classList.add("d-none");
-    passwordErrorEl.textContent = "";
-    adminPasswordConfirmEl.classList.remove("is-invalid");
-    adminPasswordEl.classList.remove("is-invalid");
-    adminPasswordConfirmEl.removeAttribute("aria-invalid");
-    adminPasswordEl.removeAttribute("aria-invalid");
+    passwordErrorEl.classList.toggle("d-none", !message);
+    passwordErrorEl.textContent = message || "";
 
     const pw = adminPasswordEl.value;
     const confirm = adminPasswordConfirmEl.value;
-    const isValid = pw.length >= 8 && confirm.length > 0 && pw === confirm;
+    const isValid = pw.length >= 8 && confirm.length > 0 && pw === confirm && !(message && field === "password");
     adminPasswordEl.classList.toggle("is-valid", isValid);
     adminPasswordConfirmEl.classList.toggle("is-valid", isValid);
 }
 
 function validatePasswordFields() {
+    if (adminUsernameEl?.getAttribute("aria-invalid") === "true") return;
     const password = adminPasswordEl?.value || "";
     const confirmation = adminPasswordConfirmEl?.value || "";
 
@@ -934,7 +938,7 @@ async function saveAuthenticationFlag(enabled) {
 async function saveCredentials() {
     const credentialsValidation = validateCredentials();
     if (!credentialsValidation.valid) {
-        setPasswordError(credentialsValidation.error);
+        setPasswordError(credentialsValidation.error, credentialsValidation.field);
         showToast(credentialsValidation.error, "danger");
         return;
     }
@@ -1004,7 +1008,7 @@ async function saveCredentials() {
             return;
         }
 
-        setPasswordError(message);
+        setPasswordError(message, null);
         showToast(`Error: ${message}`, "danger");
     } finally {
         setSecuritySaveBusy(false);
@@ -1405,6 +1409,10 @@ function bindWatermarkLogo() {
 }
 
 function bindSettingsInputs() {
+    adminUsernameEl?.addEventListener("input", () => {
+        setPasswordError("");
+        validatePasswordFields();
+    });
     // The delay batches several toggles into one request under the POST rate limit.
     formEl?.querySelectorAll("[data-platform-toggle]").forEach((toggle) => {
         toggle.addEventListener("change", () => scheduleAutoSave(1200, "Platforms updated"));
@@ -1886,6 +1894,17 @@ function bindCookieEvents() {
     });
 }
 
+function resetLalalAuthOperation() {
+    lalalAuthGeneration += 1;
+    lalalAuthRequest = null;
+    if (lalalAuthHideTimer !== null) {
+        window.clearTimeout(lalalAuthHideTimer);
+        lalalAuthHideTimer = null;
+    }
+    isAuthUseKeyBusy = false;
+    renderAuthUseKeyButton();
+}
+
 function bindLalalEvents() {
     lalalDisconnectBtn?.addEventListener("click", async () => {
         lalalDisconnectBtn.disabled = true;
@@ -1949,6 +1968,14 @@ function bindLalalEvents() {
         }
 
         isAuthUseKeyBusy = true;
+        const generation = lalalAuthGeneration;
+        const request = {};
+        lalalAuthRequest = request;
+        const isCurrent = () => generation === lalalAuthGeneration && lalalAuthRequest === request;
+        if (lalalAuthHideTimer !== null) {
+            window.clearTimeout(lalalAuthHideTimer);
+            lalalAuthHideTimer = null;
+        }
         renderAuthUseKeyButton();
         clearAlert(lalalAuthAlert);
 
@@ -1969,23 +1996,31 @@ function bindLalalEvents() {
 
             assertResponseOk(res, payload);
 
+            // A completed mutation still needs a server-status refresh after dismissal.
+            void loadLalalStatus();
+            if (!isCurrent()) return;
             if (lalalActivationKey) lalalActivationKey.value = "";
             showAuthPanel("success");
-            void loadLalalStatus();
-            window.setTimeout(() => {
+            lalalAuthHideTimer = window.setTimeout(() => {
+                if (!isCurrent()) return;
+                lalalAuthHideTimer = null;
                 if (lalalAuthModal) {
                     globalThis.bootstrap?.Modal?.getInstance(lalalAuthModal)?.hide();
                 }
             }, 2000);
         } catch (err) {
+            if (!isCurrent()) return;
             setAuthAlert("danger", err?.message || "Invalid activation key");
         } finally {
-            isAuthUseKeyBusy = false;
-            renderAuthUseKeyButton();
+            if (isCurrent()) {
+                isAuthUseKeyBusy = false;
+                renderAuthUseKeyButton();
+            }
         }
     });
 
     lalalAuthModal?.addEventListener("show.bs.modal", () => {
+        resetLalalAuthOperation();
         showAuthPanel("form");
         if (lalalAuthEmail) lalalAuthEmail.value = "";
         if (lalalActivationKey) {
@@ -1995,7 +2030,11 @@ function bindLalalEvents() {
         renderAuthUseKeyButton();
     });
 
-    lalalAuthModal?.addEventListener("hidden.bs.modal", clearSensitiveInputs);
+    lalalAuthModal?.addEventListener("hide.bs.modal", resetLalalAuthOperation);
+    lalalAuthModal?.addEventListener("hidden.bs.modal", () => {
+        if (lalalAuthEmail) lalalAuthEmail.value = "";
+        if (lalalActivationKey) lalalActivationKey.value = "";
+    });
 
     lalalAuthModal?.addEventListener("shown.bs.modal", () => {
         lalalAuthEmail?.focus();

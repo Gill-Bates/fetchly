@@ -39,7 +39,7 @@ only collapses the list in your browser.
 **Start Download after Processing** — whether a finished download starts automatically
 in the browser, without an extra click. On (the default), the browser download begins
 as soon as the job becomes downloadable, and the job still enters the job history like
-any other. Off restores the previous behavior: the job sits in the history and the user
+any other. When off, the job sits in the history and the user
 downloads it manually. This only affects the browser-triggered download; the file still
 has to finish downloading and processing on the server first. Applies to **new jobs
 only**, the same as **Enable Job History**.
@@ -194,12 +194,11 @@ TikTok, Instagram, and Facebook.
 
 | Action | What it does |
 |---|---|
-| **Paste cookies** | Opens a dialog that walks you through copying the cookie request header out of your browser's dev tools, then stores what you paste. It stays open if the paste is rejected, so the text is not lost. |
+| **Add cookies** / **Replace cookies** | Opens the guided paste dialog. The label changes when a jar is stored. A rejected paste stays in the dialog for correction. |
 | **Remove** | Deletes the stored jar for that platform. Shown only while one exists. |
 
-Every tile shows a status badge plus a line describing what is actually stored — cookie
-count and domains, expiry, when the jar was last written, and any missing login cookie.
-The badge states and the detail chips are documented under
+Every tile shows a status badge and a summary of whether signed-in downloads are
+ready or the cookies need replacing. The badge states and summaries are documented under
 [Platform Cookies → What a tile shows](../features/cookies.md#what-a-tile-shows).
 
 !!! info "A missing or expired jar never fails a download"

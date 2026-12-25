@@ -13,6 +13,8 @@ on without an account, create the account, get bounced to /login, sign in.
 
 from unittest.mock import patch
 
+from app.auth import session
+from app.auth.rate_limit import reset_rate_limits
 from app.routes import auth
 from app.utils import db
 from tests._support import WebAppTestCase
@@ -211,3 +213,59 @@ class LoginVersionBindingTests(WebAppTestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertNotIn(SESSION_COOKIE, response.cookies)
+
+
+class StoredAuthenticationStateTests(WebAppTestCase):
+    def test_corrupt_mode_denies_protected_reads_and_mutations(self) -> None:
+        token = session.create_session("alice")
+        for raw in ("maybe", "", " ", "2"):
+            with self.subTest(raw=raw):
+                reset_rate_limits()
+                db.set_settings({"enable_authentication": False})
+                session.refresh_session_settings_cache()
+                self.assertFalse(auth.is_authentication_enabled())
+                with db.get_db() as con:
+                    con.execute("UPDATE settings SET value=? WHERE key='enable_authentication'", (raw,))
+                    con.commit()
+                    before = [tuple(row) for row in con.execute("SELECT key, value FROM settings ORDER BY key")]
+                with self.assertRaises(db.InvalidAuthenticationStateError):
+                    db.get_settings()
+                session.refresh_session_settings_cache()
+                self.assertTrue(auth.is_authentication_enabled())
+                self.assertIsNone(session.validate_session(token))
+                for cookie in (None, token):
+                    with self.subTest(cookie_present=cookie is not None):
+                        self.client.cookies.delete(session.SESSION_COOKIE)
+                        if cookie is not None:
+                            self.client.cookies.set(session.SESSION_COOKIE, cookie)
+                        self.assertEqual(self.client.get("/api/jobs").status_code, 401)
+                        self.assertEqual(self.client.get("/").status_code, 303)
+                        self.assertEqual(self._post_settings({"retention_days": 1}).status_code, 401)
+                with db.get_db() as con:
+                    self.assertEqual(
+                        con.execute("SELECT value FROM settings WHERE key='enable_authentication'").fetchone()[0], raw
+                    )
+                    after = [tuple(row) for row in con.execute("SELECT key, value FROM settings ORDER BY key")]
+                    self.assertEqual(after, before)
+
+    def test_absent_and_explicit_disabled_modes_remain_open(self) -> None:
+        with db.get_db() as con:
+            con.execute("DELETE FROM settings WHERE key='enable_authentication'")
+            con.commit()
+        session.refresh_session_settings_cache()
+        self.assertFalse(db.get_settings()["enable_authentication"])
+        self.assertEqual(self.client.get("/api/jobs").status_code, 200)
+        for raw in ("false", "0", "off", "no", " FALSE "):
+            with self.subTest(raw=raw):
+                db.set_settings({"enable_authentication": raw})
+                session.refresh_session_settings_cache()
+                self.assertEqual(self.client.get("/api/jobs").status_code, 200)
+
+    def test_valid_authentication_snapshot_recovers_from_corruption(self) -> None:
+        with db.get_db() as con:
+            con.execute("UPDATE settings SET value='maybe' WHERE key='enable_authentication'")
+            con.commit()
+        session.refresh_session_settings_cache()
+        db.set_settings({"enable_authentication": True})
+        session.refresh_session_settings_cache()
+        self.assertEqual(session.validate_session(session.create_session("alice")), "alice")
