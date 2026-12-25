@@ -11,7 +11,8 @@ import asyncio
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 
@@ -40,6 +41,49 @@ class _Probe:
 
 
 class ThumbnailFallbackBoundTests(unittest.TestCase):
+    def test_malformed_ytdlp_thumbnail_is_unavailable_and_never_cached(self) -> None:
+        def extract(cmd, **_kwargs):
+            template = cmd[cmd.index("-o") + 1]
+            Path(template.replace("%(ext)s", "jpg")).write_bytes(b"<html>not an image</html>")
+
+        with (
+            patch.object(api, "_require_enabled_platform", AsyncMock()),
+            patch.object(api, "load_video_info_async", AsyncMock(return_value=None)),
+            patch.object(api, "_read_cached_thumbnail", return_value=None),
+            patch.object(api, "_write_cached_thumbnail") as cache_write,
+            patch.object(api, "_cookie_hint_for_url", return_value=None),
+            patch.object(api, "cookie_args_for_url", return_value=[]),
+            patch.object(api, "_thumb_extraction_capacity", None),
+            patch.object(api.subprocess, "run", extract),
+        ):
+            result = asyncio.run(api.api_thumbnail_resolve("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        self.assertTrue(result["unavailable"])
+        self.assertIsNone(result["thumbnail_url"])
+        cache_write.assert_not_called()
+
+    def test_thumbnail_hosts_require_the_exact_domain_or_a_subdomain(self) -> None:
+        for host, allowed in (
+            ("fbcdn.net", True),
+            ("scontent.fbcdn.net", True),
+            ("evilfbcdn.net", False),
+            ("fbcdn.net.attacker.invalid", False),
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(api._is_allowed_thumbnail_url(f"https://{host}/image.jpg"), allowed)
+
+    def test_metadata_keeps_float_duration_and_rejects_boolean_counts(self) -> None:
+        for duration, expected in ((183.4, 183.4), (True, None), (float("nan"), None)):
+            with (
+                self.subTest(duration=duration),
+                patch.object(api, "_require_enabled_platform", AsyncMock()),
+                patch.object(
+                    api, "load_video_info_async", AsyncMock(return_value={"duration": duration, "view_count": True})
+                ),
+            ):
+                result = asyncio.run(api.api_info("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+            self.assertEqual(result["duration"], expected)
+            self.assertIsNone(result["view_count"])
+
     def _run(self, probe: _Probe, *, wait: float, count: int) -> list[object]:
         async def _main() -> list[object]:
             api._thumb_extraction_capacity = asyncio.Semaphore(api._THUMB_EXTRACTION_MAX_CONCURRENT)

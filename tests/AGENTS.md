@@ -44,7 +44,7 @@
 | `test_stat_tile_captions.py` | Short captions on the Settings → System stat tiles |
 | `test_assets.py` | Content-hash cache busting for `/static` assets: the `?v=` token is derived from the file, the URL it decorates resolves, and the token changes when the file does |
 | `test_share_links.py` | Share-token entropy (≥128 bits), per-job distinctness, and what the redeem regex accepts — including shorter legacy tokens |
-| `test_rate_limit_client_ip.py` | Client-IP resolution behind a trusted proxy: forwarded chains, bracketed IPv6, and malformed entries falling back to the socket peer |
+| `test_rate_limit_client_ip.py` | Client-IP resolution behind trusted proxies: repeated forwarded headers, right-to-left trust boundaries, bracketed and IPv4-mapped IPv6; malformed trusted suffixes fall back to the socket peer |
 | `test_rate_limiter.py` | The sliding-window limiter: no boundary burst, rejections not recorded, per-route budgets, LRU eviction under key flood, also of a key whose window is still active (no lockout of new clients), IPv6 /64 sharing, spoofed `X-Forwarded-For` cannot hit a victim's bucket, and the exact set of rate-limited routes |
 | `test_audio_source_header.py` | `X-Audio-Quality` on `/audio-source/{job_id}` reports storage provenance, not codec quality |
 | `test_analysis_worker.py` | Analysis submission: what a completed analysis writes back, and staying responsive while waiting on the child process |

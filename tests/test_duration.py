@@ -216,13 +216,18 @@ class TrimRouteTests(unittest.TestCase):
         class VanishedProcess:
             returncode = None
 
-            async def communicate(self) -> tuple[bytes, bytes]:
-                raise TimeoutError
+            def __init__(self) -> None:
+                self.stderr = asyncio.StreamReader()
+                self.stderr.feed_eof()
+                self.calls = 0
 
             def kill(self) -> None:
                 raise ProcessLookupError
 
             async def wait(self) -> int:
+                self.calls += 1
+                if self.calls == 1:
+                    raise TimeoutError
                 return 0
 
         job = {"type": "audio", "status": "done", "duration_seconds": 100, "filename": "song.mp3"}
@@ -235,11 +240,124 @@ class TrimRouteTests(unittest.TestCase):
                 patch.object(trim, "get_job", return_value=job),
                 patch.object(trim, "job_dir", return_value=root),
                 patch.object(trim, "governor", SimpleNamespace(transcode_semaphore=asyncio.Semaphore(1))),
-                patch("asyncio.create_subprocess_exec", AsyncMock(return_value=VanishedProcess())),
+                patch(
+                    "asyncio.create_subprocess_exec", AsyncMock(side_effect=lambda *_args, **_kwargs: VanishedProcess())
+                ),
             ):
                 response = asyncio.run(trim.trim_audio(uuid.uuid4(), trim.TrimRequest(start=0, end=10), _user="admin"))
         self.assertEqual(response.status_code, 500)
         self.assertEqual(json.loads(response.body), {"error": "Trim operation timed out"})
+
+    def test_empty_trim_is_not_cached_or_published(self) -> None:
+        import asyncio
+
+        from app.routes import trim
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "song.mp3"
+            source.write_bytes(b"source")
+            cached = root / "trim_0_10000.wav"
+            cached.touch()
+
+            async def spawn(*cmd, **_kwargs):
+                Path(cmd[-1]).touch()
+                reader = asyncio.StreamReader()
+                reader.feed_eof()
+                return SimpleNamespace(returncode=0, stderr=reader, wait=AsyncMock(return_value=0))
+
+            with (
+                patch.object(trim, "_resolve_job_path", lambda _name: source),
+                patch.object(
+                    trim,
+                    "get_job",
+                    return_value={"type": "audio", "status": "done", "duration_seconds": 100, "filename": "song.mp3"},
+                ),
+                patch.object(trim, "job_dir", return_value=root),
+                patch.object(trim, "governor", SimpleNamespace(transcode_semaphore=asyncio.Semaphore(1))),
+                patch.object(trim.asyncio, "create_subprocess_exec", side_effect=spawn) as create,
+            ):
+                response = asyncio.run(trim.trim_audio(uuid.uuid4(), trim.TrimRequest(start=0, end=10), _user="admin"))
+            self.assertEqual(response.status_code, 500)
+            self.assertEqual(json.loads(response.body), {"error": "Trim operation produced no audio"})
+            self.assertEqual(create.call_count, 1)
+            self.assertEqual(cached.stat().st_size, 0)
+            self.assertFalse(list(root.glob("*.tmp")))
+
+    def test_repeated_cancellation_reaps_trim_before_removing_the_temp_file(self) -> None:
+        import asyncio
+
+        from app.routes import trim
+
+        async def scenario(root: Path, source: Path) -> None:
+            started = asyncio.Event()
+            reaping = asyncio.Event()
+            finish = asyncio.Event()
+            reaped = asyncio.Event()
+            temp_path = None
+
+            class Process:
+                returncode = None
+
+                def __init__(self) -> None:
+                    self.stderr = asyncio.StreamReader()
+                    self.stderr.feed_eof()
+                    self.calls = 0
+
+                def kill(self) -> None:
+                    pass
+
+                async def wait(self) -> int:
+                    self.calls += 1
+                    if self.calls == 1:
+                        started.set()
+                        await asyncio.Event().wait()
+                    reaping.set()
+                    await finish.wait()
+                    reaped.set()
+                    self.returncode = -9
+                    return -9
+
+            async def spawn(*cmd, **_kwargs):
+                nonlocal temp_path
+                temp_path = Path(cmd[-1])
+                temp_path.write_bytes(b"unfinished")
+                return Process()
+
+            with (
+                patch.object(trim, "_resolve_job_path", lambda _name: source),
+                patch.object(
+                    trim,
+                    "get_job",
+                    return_value={"type": "audio", "status": "done", "duration_seconds": 100, "filename": "song.mp3"},
+                ),
+                patch.object(trim, "job_dir", return_value=root),
+                patch.object(trim, "governor", SimpleNamespace(transcode_semaphore=asyncio.Semaphore(1))),
+                patch.object(trim.asyncio, "create_subprocess_exec", side_effect=spawn),
+            ):
+                task = asyncio.create_task(
+                    trim.trim_audio(uuid.uuid4(), trim.TrimRequest(start=0, end=10), _user="admin")
+                )
+                try:
+                    await asyncio.wait_for(started.wait(), 1.0)
+                    task.cancel()
+                    await asyncio.wait_for(reaping.wait(), 1.0)
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+                    self.assertTrue(temp_path is not None and temp_path.exists())
+                finally:
+                    finish.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await asyncio.wait_for(task, 1.0)
+            self.assertTrue(reaped.is_set())
+            self.assertFalse(list(root.glob("*.tmp")))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "song.mp3"
+            source.write_bytes(b"source")
+            asyncio.run(scenario(root, source))
 
 
 class StatsCacheClockTests(unittest.TestCase):

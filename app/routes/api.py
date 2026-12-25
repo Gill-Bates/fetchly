@@ -61,6 +61,7 @@ from ..utils.db import (
     update_job_if_status,
     utc_timestamp,
 )
+from ..utils.duration import round_seconds
 from ..utils.fs import (
     get_data_dir,
     get_json_body,
@@ -628,8 +629,8 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
             "title": title or None,
             "channel": channel or None,
             "uploader": uploader or None,
-            "duration": duration if isinstance(duration, int) else None,
-            "view_count": views if isinstance(views, int) else None,
+            "duration": round_seconds(duration),
+            "view_count": views if isinstance(views, int) and not isinstance(views, bool) else None,
             "thumbnail": thumbnail or None,
             "platform": platform,
             "media_types": media_types if audio_only else list(derive_media_types(raw_formats) or media_types),
@@ -670,7 +671,7 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
 
 
 _THUMBNAIL_ALLOWED_SUFFIXES: frozenset[str] = frozenset(
-    suffix for platform in PLATFORMS for suffix in platform.thumbnail_host_suffixes
+    suffix.lstrip(".") for platform in PLATFORMS for suffix in platform.thumbnail_host_suffixes
 )
 _THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024  # 2 MiB
 _THUMBNAIL_ALLOWED_TYPES: frozenset[str] = frozenset(
@@ -714,7 +715,7 @@ def _is_allowed_thumbnail_url(url: str) -> bool:
         if parsed.scheme != "https":
             return False
         host = (parsed.host or "").lower()
-        return any(host == s.lstrip(".") or host.endswith(s) for s in _THUMBNAIL_ALLOWED_SUFFIXES)
+        return any(host == suffix or host.endswith(f".{suffix}") for suffix in _THUMBNAIL_ALLOWED_SUFFIXES)
     except Exception:  # noqa: BLE001 - any parse failure means the URL is not allowed
         return False
 
@@ -874,9 +875,10 @@ def _extract_thumbnail_with_ytdlp(url: str) -> tuple[bytes, str] | None:
         except OSError:
             return None
 
-        if not data:
+        content_type = _content_type_from_suffix(thumb_path.suffix)
+        if not data or not _thumbnail_signature_matches(data, content_type):
             return None
-        return data, _content_type_from_suffix(thumb_path.suffix)
+        return data, content_type
 
 
 async def _extract_thumbnail_bounded(info_url: str) -> tuple[bytes, str] | None:

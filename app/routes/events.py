@@ -217,6 +217,8 @@ async def _sse_stream(request: Request, subscriber: asyncio.Queue[dict[str, Any]
             # Stop the queue read before yielding to shutdown cleanup at the timeout boundary.
             if not get_task.done():
                 get_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await get_task
 
             if shutdown_task and not shutdown_task.done():
                 shutdown_task.cancel()

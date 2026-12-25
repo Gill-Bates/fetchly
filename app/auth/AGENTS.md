@@ -22,10 +22,13 @@ This package exists so the proxy-trust rules are defined once and used identical
 - **Trusted proxies:** configured with `FORWARDED_ALLOW_IPS` (comma-separated IPs or CIDRs), default `127.0.0.1,::1`. There is no `FETCHLY_TRUSTED_PROXIES`.
 - **Validation is strict:** `_parse_trusted_proxy_specs()` raises on an unparsable entry, on an empty list, and on `*` — wildcard proxy trust is rejected outright, because it would let any client spoof its IP and defeat per-IP limiting
 - **Client IP:** `OriginalClientMiddleware` stashes the raw peer under the `fetchly.original_client` scope key *before* `ProxyHeadersMiddleware` rewrites it, so the limiter can distinguish the real peer from a forwarded value
+- **Forwarded chains:** combine every `X-Forwarded-For` header and walk from the proxy-appended right end, stopping at the first untrusted address. Invalid entries on that trusted path fall back to the socket peer; client-controlled prefixes beyond the selected client are ignored. IPv4-mapped IPv6 peers use their IPv4 address for proxy trust.
 - **Caching:** parsed proxy specs are memoized with `functools.cache` for the process lifetime — changing the env var requires a restart
 
 ### Storage backend
 Rate-limit counters are held **in memory only**. There is no Redis support: no Redis client is imported, and no backend environment variable is read. A deployment that needs shared counters across processes would have to add that support first — and note that `WORKERS` must stay at `1` anyway, so there is only ever one process holding them.
+
+The session settings cache never lowers `session_version`, including successful reads after a failed refresh or older snapshot. Fresh scratch databases in `tests/_support.py` reset and restore their own cache history instead of weakening this runtime invariant.
 
 ### Common Patterns
 - **Syntax:** `rate_limit("10/minute")` (`second`, `minute` or `hour`; an invalid spec raises at import) — per client IP; every call creates its own `SlidingWindow`, so each route has its own budget. `MAX_KEYS` caps tracked clients per window (a full table first evicts expired keys, then the least recently used key even when its window is still active, so a flood of distinct IPs can make the limiter forget active clients; this favors availability over rejecting new clients). Tests call `reset_rate_limits()`
@@ -79,7 +82,7 @@ Gunicorn in the container reads the same variable, so proxy trust is configured 
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-25\
 **Rate Limiting:** in-house sliding window  
 **Storage:** In-memory only  
 **Proxy Trust:** `FORWARDED_ALLOW_IPS`, wildcards rejected

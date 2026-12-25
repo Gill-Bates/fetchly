@@ -18,10 +18,11 @@ _TRUSTED_PEER = "127.0.0.1"
 _UNTRUSTED_PEER = "198.51.100.4"
 
 
-def _request(peer: str, forwarded_for: str | None = None) -> Request:
+def _request(peer: str, forwarded_for: str | list[str] | None = None) -> Request:
     headers = []
     if forwarded_for is not None:
-        headers.append((b"x-forwarded-for", forwarded_for.encode()))
+        values = [forwarded_for] if isinstance(forwarded_for, str) else forwarded_for
+        headers.extend((b"x-forwarded-for", value.encode()) for value in values)
     return Request(
         {
             "type": "http",
@@ -61,11 +62,23 @@ class RateLimitClientIpTests(unittest.TestCase):
                     _TRUSTED_PEER,
                 )
 
-    def test_one_malformed_entry_invalidates_the_whole_chain(self) -> None:
+    def test_untrusted_prefix_does_not_discard_the_proxy_appended_client(self) -> None:
         self.assertEqual(
             get_rate_limit_ip(_request(_TRUSTED_PEER, "not-an-ip, 203.0.113.7")),
+            "203.0.113.7",
+        )
+
+    def test_separate_headers_include_the_proxy_appended_client(self) -> None:
+        self.assertEqual(get_rate_limit_ip(_request(_TRUSTED_PEER, ["1.2.3.4", "203.0.113.7"])), "203.0.113.7")
+
+    def test_invalid_trusted_suffix_falls_back_to_the_socket_peer(self) -> None:
+        self.assertEqual(
+            get_rate_limit_ip(_request(_TRUSTED_PEER, "203.0.113.7, not-an-ip")),
             _TRUSTED_PEER,
         )
+
+    def test_ipv4_mapped_trusted_peer_uses_the_forwarded_client(self) -> None:
+        self.assertEqual(get_rate_limit_ip(_request("::ffff:127.0.0.1", "203.0.113.7")), "203.0.113.7")
 
 
 class RateLimitBucketKeyTests(unittest.TestCase):

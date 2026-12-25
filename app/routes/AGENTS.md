@@ -17,7 +17,7 @@ Route handlers validate requests, call business logic (database access, worker s
 | `cookies.py` | Per-platform cookie import (file upload and paste, both via `utils/cookie_import.py`), structural status check (`utils/cookie_status.py`) and deletion |
 | `lalal.py` | Lalal.ai stem separation: activation-key storage, auth status, split submission and result retrieval. The duration guard also covers the non-trim split and rejects an unknown duration; only 401/403 from Lalal.ai mean an invalid key, other 4xx/5xx keep the last verdict (status) or answer `503`, and a timeout answers `504` (activation); intermediates are removed after a failed download or transcode |
 | `share.py` | Share links: creation and public `GET /share/{token}` access |
-| `events.py` | **Server-Sent Events**: `GET /events` (all jobs), `GET /api/jobs/{job_id}/events` (one job) and `GET /api/speedtest/events` (speedtest progress), all `text/event-stream` |
+| `events.py` | **Server-Sent Events**: `GET /events` (all jobs), `GET /api/jobs/{job_id}/events` (one job) and `GET /api/speedtest/events` (speedtest progress), all `text/event-stream`. Job routing accepts `id` or `job_id`; timeout cleanup must not consume and discard a queued event. |
 | `__init__.py` | Re-exports the eight routers (`api_router`, `auth_router`, …). It does **not** register them — `app/main.py` calls `include_router()` for each. |
 
 ## For AI Agents
@@ -31,6 +31,7 @@ Route handlers validate requests, call business logic (database access, worker s
 - **Validation:** Pydantic models or explicit parsing; validate untrusted URLs before handing them to yt-dlp
 - **Errors:** raise `HTTPException(status_code, detail)`; the detail string reaches the UI
 - **Testing:** add a test class to `tests/` subclassing `WebAppTestCase` from `tests/_support.py`
+- **FFmpeg ownership:** async media, trim and Lalal runners share bounded stderr draining and cancellation-safe process reaping from `audio/tags.py`. Do not add an outer shield that lets the caller abandon cleanup. Unknown exit codes and missing or empty output files must fail before cache publication.
 
 ### Endpoint Map
 Real paths, as registered:

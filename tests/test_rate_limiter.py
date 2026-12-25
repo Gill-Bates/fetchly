@@ -164,7 +164,7 @@ class RateLimitDependencyTests(unittest.TestCase):
             self.assertEqual(rl.get_rate_limit_ip(_request("::ffff:127.0.0.1", "203.0.113.7")), "203.0.113.7")
             self.assertEqual(
                 rl.get_rate_limit_ip(_request("::ffff:198.51.100.4", "203.0.113.7")),
-                "::ffff:c633:6404",
+                "::ffff:198.51.100.4",
             )
 
     def test_unexpected_limiter_failure_fails_closed(self) -> None:

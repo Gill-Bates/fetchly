@@ -19,10 +19,88 @@ from fastapi import HTTPException
 from gillbates_lalal_ai import LalalError, LalalUnavailableError
 
 from app.integrations.lalal.policy import max_result_download_bytes
-from app.routes import lalal
+from app.routes import lalal, media
 
 
 class LalalRouteSafetyTests(unittest.TestCase):
+    def test_ffmpeg_runners_retain_only_the_stderr_tail_and_reject_unknown_exit(self) -> None:
+        async def check() -> None:
+            for returncode in (0, None):
+                for runner in (lalal._run_ffmpeg, media._run_mp3_ffmpeg):
+                    stderr = asyncio.StreamReader()
+                    payload = b"start" + b"x" * 20000 + b"end"
+                    stderr.feed_data(payload)
+                    stderr.feed_eof()
+                    proc = AsyncMock(stderr=stderr, returncode=returncode)
+                    with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)):
+                        if runner is lalal._run_ffmpeg:
+                            if returncode is None:
+                                with self.assertRaisesRegex(RuntimeError, "failed"):
+                                    await runner(["ffmpeg"], description="decode")
+                            else:
+                                await runner(["ffmpeg"], description="decode")
+                        else:
+                            code, tail = await runner(["ffmpeg"])
+                            self.assertEqual(code, 0 if returncode == 0 else -1)
+                            self.assertEqual(tail, payload[-4096:])
+
+        asyncio.run(check())
+
+    def test_repeated_cancellation_waits_for_ffmpeg_reaping_and_reader_cleanup(self) -> None:
+        async def check(runner) -> None:
+            running, reaping, release, reader_closed = (asyncio.Event() for _ in range(4))
+
+            class Stderr:
+                async def read(self, _size):
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        reader_closed.set()
+
+            class Process:
+                returncode = None
+                stderr = Stderr()
+                waits = 0
+
+                def kill(self):
+                    pass
+
+                async def wait(self):
+                    self.waits += 1
+                    if self.waits == 1:
+                        running.set()
+                        await asyncio.Future()
+                    reaping.set()
+                    await release.wait()
+                    self.returncode = -9
+                    return -9
+
+            with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=Process())):
+                kwargs = {"description": "decode"} if runner is lalal._run_ffmpeg else {}
+                task = asyncio.create_task(runner(["ffmpeg"], **kwargs))
+                try:
+                    async with asyncio.timeout(2):
+                        await running.wait()
+                        task.cancel()
+                        await reaping.wait()
+                        task.cancel()
+                        barrier = asyncio.get_running_loop().create_future()
+                        asyncio.get_running_loop().call_soon(barrier.set_result, None)
+                        await barrier
+                        self.assertFalse(task.done())
+                        release.set()
+                        with self.assertRaises(asyncio.CancelledError):
+                            await task
+                        self.assertTrue(reader_closed.is_set())
+                finally:
+                    release.set()
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+        for runner in (lalal._run_ffmpeg, media._run_mp3_ffmpeg):
+            with self.subTest(runner=runner.__name__):
+                asyncio.run(check(runner))
+
     def test_capacity_exhaustion_returns_retryable_error(self) -> None:
         async def check() -> HTTPException:
             original_capacity = lalal._processing_capacity

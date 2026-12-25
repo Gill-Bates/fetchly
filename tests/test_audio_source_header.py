@@ -7,9 +7,12 @@
 
 """``X-Audio-Quality`` on /audio-source reports provenance, not codec quality."""
 
+import asyncio
+import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.routes import media
@@ -67,6 +70,37 @@ class AudioSourceProvenanceHeaderTests(WebAppTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["X-Audio-Quality"], "converted")
+
+
+class Mp3PublicationTests(unittest.TestCase):
+    def test_empty_transcode_never_replaces_existing_output_or_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "track.source.opus", Path(tmp) / "track.mp3"
+            source.write_bytes(b"source")
+            target.write_bytes(b"original")
+
+            async def ffmpeg(cmd):
+                Path(cmd[-1]).write_bytes(b"")
+                return 0, b""
+
+            with (
+                patch.object(media, "_mp3_cache_is_valid", return_value=False),
+                patch.object(media, "_run_mp3_ffmpeg", ffmpeg),
+                patch.object(media, "governor", SimpleNamespace(transcode_semaphore=asyncio.Semaphore(1))),
+                self.assertRaisesRegex(RuntimeError, "empty"),
+            ):
+                asyncio.run(media.transcode_to_mp3(source, target))
+            self.assertEqual(source.read_bytes(), b"source")
+            self.assertEqual(target.read_bytes(), b"original")
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), sorted([source.name, target.name]))
+
+    def test_empty_recent_mp3_cache_is_invalid_without_deleting_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source, cache = Path(tmp) / "track.source.opus", Path(tmp) / "track.mp3"
+            source.write_bytes(b"source")
+            cache.touch()
+            self.assertFalse(asyncio.run(media._mp3_cache_is_valid(cache, source)))
+            self.assertTrue(cache.exists())
 
 
 if __name__ == "__main__":

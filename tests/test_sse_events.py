@@ -19,7 +19,7 @@ import asyncio
 import gc
 import uuid
 from contextlib import suppress
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 
@@ -199,3 +199,69 @@ class SseConnectionCapTest(IsolatedDbTestCase):
         asyncio.run(_drive())
         self.assertNotIn(str(job_id), events._job_sse_connections)
         self.assertEqual(events._reserved_connections, 0)
+
+
+class SseDeliveryTests(IsolatedDbTestCase):
+    def test_job_id_payload_reaches_only_its_job_and_dashboard(self) -> None:
+        dashboard, matching, other = asyncio.Queue(), asyncio.Queue(), asyncio.Queue()
+        with (
+            patch.object(events, "_sse_connections", {dashboard}),
+            patch.object(events, "_job_sse_connections", {"job": {matching}, "other": {other}}),
+        ):
+            for key in ("id", "job_id"):
+                payload = {key: "job", "type": "lalal_progress"}
+                events.publish_payload(payload)
+                self.assertEqual(dashboard.get_nowait(), matching.get_nowait())
+                self.assertTrue(other.empty())
+
+    def test_timeout_cleanup_does_not_consume_the_next_payload(self) -> None:
+        async def scenario() -> None:
+            subscriber = asyncio.Queue()
+            queue_started, shutdown_started = asyncio.Event(), asyncio.Event()
+            real_get, real_wait = subscriber.get, asyncio.wait
+            payload = {"id": "job", "type": "progress"}
+
+            async def tracked_get():
+                queue_started.set()
+                return await real_get()
+
+            class ShutdownEvent:
+                def is_set(self):
+                    return False
+
+                async def wait(self):
+                    shutdown_started.set()
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        subscriber.put_nowait(payload)
+
+            calls = 0
+
+            async def timeout_once(tasks, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    await queue_started.wait()
+                    await shutdown_started.wait()
+                    return set(), set(tasks)
+                return await real_wait(tasks, **kwargs)
+
+            with (
+                patch.object(subscriber, "get", tracked_get),
+                patch.object(events, "_shutdown_event", ShutdownEvent()),
+                patch.object(events, "current_user", return_value="user"),
+                patch.object(asyncio, "wait", timeout_once),
+            ):
+                request = AsyncMock()
+                request.is_disconnected.return_value = False
+                stream = events._sse_stream(request, subscriber)
+                try:
+                    async with asyncio.timeout(2):
+                        self.assertEqual(await anext(stream), "retry: 2000\n\n")
+                        self.assertEqual(await anext(stream), ": keepalive\n\n")
+                        self.assertEqual(await anext(stream), events._format_sse(payload))
+                finally:
+                    await stream.aclose()
+
+        asyncio.run(scenario())
