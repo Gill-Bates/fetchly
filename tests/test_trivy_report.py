@@ -8,9 +8,12 @@
 """Report validation, coverage proof and verdict of .github/scripts/trivy_report.py."""
 
 import json
+import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import ci_output
 import pytest
 import source_scan
 import trivy_report as tr
@@ -467,3 +470,126 @@ def test_cheap_source_gates_block_expensive_ci_and_need_no_release_secret():
     assert any("--fail-on-findings" in step.get("run", "") for step in scan)
     security = jobs["workflow-security"]["steps"][-1]["with"]
     assert security["advanced-security"] is False and security["strict-collection"] is True
+
+
+def test_script_header_uses_its_checkout_not_event_or_working_directory(tmp_path, monkeypatch, capsys):
+    script = Path(ci_output.__file__).resolve()
+    expected = subprocess.run(
+        ["git", "-C", str(script.parent), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_SHA", "unrelated-event-commit")
+    ci_output.print_header(script, "Shared CI output", "Gill-Bates", ci_output.REPO_URL)
+    header = capsys.readouterr().err
+    assert f"Version: {expected}\n" in header
+    assert "Source: .github/scripts/ci_output.py\n" in header
+    assert "unrelated-event-commit" not in header
+
+
+@pytest.mark.parametrize("failure", [OSError("git unavailable"), subprocess.TimeoutExpired("git", 10)])
+def test_script_header_does_not_guess_provenance_without_git(tmp_path, monkeypatch, capsys, failure):
+    def unavailable(*_args, **_kwargs):
+        raise failure
+
+    monkeypatch.setattr(ci_output.subprocess, "run", unavailable)
+    monkeypatch.setenv("GITHUB_SHA", "unrelated-event-commit")
+    ci_output.print_header(tmp_path / "script.py", "CI tool", "Gill-Bates", ci_output.REPO_URL)
+    header = capsys.readouterr().err
+    assert "Version: unknown\n" in header and "Source: unknown\n" in header
+    assert "unrelated-event-commit" not in header
+
+
+def test_agent_banner_masks_non_rfc1918_addresses_and_sends_no_datagram(monkeypatch, capsys):
+    calls = []
+    probe = SimpleNamespace(
+        connect=calls.append,
+        getsockname=lambda: ("203.0.113.45", 1234),
+    )
+
+    class SocketContext:
+        def __enter__(self):
+            return probe
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(ci_output.socket, "socket", lambda *_args: SocketContext())
+    monkeypatch.setattr(ci_output, "private_addresses", lambda: ["10.20.30.40", ci_output.MASKED])
+    monkeypatch.setattr(ci_output.shutil, "which", lambda _name: None)
+    ci_output.print_agent_banner()
+    banner = capsys.readouterr().err
+    assert "Agent Private IP: 10.20.30.40\n" in banner
+    assert f"Agent Outbound IP: {ci_output.MASKED}\n" in banner
+    assert "203.0.113.45" not in banner
+    assert calls == [("192.0.2.1", 9)]
+    for address in ("127.0.0.1", "169.254.1.1", "100.64.0.1", "::1", "2001:db8::1"):
+        assert ci_output.mask_address(address) == ci_output.MASKED
+    for address in ("10.0.0.1", "172.16.0.1", "192.168.1.1"):
+        assert ci_output.mask_address(address) == address
+
+
+def test_agent_banner_reports_unavailable_network_without_failing(monkeypatch, capsys):
+    def unavailable(*_args):
+        raise OSError("no network")
+
+    monkeypatch.setattr(ci_output.socket, "socket", unavailable)
+    monkeypatch.setattr(ci_output, "private_addresses", lambda: None)
+    monkeypatch.setattr(ci_output.shutil, "which", lambda _name: None)
+    ci_output.print_agent_banner()
+    banner = capsys.readouterr().err
+    assert "Agent Private IP: not available" in banner
+    assert "Agent Outbound IP: not available\n" in banner
+
+
+def test_docs_build_input_output_and_cleanup_stay_outside_checkout(tmp_path):
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/docs-build.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["build"]["steps"]
+    prepare = next(step for step in steps if step["name"] == "Prepare isolated documentation input")
+    build = next(step for step in steps if step["name"] == "Build documentation")
+    cleanup = next(step for step in steps if step["name"] == "Clean documentation input and output")
+    source, runner = tmp_path / "checkout", tmp_path / "runner"
+    source.mkdir()
+    runner.mkdir()
+    for name in ("docs", ".git"):
+        (source / name).mkdir()
+    (source / "docs/index.md").write_text("# Home\n", encoding="utf-8")
+    for name, text in (("zensical.toml", (root / "zensical.toml").read_text(encoding="utf-8")),
+                       ("CHANGELOG.md", "# Changes\n"), ("LICENSE", "License\n")):
+        (source / name).write_text(text, encoding="utf-8")
+    env = {**os.environ, "RUNNER_TEMP": str(runner)}
+    subprocess.run(["bash", "-euo", "pipefail", "-c", prepare["run"]], cwd=source, env=env, check=True)
+    work = runner / "docs-build"
+    assert (work / "zensical.toml").read_bytes() == (source / "zensical.toml").read_bytes()
+    assert (work / "docs/changelog.md").read_bytes() == (source / "CHANGELOG.md").read_bytes()
+    assert (work / "docs/license.md").read_bytes() == (source / "LICENSE").read_bytes()
+    assert (work / ".git").is_dir()
+    assert build["working-directory"] == "${{ runner.temp }}/docs-build"
+    assert "--strict" in build["run"] and "--clean" in build["run"]
+    assert next(step for step in steps if step["name"] == "Upload artifact")["with"]["path"] == (
+        "${{ runner.temp }}/docs-build/site"
+    )
+    assert cleanup["if"] == "always()"
+    subprocess.run(["bash", "-euo", "pipefail", "-c", cleanup["run"]], cwd=source, env=env, check=True)
+    assert not work.exists()
+    assert not (source / "docs/changelog.md").exists() and not (source / "site").exists()
+
+
+@pytest.mark.parametrize("name", ["docs-build.yml", "ui-audit.yml", "wheels.yml"])
+def test_ci_jobs_use_the_shared_banner_after_checkout(name):
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github/workflows" / name
+    text = path.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    assert "Purpose:" in text or "build and scan docs" in text
+    assert "github.run_number" in workflow["run-name"]
+    for job in workflow["jobs"].values():
+        if "steps" not in job:
+            continue
+        checkout, banner = job["steps"][:2]
+        assert checkout["uses"].startswith("actions/checkout@")
+        assert banner["run"] == "python3 .github/scripts/ci_output.py"

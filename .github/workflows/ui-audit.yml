@@ -1,5 +1,6 @@
 #
 # .github/workflows/ui-audit.yml
+# Purpose: report browser UI findings; related workflows: ci.yml, wheels.yml.
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 # The browser half of the UI audit: visual drift, layout stability, touch
@@ -122,6 +123,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0

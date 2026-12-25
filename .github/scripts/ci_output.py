@@ -8,18 +8,27 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import platform
 import re
+import shutil
+import socket
+import subprocess
 import sys
 from pathlib import Path
 
 REPO_URL = "https://github.com/Gill-Bates/fetchly"
+AUTHOR = "Gill-Bates"
+HELP_URL = f"{REPO_URL}/tree/main/.github/scripts"
+RFC1918 = tuple(ipaddress.ip_network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+MASKED = "masked (not an RFC 1918 address)"
 
 
 def neutralize(text: str) -> str:
     """Keep untrusted text on one line and break workflow command tokens."""
     text = " ".join(str(text).splitlines())
-    text = text.replace("##[", "## [")
+    text = text.replace("##vso[", "## vso[").replace("##[", "## [")
     return re.sub(r"^(\s*)::", r"\1: :", text)
 
 
@@ -60,10 +69,86 @@ def write_outputs(values: dict[str, str]) -> None:
 
 def print_header(script: Path, description: str, author: str, help_url: str) -> None:
     """Print the script header to stderr before the script parses its arguments."""
-    commit = os.environ.get("GITHUB_SHA") or "unknown"
+    script = script.resolve()
+    commit = git_value(script, "rev-parse", "HEAD") or "unknown"
+    source = git_value(script, "ls-files", "--full-name", "--", script.name) or "unknown"
     log("info", f"Script: {script.name}")
     log("info", f"Description: {description}")
     log("info", f"Version: {commit}")
-    log("info", f"Source: {script.parent.name}/{script.name}")
+    log("info", f"Source: {source}")
     log("info", f"Author: {author}")
     log("info", f"Help: {help_url}")
+
+
+def git_value(script: Path, *args: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(script.parent), *args], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def mask_address(address: str) -> str:
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return MASKED
+    return address if any(parsed in network for network in RFC1918) else MASKED
+
+
+def private_addresses() -> list[str] | None:
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        addresses = {
+            entry.address
+            for entries in psutil.net_if_addrs().values()
+            for entry in entries
+            if entry.family in (socket.AF_INET, socket.AF_INET6)
+        }
+    except OSError:
+        return None
+    return sorted({mask_address(address) for address in addresses})
+
+
+def outbound_address() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            # UDP connect selects a local route without sending a datagram.
+            probe.connect(("192.0.2.1", 9))
+            address = probe.getsockname()[0]
+    except OSError:
+        return "not available"
+    return "not available" if ipaddress.ip_address(address).is_unspecified else mask_address(address)
+
+
+def print_agent_banner() -> None:
+    log("info", "========== Agent Network Information ==========")
+    log("info", f"Hostname: {socket.gethostname()}")
+    log("info", f"OS: {platform.platform()}")
+    log("info", f"Python: {platform.python_version()} ({platform.python_implementation()})")
+    pwsh = shutil.which("pwsh")
+    if pwsh:
+        try:
+            result = subprocess.run(
+                [pwsh, "-NoProfile", "-NonInteractive", "-Command",
+                 '$PSVersionTable.PSVersion.ToString() + " (" + $PSVersionTable.PSEdition + ")"'],
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            result = None
+        if result is not None and result.returncode == 0 and result.stdout.strip():
+            log("info", f"PowerShell: {result.stdout.strip()}")
+    addresses = private_addresses()
+    for address in addresses or ["not available (interface enumeration unavailable or empty)"]:
+        log("info", f"Agent Private IP: {address}")
+    log("info", f"Agent Outbound IP: {outbound_address()}")
+
+
+if __name__ == "__main__":
+    print_header(Path(__file__), __doc__.splitlines()[0], AUTHOR, HELP_URL)
+    print_agent_banner()

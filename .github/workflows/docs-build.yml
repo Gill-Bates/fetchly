@@ -1,4 +1,4 @@
-# .github/workflows/docs-build.yml: build and scan docs before Pages deployment; related: ci.yml.
+# .github/workflows/docs-build.yml: build and scan docs before Pages deployment; related: ci.yml, docker-build.yml.
 name: Deploy Documentation
 run-name: docs-build-${{ github.run_number }}
 
@@ -63,6 +63,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -96,6 +99,10 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      - name: Clean docs resolution files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-env" "$RUNNER_TEMP/docs-scan" "$RUNNER_TEMP/requirements-docs.txt"
+
   build:
     needs: resolve
     # Named, as in ci.yml and docker-build.yml (actions/runner-images#14748). The docs toolchain
@@ -109,6 +116,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0  # Full history for the revision dates
+
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -134,13 +144,19 @@ jobs:
           pip install -r "$RUNNER_TEMP/docs-scan/requirements.txt"
           pip check
 
-      - name: Copy root files to docs
+      # Preserve relative paths and revision history; the builder's site and cache stay outside checkout.
+      - name: Prepare isolated documentation input
         run: |
-          cp CHANGELOG.md docs/changelog.md
-          cp LICENSE docs/license.md
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/docs-build"
+          cp -a docs zensical.toml .git "$RUNNER_TEMP/docs-build/"
+          cp CHANGELOG.md "$RUNNER_TEMP/docs-build/docs/changelog.md"
+          cp LICENSE "$RUNNER_TEMP/docs-build/docs/license.md"
 
       - name: Build documentation
+        working-directory: ${{ runner.temp }}/docs-build
         run: |
+          set -euo pipefail
           zensical build --config-file zensical.toml --strict --clean
 
       # Runs against the build that gets deployed. It used to live in a
@@ -163,8 +179,9 @@ jobs:
             --exclude 'gill-bates\.github\.io/fetchly'
             --exclude 'www\.gnu\.org/licenses/?'
             --exclude 'apps\.apple\.com'
-            './site/**/*.html'
+            '${{ runner.temp }}/docs-build/site/**/*.html'
           fail: true
+          output: ${{ runner.temp }}/docs-build/lychee.md
 
       - name: Upload artifact
         if: |
@@ -175,7 +192,11 @@ jobs:
           )
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: ./site
+          path: ${{ runner.temp }}/docs-build/site
+
+      - name: Clean documentation input and output
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-build" "$RUNNER_TEMP/docs-scan"
 
   deploy:
     if: |
@@ -196,6 +217,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout banner helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/ci_output.py
+          sparse-checkout-cone-mode: false
+
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -214,6 +245,9 @@ jobs:
             .github/scripts
             .trivyignore
           sparse-checkout-cone-mode: false
+
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
 
       # Trivy reports on what a manifest names, and the docs extra names its
       # direct dependencies only: zensical alone pulls in jinja2,
@@ -265,3 +299,7 @@ jobs:
           path: ${{ runner.temp }}/trivy-docs.json
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Clean docs scan files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-scan" "$RUNNER_TEMP/trivy-docs.json"

@@ -10,7 +10,6 @@
 import json
 import os
 import subprocess
-from itertools import takewhile
 from pathlib import Path
 
 import pytest
@@ -303,15 +302,9 @@ def test_assemble_refuses_one_digest_for_both_platforms(tmp_path, registry):
 
 @pytest.mark.parametrize("draft,complete", [(False, True), (False, False), (True, False)])
 def test_github_release_rerun_preserves_published_release(tmp_path, draft, complete):
-    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/docker-build.yml"
-    block = workflow.read_text().split("      - name: Replace GitHub Release\n", 1)[1]
-    block = block.split("          script: |\n", 1)[1]
-    source = "\n".join(
-        line[12:] for line in takewhile(lambda line: not line.strip() or line.startswith(" " * 12), block.splitlines())
-    )
+    module = Path(__file__).resolve().parents[1] / ".github/scripts/release_publish.mjs"
     harness = r"""
-const fs = require('node:fs');
-const source = fs.readFileSync(process.argv[2], 'utf8');
+const {pathToFileURL} = require('node:url');
 const draft = process.argv[3] === 'true';
 const complete = process.argv[4] === 'true';
 const calls = [];
@@ -326,29 +319,36 @@ for (const method of ['listReleases', 'listReleaseAssets', 'deleteRelease', 'cre
   };
 }
 const github = {rest: {repos: api}, paginate: async (method) => {
-  if (method === api.listReleases) return [{id: 1, tag_name: 'v1.6.2', draft}];
-  if (method === api.listReleaseAssets) return complete ? [{name: 'trivy-amd64.json'}] : [];
+  if (method === api.listReleases) {
+    calls.push('listReleases');
+    return [{id: 1, tag_name: 'v1.6.2', draft}];
+  }
+  if (method === api.listReleaseAssets) {
+    calls.push('listReleaseAssets');
+    return complete ? [{name: 'trivy-amd64.json'}] : [];
+  }
   throw new Error('unexpected read');
 }};
 const core = {setFailed: () => calls.push('failed'), error: () => {}, info: () => {}};
 const context = {repo: {owner: 'o', repo: 'r'}, runId: 1};
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-new AsyncFunction('require', 'github', 'core', 'context', source)(require, github, core, context)
+import(pathToFileURL(process.argv[2]).href)
+  .then(({default: publishRelease}) => publishRelease({github, core, context, env: process.env}))
   .then(() => process.stdout.write(JSON.stringify(calls)));
 """
     (tmp_path / "digests").mkdir()
-    (tmp_path / "digests/amd64").write_text(A)
-    reports = tmp_path / "trivy-reports/trivy-findings-amd64"
-    reports.mkdir(parents=True)
-    (reports / "trivy-amd64.json").write_text("{}")
-    (reports / "trivy-amd64.status").write_text("\u2705 PASS")
-    (tmp_path / "release-body.js").write_text(source)
+    arches = ["amd64", "arm64"] if draft else ["amd64"]
+    for arch in arches:
+        (tmp_path / "digests" / arch).write_text(A)
+        reports = tmp_path / "trivy-reports" / f"trivy-findings-{arch}"
+        reports.mkdir(parents=True)
+        (reports / f"trivy-{arch}.json").write_text("{}")
+        (reports / f"trivy-{arch}.status").write_text("\u2705 PASS")
     runner = tmp_path / "release-harness.cjs"
     runner.write_text(harness)
     result = subprocess.run(
-        ["node", str(runner), str(tmp_path / "release-body.js"), str(draft).lower(), str(complete).lower()],
+        ["node", str(runner), str(module), str(draft).lower(), str(complete).lower()],
         cwd=tmp_path,
-        env={"PATH": os.environ["PATH"], "VERSION": "1.6.2", "IMAGE_NAME": "o/r"},
+        env={"PATH": os.environ["PATH"], "VERSION": "1.6.2", "IMAGE_NAME": "o/r", "LATEST_PUBLISHED": "false"},
         capture_output=True,
         text=True,
         timeout=10,
@@ -357,6 +357,7 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
     assert result.returncode == 0, result.stderr
     calls = json.loads(result.stdout.splitlines()[-1])
     if not draft:
+        assert calls == ["listReleases", "listReleaseAssets", *([] if complete else ["failed"])]
         assert "deleteRelease" not in calls
         assert "createRelease" not in calls
         assert "uploadReleaseAsset" not in calls
@@ -366,5 +367,6 @@ new AsyncFunction('require', 'github', 'core', 'context', source)(require, githu
         assert "deleteRelease" in calls
         assert "createRelease" in calls
         assert "uploadReleaseAsset" in calls
+        assert calls.count("uploadReleaseAsset") == len(arches)
         assert "failed" in calls
         assert "updateRelease" not in calls

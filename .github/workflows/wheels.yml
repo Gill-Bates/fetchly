@@ -1,5 +1,6 @@
 #
 # .github/workflows/wheels.yml
+# Purpose: export verified private wheels; related workflows: ci.yml, ui-audit.yml, docker-build.yml.
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 # Reusable: builds the private gillbates-* wheels once per run and architecture, in the base image
@@ -49,6 +50,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Agent information
+        run: python3 .github/scripts/ci_output.py
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -82,3 +86,7 @@ jobs:
           path: ${{ runner.temp }}/wheel-artifact/
           retention-days: 30
           if-no-files-found: error
+
+      - name: Clean wheel export
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/wheel-artifact"
