@@ -23,6 +23,7 @@ AUTHOR = "Gill-Bates"
 HELP_URL = f"{REPO_URL}/tree/main/.github/scripts"
 RFC1918 = tuple(ipaddress.ip_network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 MASKED = "masked (not an RFC 1918 address)"
+PROCESS_ERRORS = (OSError, subprocess.SubprocessError)
 
 
 def neutralize(text: str) -> str:
@@ -85,9 +86,11 @@ def git_value(script: Path, *args: str) -> str | None:
         result = subprocess.run(
             ["git", "-C", str(script.parent), *args], capture_output=True, text=True, timeout=10, check=False
         )
-    except (OSError, subprocess.SubprocessError):
+    except PROCESS_ERRORS:
         return None
-    return result.stdout.strip() or None if result.returncode == 0 else None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 def mask_address(address: str) -> str:
@@ -135,11 +138,19 @@ def print_agent_banner() -> None:
     if pwsh:
         try:
             result = subprocess.run(
-                [pwsh, "-NoProfile", "-NonInteractive", "-Command",
-                 '$PSVersionTable.PSVersion.ToString() + " (" + $PSVersionTable.PSEdition + ")"'],
-                capture_output=True, text=True, timeout=10, check=False,
+                [
+                    pwsh,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    '$PSVersionTable.PSVersion.ToString() + " (" + $PSVersionTable.PSEdition + ")"',
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
             )
-        except (OSError, subprocess.SubprocessError):
+        except PROCESS_ERRORS:
             result = None
         if result is not None and result.returncode == 0 and result.stdout.strip():
             log("info", f"PowerShell: {result.stdout.strip()}")

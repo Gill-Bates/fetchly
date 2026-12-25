@@ -428,8 +428,11 @@ def test_source_scan_keeps_evidence_outside_checkout_and_does_not_filter_finding
     (source / "docker/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
     output = tmp_path / "evidence"
     calls = []
+    run_process = subprocess.run
 
     def scanner(command, **kwargs):
+        if command[0] == "git":
+            return run_process(command, **kwargs)
         calls.append(command)
         kwargs["stdout"].write("Secret scanning is enabled\n")
         return SimpleNamespace(returncode=0)
@@ -476,7 +479,9 @@ def test_script_header_uses_its_checkout_not_event_or_working_directory(tmp_path
     script = Path(ci_output.__file__).resolve()
     expected = subprocess.run(
         ["git", "-C", str(script.parent), "rev-parse", "HEAD"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_SHA", "unrelated-event-commit")
@@ -557,8 +562,11 @@ def test_docs_build_input_output_and_cleanup_stay_outside_checkout(tmp_path):
     for name in ("docs", ".git"):
         (source / name).mkdir()
     (source / "docs/index.md").write_text("# Home\n", encoding="utf-8")
-    for name, text in (("zensical.toml", (root / "zensical.toml").read_text(encoding="utf-8")),
-                       ("CHANGELOG.md", "# Changes\n"), ("LICENSE", "License\n")):
+    for name, text in (
+        ("zensical.toml", (root / "zensical.toml").read_text(encoding="utf-8")),
+        ("CHANGELOG.md", "# Changes\n"),
+        ("LICENSE", "License\n"),
+    ):
         (source / name).write_text(text, encoding="utf-8")
     env = {**os.environ, "RUNNER_TEMP": str(runner)}
     subprocess.run(["bash", "-euo", "pipefail", "-c", prepare["run"]], cwd=source, env=env, check=True)

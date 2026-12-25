@@ -9,6 +9,7 @@
 The wheel and tree allowlist is the shared checker pinned in docker/Dockerfile.wheels.
 """
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -108,6 +109,10 @@ class ImageSbomBindingTests(unittest.TestCase):
         record = sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
         self.assertEqual(record["image_id"], self.image_id)
         self.assertEqual(record["platform"], "linux/amd64")
+        self.assertEqual(record["sbom_sha256"], hashlib.sha256(self.document.read_bytes()).hexdigest())
+        with mock.patch.object(Path, "stat", return_value=mock.Mock(st_size=16 * 1024 * 1024 + 1)):
+            with self.assertRaisesRegex(sbom.ScanError, "16 MiB"):
+                sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
         with self.assertRaises(sbom.ScanError):
             sbom.prepare(self.report, self.document, "sha256:" + "b" * 64, "linux/amd64")
         with self.assertRaisesRegex(sbom.ScanError, "scanned image platform"):
@@ -115,6 +120,93 @@ class ImageSbomBindingTests(unittest.TestCase):
         self.document.write_text('{"bomFormat":"CycloneDX","components":[{"name":"os-pkgs","version":"1.0"}]}')
         with self.assertRaisesRegex(sbom.ScanError, "omits packages"):
             sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+
+    def _set_packages(self, packages, components):
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        report["Results"][0]["Packages"] = packages
+        self.report.write_text(json.dumps(report), encoding="utf-8")
+        self.document.write_text(
+            json.dumps(
+                {"bomFormat": "CycloneDX", "components": [*components, {"name": "lang-pkgs", "version": "1.0"}]}
+            ),
+            encoding="utf-8",
+        )
+
+    def test_debian_full_versions_without_purls_preserve_release_and_epoch(self):
+        for epoch, release, version in ((0, "12", "2.41-12"), (2, "12", "2:2.41-12"), (2, "", "2:2.41")):
+            with self.subTest(epoch=epoch, release=release):
+                self._set_packages(
+                    [{"Name": "util-linux", "Version": "2.41", "Release": release, "Epoch": epoch}],
+                    [{"name": "util-linux", "version": version}],
+                )
+                self.assertEqual(
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")["image_id"], self.image_id
+                )
+                self._set_packages(
+                    [{"Name": "util-linux", "Version": "2.41", "Release": release, "Epoch": epoch}],
+                    [{"name": "util-linux", "version": "2.41"}],
+                )
+                with self.assertRaisesRegex(sbom.ScanError, "omits packages"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+
+    def test_canonical_purls_preserve_namespaces_and_os_identity(self):
+        # Trivy v0.70.0 pkg/sbom/io/encode.go uses PURL names/groups and versions.
+        cases = (
+            ("@scope/widget", "@scope", "widget", "pkg:npm/%40scope/widget@1.0"),
+            ("org.example:widget", "org.example", "widget", "pkg:maven/org.example/widget@1.0"),
+            ("util-linux", "", "util-linux", "pkg:deb/debian/util-linux@2.41-12?arch=amd64&distro=debian-13&epoch=2"),
+        )
+        for raw_name, group, name, purl in cases:
+            with self.subTest(purl=purl):
+                package = {"Name": raw_name, "Version": "1.0", "Identifier": {"PURL": purl}}
+                version = "1.0"
+                if raw_name == "util-linux":
+                    package.update(Version="2.41", Release="12", Epoch=2)
+                    version = "2:2.41-12"
+                component = {"group": group, "name": name, "version": version, "purl": purl}
+                self._set_packages([package], [component])
+                sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+                self._set_packages([package], [{key: value for key, value in component.items() if key != "purl"}])
+                sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+                fallback = {key: value for key, value in component.items() if key != "purl"}
+                self._set_packages([package], [{**fallback, "group": "other"}])
+                with self.assertRaisesRegex(sbom.ScanError, "omits packages"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+                other_purl = purl.replace("scope", "other").replace("org.example", "other").replace("amd64", "arm64")
+                self._set_packages([package], [{**component, "purl": other_purl}])
+                with self.assertRaisesRegex(sbom.ScanError, "omits packages"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+                self._set_packages([package], [])
+                with self.assertRaisesRegex(sbom.ScanError, "omits packages"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+
+    def test_malformed_package_identities_cannot_establish_coverage(self):
+        for invalid in (
+            {"Name": "", "Version": "1"},
+            {"Name": "pkg", "Version": None},
+            {"Name": "pkg", "Version": "1", "Epoch": True},
+        ):
+            with self.subTest(package=invalid):
+                self._set_packages([invalid], [{"name": "pkg", "version": "1"}])
+                with self.assertRaisesRegex(sbom.ScanError, "malformed scan package"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+        for purl in ("not-a-purl", "pkg:npm/@1", "pkg:npm/pkg", "pkg:npm/pkg@1%xx", "pkg:npm/pkg@1?arch=x&arch=y", 7):
+            for side in ("scan", "sbom"):
+                with self.subTest(purl=purl, side=side):
+                    package = {"Name": "pkg", "Version": "1"}
+                    component = {"name": "pkg", "version": "1"}
+                    if side == "scan":
+                        package["Identifier"] = {"PURL": purl}
+                    else:
+                        component["purl"] = purl
+                    self._set_packages([package], [component])
+                    with self.assertRaisesRegex(sbom.ScanError, "malformed|duplicate"):
+                        sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
+        for component in ({"version": "1"}, {"name": "pkg", "version": []}, {"name": "pkg", "group": None}):
+            with self.subTest(component=component):
+                self._set_packages([{"Name": "pkg", "Version": "1"}], [component])
+                with self.assertRaisesRegex(sbom.ScanError, "malformed SBOM component"):
+                    sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
 
     def test_changed_sbom_or_swapped_platform_cannot_be_attested(self):
         record = sbom.prepare(self.report, self.document, self.image_id, "linux/amd64")
