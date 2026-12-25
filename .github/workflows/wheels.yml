@@ -9,6 +9,12 @@
 #
 
 name: Wheels
+run-name: wheels-${{ github.run_number }}
+
+env:
+  TMPDIR: ${{ runner.temp }}
+  TMP: ${{ runner.temp }}
+  TEMP: ${{ runner.temp }}
 
 on:
   workflow_call:
@@ -63,6 +69,7 @@ jobs:
             --secret id=python_libraries_token,env=RELEASE_TOKEN \
             --platform "${PLATFORM}" \
             --target export \
+            --provenance=false \
             --output "type=local,dest=${ARTIFACT_DIR}" \
             -f docker/Dockerfile.wheels \
             .

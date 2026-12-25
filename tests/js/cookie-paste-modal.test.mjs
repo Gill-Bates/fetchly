@@ -349,23 +349,34 @@ test("hide releases modal focus before aria-hidden and restores the trigger afte
 });
 
 test("settings cancellation restores the cookie invoker only after it is enabled", async () => {
-    const trigger = new FakeElement("button");
-    body.appendChild(trigger);
-    trigger.focus();
-    const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8");
-    const context = { openCookiePasteDialog,
-        cookieTileElements: () => ({ pasteBtn: trigger, section: { querySelector: () => ({ textContent: "YouTube" }) } }) };
-    runInNewContext(source.slice(source.indexOf("function setCookieTileBusy("), source.indexOf("async function removeCookieFile(")), context);
-    const operation = context.pasteCookies("youtube");
-    const { root, textarea } = dialogParts();
-    textarea.blur = () => { activeElement.current = body; };
-    root.dispatchEvent("hide.bs.modal");
-    root.dispatchEvent("hidden.bs.modal");
-    assert.equal(trigger.disabled, true);
-    assert.equal(activeElement.current, body, "hidden cannot focus a disabled invoker");
-    await operation;
-    assert.equal(trigger.disabled, false);
-    assert.equal(activeElement.current, trigger);
+    for (const blursOnDisable of [true, false]) {
+        const trigger = new FakeElement("button");
+        body.appendChild(trigger);
+        trigger.focus();
+        let disabled = false;
+        Object.defineProperty(trigger, "disabled", {
+            get: () => disabled,
+            set: (value) => {
+                disabled = value;
+                if (value && blursOnDisable && activeElement.current === trigger) activeElement.current = body;
+            },
+        });
+        const source = readFileSync(new URL("../../app/static/js/settings.js", import.meta.url), "utf8");
+        const context = { openCookiePasteDialog,
+            cookieTileElements: () => ({ pasteBtn: trigger, section: { querySelector: () => ({ textContent: "YouTube" }) } }) };
+        runInNewContext(source.slice(source.indexOf("function setCookieTileBusy("), source.indexOf("async function removeCookieFile(")), context);
+        const operation = context.pasteCookies("youtube");
+        const { root, textarea } = dialogParts();
+        textarea.blur = () => { activeElement.current = body; };
+        root.dispatchEvent("hide.bs.modal");
+        root.dispatchEvent("hidden.bs.modal");
+        assert.equal(trigger.disabled, true);
+        assert.equal(activeElement.current, body, "hidden cannot focus a disabled invoker");
+        await operation;
+        assert.equal(trigger.disabled, false);
+        assert.equal(activeElement.current, trigger);
+        trigger.remove();
+    }
 });
 
 test("deferred focus respects connection, enabled state, newer focus and newer openings", async () => {

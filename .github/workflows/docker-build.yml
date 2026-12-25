@@ -18,6 +18,9 @@ permissions:
 
 env:
   REGISTRY: docker.io
+  TMPDIR: ${{ runner.temp }}
+  TMP: ${{ runner.temp }}
+  TEMP: ${{ runner.temp }}
 
 jobs:
   meta:
@@ -761,6 +764,26 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      # Convert the complete scan of the checked image; no second build or tag lookup.
+      - name: Generate platform SBOM
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-sbom"
+          trivy convert --format cyclonedx --output "$RUNNER_TEMP/release-sbom/sbom.cdx.json" "trivy-${IMAGE_SUFFIX}.json"
+          python3 .github/scripts/release_sbom.py prepare --report "trivy-${IMAGE_SUFFIX}.json" \
+            --sbom "$RUNNER_TEMP/release-sbom/sbom.cdx.json" --binding "$RUNNER_TEMP/release-sbom/binding.json" \
+            --image-id "$IMAGE_ID" --platform "$PLATFORM"
+
+      - name: Upload checked SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked-sbom-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/release-sbom/
+          retention-days: 30
+          if-no-files-found: error
+
       # Declared before the push so the fragment cleanup knows about this tag even
       # when the push succeeds and a later step (digest, upload) fails.
       - name: Declare fragment tag (${{ matrix.arch }})
@@ -782,7 +805,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/checked-image"
-          docker image save "$TEST_IMAGE" -o "$RUNNER_TEMP/checked-image/image.tar"
+          docker image save "$IMAGE_ID" -o "$RUNNER_TEMP/checked-image/image.tar"
           printf '%s' "$IMAGE_ID" > "$RUNNER_TEMP/checked-image/image-id"
           (cd "$RUNNER_TEMP/checked-image" && sha256sum image.tar > SHA256SUMS)
 
@@ -808,6 +831,7 @@ jobs:
       IMAGE_NAME: ${{ format('{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
       ARCH: ${{ matrix.image_suffix }}
       TEST_IMAGE: ${{ matrix.test_image }}
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - name: Checkout release scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -826,8 +850,13 @@ jobs:
           docker image load -i "$RUNNER_TEMP/checked-image/image.tar"
           image_id="$(<"$RUNNER_TEMP/checked-image/image-id")"
           [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
-          [[ "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" == "$image_id" ]]
+          [[ "$(docker image inspect --format '{{.Id}}' "$image_id")" == "$image_id" ]]
           docker tag "$image_id" "${IMAGE_NAME}:${VERSION}-${ARCH}"
+      - name: Download checked SBOM
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: checked-sbom-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/release-sbom
       - name: Log in to Docker Hub
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -839,6 +868,21 @@ jobs:
       - name: Log out of Docker Hub
         if: always()
         run: docker logout "$REGISTRY"
+
+      - name: Bind SBOM to the pushed platform digest
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release_sbom.py bind --platform "$PLATFORM" \
+            --sbom "$RUNNER_TEMP/release-sbom/sbom.cdx.json" --binding "$RUNNER_TEMP/release-sbom/binding.json" \
+            --image-id "$(<"$RUNNER_TEMP/checked-image/image-id")" --digest-file "digests/${ARCH}"
+
+      - name: Upload published SBOM evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-sbom-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/release-sbom/
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Upload image digest (${{ matrix.arch }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -988,11 +1032,14 @@ jobs:
   # Provenance for the index digest this run published, never for a tag. Only this job
   # holds the attestation scopes; the cleanup of older releases, the release and the pruning wait for it.
   attest:
-    name: Attest image index
+    name: Attest index and ${{ matrix.arch }} SBOM
     needs: [meta, create-manifest]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: release
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.matrix) }}
     # No storage record: those exist only for organization-owned repositories.
     permissions:
       contents: read
@@ -1001,8 +1048,32 @@ jobs:
     env:
       IMAGE_NAME: ${{ format('docker.io/{0}/fetchly', secrets.DOCKERHUB_USERNAME) }}
       INDEX_DIGEST: ${{ needs.create-manifest.outputs.index_digest }}
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.image_suffix }}
 
     steps:
+      - name: Checkout SBOM verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Download published platform SBOM
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: published-sbom-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/release-sbom
+      - name: Download platform push digest
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: image-digest-${{ matrix.image_suffix }}
+          path: ${{ runner.temp }}/digests
+      - name: Verify platform SBOM binding
+        id: sbom
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release_sbom.py verify --platform "$PLATFORM" \
+            --sbom "$RUNNER_TEMP/release-sbom/sbom.cdx.json" --binding "$RUNNER_TEMP/release-sbom/binding.json" \
+            --digest-file "$RUNNER_TEMP/digests/${ARCH}"
       # The attest action pushes the bundle to the registry, so this job holds the
       # credential for exactly login, attest and logout.
       - name: Log in to Docker Hub
@@ -1013,10 +1084,20 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Attest index digest
+        if: matrix.arch == fromJSON(needs.meta.outputs.matrix).include[0].arch
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE_NAME }}
           subject-digest: ${{ env.INDEX_DIGEST }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest platform SBOM digest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.sbom.outputs.platform_digest }}
+          sbom-path: ${{ runner.temp }}/release-sbom/sbom.cdx.json
           push-to-registry: true
           create-storage-record: false
 

@@ -190,6 +190,26 @@ class LoginVersionBindingTests(WebAppTestCase):
         self.assertIsNone(validate_session(create_session("alice", session_version=verified)))
         self.assertIsNone(auth.verify_login_version("alice", "correct-horse"))
 
+    def test_login_issues_a_cookie_that_authenticates_and_logout_revokes(self):
+        self._enable_auth()
+        csrf = self._csrf()
+        with patch.object(auth, "verify_honeypot", return_value=auth.HoneypotOutcome.OK):
+            response = self.client.post(
+                "/login",
+                json={"username": "alice", "password": "correct-horse"},
+                headers={"X-CSRF-Token": csrf},
+            )
+        self.assertEqual(response.status_code, 200)
+        token = response.cookies[session.SESSION_COOKIE]
+        self.assertEqual(session.validate_session(token), "alice")
+        self.assertIn("HttpOnly", response.headers["set-cookie"])
+        self.assertIn("SameSite=lax", response.headers["set-cookie"])
+        self.assertEqual(self.client.get("/api/jobs").status_code, 200)
+        self.assertEqual(self.client.post("/logout", headers={"X-CSRF-Token": csrf}).status_code, 303)
+        self.assertIsNone(session.validate_session(token))
+        self.client.cookies.set(session.SESSION_COOKIE, token)
+        self.assertEqual(self.client.get("/api/jobs").status_code, 401)
+
     def test_login_fails_when_the_password_changes_after_verification(self):
         from app.auth.session import SESSION_COOKIE
 

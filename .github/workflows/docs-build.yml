@@ -39,6 +39,11 @@ on:
 permissions:
   contents: read
 
+env:
+  TMPDIR: ${{ runner.temp }}
+  TMP: ${{ runner.temp }}
+  TEMP: ${{ runner.temp }}
+
 # Allow one concurrent deployment
 concurrency:
   group: docs-${{ github.workflow }}-${{ github.ref }}
@@ -75,18 +80,19 @@ jobs:
       - name: Resolve and freeze the docs environment
         run: |
           set -euo pipefail
-          python3 tools/pyproject-deps.py docs > requirements-docs.txt
-          python3 -m venv .docs-env
-          .docs-env/bin/python -m pip install --quiet --upgrade pip
-          .docs-env/bin/python -m pip install --quiet -r requirements-docs.txt
-          .docs-env/bin/python -m pip freeze --all > docs-requirements-frozen.txt
-          cat docs-requirements-frozen.txt
+          mkdir -p "$RUNNER_TEMP/docs-scan"
+          python3 tools/pyproject-deps.py docs > "$RUNNER_TEMP/requirements-docs.txt"
+          python3 -m venv "$RUNNER_TEMP/docs-env"
+          "$RUNNER_TEMP/docs-env/bin/python" -m pip install --quiet --upgrade pip
+          "$RUNNER_TEMP/docs-env/bin/python" -m pip install --quiet -r "$RUNNER_TEMP/requirements-docs.txt"
+          "$RUNNER_TEMP/docs-env/bin/python" -m pip freeze --all > "$RUNNER_TEMP/docs-scan/requirements.txt"
+          cat "$RUNNER_TEMP/docs-scan/requirements.txt"
 
       - name: Upload frozen docs environment
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-requirements
-          path: docs-requirements-frozen.txt
+          path: ${{ runner.temp }}/docs-scan/requirements.txt
           retention-days: 30
           if-no-files-found: error
 
@@ -119,12 +125,14 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: docs-requirements
+          path: ${{ runner.temp }}/docs-scan
 
       - name: Install dependencies
         run: |
           set -euo pipefail
           pip install --upgrade pip
-          pip install -r docs-requirements-frozen.txt
+          pip install -r "$RUNNER_TEMP/docs-scan/requirements.txt"
+          pip check
 
       - name: Copy root files to docs
         run: |
@@ -216,6 +224,7 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: docs-requirements
+          path: ${{ runner.temp }}/docs-scan
 
       # Complete report first: no severity, fix-state or ignore filter. The scanner is the default
       # of the SHA-pinned action revision; the verdict is derived in the next step.
@@ -229,7 +238,7 @@ jobs:
         with:
           cache: 'false'
           scan-type: 'fs'
-          scan-ref: 'docs-requirements-frozen.txt'
+          scan-ref: '${{ runner.temp }}/docs-scan'
           scanners: 'vuln'
           format: 'json'
           output: '${{ runner.temp }}/trivy-docs.json'
@@ -244,7 +253,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/trivy_report.py status "$RUNNER_TEMP/trivy-docs.json" \
-            --expect-class lang-pkgs --expect-target docs-requirements-frozen.txt \
+            --expect-class lang-pkgs --expect-target requirements.txt \
             --ignorefile .trivyignore --fail-on-findings \
             --summary-title "Trivy (docs dependencies)" --list 20 >> "$GITHUB_STEP_SUMMARY"
 

@@ -402,10 +402,10 @@ function renderSteps(list, label, siteUrl) {
 /**
  * Open the paste dialog for one platform. ``onSubmit`` should reject with a
  * readable Error; the dialog then stays open and shows it.
- * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void>, readinessPromise?: Promise<void> }} options
+ * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void>, invoker?: HTMLElement, readinessPromise?: Promise<void> }} options
  * @returns {Promise<boolean>} true once the handler succeeded
  */
-export function openCookiePasteDialog({ platform, label, onSubmit, readinessPromise }) {
+export function openCookiePasteDialog({ platform, label, onSubmit, invoker, readinessPromise }) {
     // No Bootstrap = no modal; the caller surfaces this as a toast.
     if (typeof bootstrap === "undefined" || !bootstrap?.Modal) {
         return Promise.reject(new Error("Dialog unavailable - reload the page and try again"));
@@ -436,7 +436,7 @@ export function openCookiePasteDialog({ platform, label, onSubmit, readinessProm
     showError("");
     setBusy(false);
 
-    const active = document.activeElement;
+    const active = invoker || document.activeElement;
     if (active instanceof HTMLElement && !els.root.contains(active)) lastFocused = active;
 
     return new Promise((resolve) => {

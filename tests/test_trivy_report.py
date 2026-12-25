@@ -434,6 +434,7 @@ def test_source_scan_keeps_evidence_outside_checkout_and_does_not_filter_finding
     monkeypatch.setattr(source_scan.subprocess, "run", scanner)
     assert source_scan.main(["--source", str(source), "--output", str(output)]) == 0
     assert calls[0][calls[0].index("--scanners") + 1] == "secret,misconfig"
+    assert ".agents" not in calls[0][calls[0].index("--skip-dirs") + 1].split(",")
     assert "--ignore-unfixed" not in calls[0] and "--severity" not in calls[0]
     assert (output / "empty.ignore").read_text(encoding="utf-8") == ""
     assert (output / "scanner.log").is_file()

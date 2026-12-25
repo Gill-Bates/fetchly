@@ -11,8 +11,16 @@ The setting is the only session deadline: it is counted from login, is never
 extended (there is no renewal), and the cookie's Max-Age has to expire with it.
 """
 
+import base64
+import hashlib
+import hmac
+import json
+import os
 import sqlite3
 from unittest.mock import patch
+
+from fastapi import Request, Response
+from itsdangerous import URLSafeSerializer
 
 from app.auth import session
 from app.utils import db
@@ -86,12 +94,8 @@ class SessionLifetimeRouteTests(WebAppTestCase):
 
     def _cookie_for_age(self, age_seconds: int) -> str:
         """A session token that looks like it was issued ``age_seconds`` ago."""
-        token = session.create_session("alice")
-        parsed = session.parse_session(token)
-        assert parsed is not None
-        backdated_issued_at = parsed.issued_at - age_seconds
-        payload = f"{parsed.username}:{backdated_issued_at}:{parsed.nonce}:{parsed.session_version}"
-        return session._encode_token(payload, session._sign_payload(payload))
+        with patch.object(session, "time", return_value=session.time() - age_seconds):
+            return session.create_session("alice")
 
     def test_html_page_redirects_to_login_once_the_session_expired(self):
         db.set_settings({"session_max_days": 1})
@@ -175,6 +179,117 @@ class SessionLifetimeRouteTests(WebAppTestCase):
         # The real session must still validate - the garbage cookie on the
         # attacker's request must not have bumped session_version.
         self.assertEqual(session.validate_session(real_token), "alice")
+
+
+class SessionSerializationTests(IsolatedDbTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.serializer = URLSafeSerializer(
+            os.environ["FETCHLY_SECRET_KEY"],
+            salt="fetchly-session",
+            serializer=json,
+            signer_kwargs={"digest_method": hashlib.sha256},
+        )
+        self.payload = {"username": "alice", "issued_at": 1000, "nonce": "random-nonce", "session_version": 0}
+
+    def test_public_serializer_roundtrip_preserves_exact_username_and_issue_time(self):
+        for username in ("alice", " Alice ", "colon:name", "bäcker", "アリス"):
+            with self.subTest(username=username), patch.object(session, "time", return_value=1000):
+                token = session.create_session(username)
+                payload = self.serializer.loads(token)
+                self.assertEqual(payload["username"], username)
+                self.assertEqual(payload["issued_at"], 1000)
+                self.assertEqual(payload["session_version"], 0)
+                self.assertTrue(payload["nonce"])
+                self.assertEqual(session.validate_session(token), username)
+                self.assertNotEqual(token, session.create_session(username))
+
+    def test_invalid_creation_arguments_are_not_coerced(self):
+        for username in (None, "", 123):
+            with self.subTest(username=username), self.assertRaises(ValueError):
+                session.create_session(username)
+        for version in (-1, "0", True, 1.0):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                session.create_session("alice", session_version=version)
+
+    def test_tampering_cannot_change_any_signed_field(self):
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+            original = self.serializer.loads(token)
+            for key, value in (("username", "mallory"), ("issued_at", 999), ("nonce", "other"), ("session_version", 1)):
+                with self.subTest(field=key):
+                    changed = self.serializer.dumps({**original, key: value})
+                    forged = changed.rsplit(".", 1)[0] + "." + token.rsplit(".", 1)[1]
+                    self.assertIsNone(session.validate_session(forged))
+            self.assertIsNone(session.validate_session(token[:-1] + "!"))
+
+    def test_wrong_key_or_signing_context_is_rejected(self):
+        for key, salt in (("a-different-secret-key", "fetchly-session"), (os.environ["FETCHLY_SECRET_KEY"], "other")):
+            with self.subTest(salt=salt):
+                serializer = URLSafeSerializer(
+                    key, salt=salt, serializer=json, signer_kwargs={"digest_method": hashlib.sha256}
+                )
+                self.assertIsNone(session.parse_session(serializer.dumps(self.payload)))
+        default_digest = URLSafeSerializer(os.environ["FETCHLY_SECRET_KEY"], salt="fetchly-session", serializer=json)
+        self.assertIsNone(session.parse_session(default_digest.dumps(self.payload)))
+
+    def test_legacy_colon_token_is_rejected_even_with_a_valid_old_signature(self):
+        payload = "alice:1000:random-nonce:0"
+        signature = hmac.digest(os.environ["FETCHLY_SECRET_KEY"].encode(), payload.encode(), "sha256").hex()
+        token = base64.urlsafe_b64encode(f"{payload}:{signature}".encode()).decode().rstrip("=")
+        with patch.object(session, "time", return_value=1000):
+            self.assertIsNone(session.parse_session(token))
+            self.assertIsNone(session.validate_session(token))
+
+    def test_malformed_signed_payloads_are_rejected_without_coercion(self):
+        invalid = [None, [], "alice", {}, {**self.payload, "extra": 1}]
+        invalid.extend(
+            {key: value for key, value in self.payload.items() if key != omitted} for omitted in self.payload
+        )
+        for key in ("username", "nonce"):
+            invalid.extend({**self.payload, key: value} for value in (None, "", 1, True, []))
+        for key in ("issued_at", "session_version"):
+            invalid.extend(
+                {**self.payload, key: value} for value in (None, -1, "0", True, 1.0, float("nan"), float("inf"))
+            )
+        for payload in invalid:
+            with self.subTest(payload=payload):
+                self.assertIsNone(session.parse_session(self.serializer.dumps(payload)))
+
+    def test_malformed_cookie_inputs_fail_closed(self):
+        for token in (None, "", "garbage", "☃", "a.b", "...", 1, b"token", "\ud800"):
+            with self.subTest(token=repr(token)):
+                self.assertIsNone(session.validate_session(token))
+
+    def test_absolute_expiry_and_future_issuance_use_the_original_issue_time(self):
+        db.set_settings({"session_max_days": 1})
+        session.refresh_session_settings_cache()
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+        deadline = 1000 + 24 * 60 * 60
+        boundaries = ((999, None), (1000, "alice"), (deadline - 1, "alice"), (deadline, None), (deadline + 1, None))
+        for now, expected in boundaries:
+            with self.subTest(now=now), patch.object(session, "time", return_value=now):
+                self.assertEqual(session.validate_session(token), expected)
+
+    def test_setting_a_cookie_cannot_extend_the_absolute_deadline(self):
+        db.set_settings({"session_max_days": 1})
+        session.refresh_session_settings_cache()
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+        request = Request(
+            {"type": "http", "scheme": "https", "server": ("testserver", 443), "path": "/", "headers": []}
+        )
+        with patch.object(session, "time", return_value=1100):
+            response = Response()
+            session.set_session_cookie(response, token, request)
+            cookie = response.headers["set-cookie"]
+            self.assertIn("Max-Age=86300", cookie)
+            for attribute in ("HttpOnly", "Secure", "SameSite=lax", "Path=/"):
+                self.assertIn(attribute, cookie)
+        for now in (999, 87400):
+            with self.subTest(now=now), patch.object(session, "time", return_value=now), self.assertRaises(ValueError):
+                session.set_session_cookie(Response(), token, request)
 
 
 class SessionRefreshRaceTests(IsolatedDbTestCase):

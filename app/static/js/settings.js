@@ -1811,6 +1811,7 @@ async function pasteCookies(platform) {
         await openCookiePasteDialog({
             platform,
             label,
+            invoker: els.pasteBtn,
             readinessPromise,
             // Rejecting keeps the dialog open with the paste intact.
             onSubmit: (text) => (request = (async () => {

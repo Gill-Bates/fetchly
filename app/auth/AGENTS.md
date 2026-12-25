@@ -2,7 +2,7 @@
 
 # app/auth/ — Sessions, Credentials and Rate Limiting
 
-**Purpose:** Authentication and request-trust concerns: HMAC session tokens, admin credential normalization, trusted-proxy validation, client-IP resolution, and the in-house sliding-window rate limiter.
+**Purpose:** Authentication and request-trust concerns: signed session tokens, admin credential normalization, trusted-proxy validation, client-IP resolution, and the in-house sliding-window rate limiter.
 
 This package exists so the proxy-trust rules are defined once and used identically by the rate limiter, the proxy middleware and the route decorators.
 
@@ -10,7 +10,7 @@ This package exists so the proxy-trust rules are defined once and used identical
 
 | File | Purpose |
 | --- | --- |
-| `session.py` | Session tokens signed with HMAC-SHA256, absolute lifetime (`session_max_days`), login state. The session-settings cache refresh re-reads up to 5 times when overtaken by a concurrent write; on exhaustion it never publishes a stale snapshot and only raises `session_version` (monotonic). `create_session(..., session_version=)` lets login bind the version read during credential verification, so a password change in between yields 401 |
+| `session.py` | ItsDangerous `URLSafeSerializer` signs standard JSON with SHA256 and the `fetchly-session` salt; strict username, issue-time, nonce and version fields, absolute lifetime (`session_max_days`), login state. Legacy colon tokens are rejected. The session-settings cache refresh re-reads up to 5 times when overtaken by a concurrent write; on exhaustion it never publishes a stale snapshot and only raises `session_version` (monotonic). `create_session(..., session_version=)` lets login bind the version read during credential verification, so a password change in between yields 401 |
 | `credentials.py` | Admin username normalization and password validation |
 | `rate_limit.py` | Trusted proxy parsing and validation, client-IP resolution behind a proxy, and the `rate_limit()` sliding-window dependency factory |
 

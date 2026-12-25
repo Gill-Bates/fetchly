@@ -15,7 +15,7 @@ SCRIPT = Path(__file__).resolve()
 HELP_URL = f"{REPO_URL}/blob/main/.github/scripts/{SCRIPT.name}"
 
 # These are local state, dependency caches and generated output, not project source.
-SKIP_DIRS = ".git,.agents,.venv,node_modules,__pycache__,.pytest_cache,.ruff_cache,data,site,wheels"
+SKIP_DIRS = ".git,.venv,node_modules,__pycache__,.pytest_cache,.ruff_cache,data,site,wheels"
 
 
 def main(argv: list[str] | None = None) -> int:

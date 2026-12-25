@@ -77,6 +77,7 @@ test("cookie invoker readiness follows dialog settlement and the outstanding wri
             return new Promise((resolve) => { dismiss = resolve; });
         };
         const operation = context.actions.pasteCookies("youtube");
+        assert.equal(options.invoker, pasteBtn);
         let ready = false;
         options.readinessPromise.then(() => {
             assert.equal(pasteBtn.disabled, false);
