@@ -17,10 +17,11 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
-from app.audio.beat_this import _MIN_BEATS_FOR_BPM, _bpm_from_beats
+from app.audio.beat_this import _MIN_BEATS_FOR_BPM, _bpm_from_beats, is_beat_this_available
 
 
 def beats_at(bpm: float, count: int, jitter: np.ndarray | None = None) -> np.ndarray:
@@ -70,6 +71,41 @@ class BpmFromBeatsTests(unittest.TestCase):
         _, confidence = _bpm_from_beats(chaotic)
         self.assertGreaterEqual(confidence, 0.0)
         self.assertLessEqual(confidence, 1.0)
+
+    def test_non_finite_timestamps_report_no_tempo_or_confidence(self) -> None:
+        for value in (np.nan, np.inf, -np.inf):
+            with self.subTest(value=value):
+                beats = beats_at(120.0, 8)
+                beats[3] = value
+                self.assertEqual(_bpm_from_beats(beats), (0.0, 0.0))
+
+    def test_overflowing_intervals_report_no_tempo_or_confidence(self) -> None:
+        largest = np.finfo(float).max
+        beats = np.array([-largest, largest, largest, largest])
+        with np.errstate(over="raise", invalid="raise"):
+            self.assertEqual(_bpm_from_beats(beats), (0.0, 0.0))
+
+
+class BeatThisAvailabilityTests(unittest.TestCase):
+    def test_decoder_or_model_import_failure_reports_unavailable(self) -> None:
+        original_import = __import__
+        for module in ("soundfile", "beat_this.inference"):
+            for error in (ImportError, OSError):
+                with self.subTest(module=module, error=error):
+
+                    def failing_import(name, *args, _module=module, _error=error, **kwargs):
+                        if name == _module:
+                            raise _error("dependency unavailable")
+                        if name == "soundfile":
+                            return object()
+                        return original_import(name, *args, **kwargs)
+
+                    with patch("builtins.__import__", side_effect=failing_import):
+                        self.assertFalse(is_beat_this_available())
+
+    def test_memory_errors_still_propagate(self) -> None:
+        with patch("builtins.__import__", side_effect=MemoryError), self.assertRaises(MemoryError):
+            is_beat_this_available()
 
 
 class DecoderBackendTests(unittest.TestCase):

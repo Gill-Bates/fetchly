@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# docker/check_private_imports.py
+# Fetchly native-package import verification.
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 # SPDX-License-Identifier: MPL-2.0
 #

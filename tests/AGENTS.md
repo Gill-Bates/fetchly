@@ -2,7 +2,7 @@
 
 # tests/ — Test Suites
 
-**Purpose:** Backend tests (pytest running unittest-style classes) and frontend tests (`node:test`), covering auth, cookies, BPM, watermarking, database behavior, API contracts, worker hardening, UI contracts and accessibility.
+**Purpose:** Backend tests (pytest running mostly unittest-style classes, with pytest functions for tooling) and frontend tests (`node:test`), covering auth, cookies, BPM, watermarking, database behavior, API contracts, worker hardening, UI contracts and accessibility.
 
 ## Key Files
 
@@ -14,7 +14,7 @@
 | `test_csrf.py` | The double-submit CSRF token check and the additive Sec-Fetch-Site/Origin/Referer cross-site rejection |
 | `test_cookie_files.py`, `test_cookie_import.py`, `test_cookie_routes.py`, `test_cookie_status.py` | Netscape parsing, header/cURL/JSON import (including request-target handling, `RequestTargetTests`), per-platform storage, routes, usability reporting |
 | `test_bpm_beat_this.py`, `test_bpm_naming.py`, `test_bpm_normalization.py` | Tempo detection, the `_94bpm` tag folded into download filenames, octave/half-time normalization, and rejection of non-finite or sub-1 BPM values |
-| `test_mp3_tags.py` | MP3 ID3 tags: cover (`attached_pic`, both edges ≤ 1280 px), Fetchly comment and `TBPM`; no thumbnail, no usable tempo, tagging failure never fails serving, filename and audio hash unchanged. Real-ffmpeg tests are `@pytest.mark.slow` |
+| `test_mp3_tags.py` | MP3 ID3 tags: cover (`attached_pic`, both edges <= 1280 px), Fetchly comment and `TBPM`; no thumbnail, no usable tempo, tagging failure never fails serving, filename and audio hash unchanged. Repeated cancellation waits for process reaping and offloaded file work before temp cleanup; unknown exit codes fail closed and probe paths cannot become options or protocols. Real-ffmpeg tests are `@pytest.mark.slow` |
 | `test_watermark.py`, `test_watermark_logo.py` | FFmpeg compositing and uploaded-logo validation |
 | `test_output_modes.py` | Format selection, post-download processing, and watermark interaction for `download_output_mode` |
 | `test_db_job_statuses.py` | Job status transitions and the valid status set |
@@ -22,10 +22,10 @@
 | `test_active_jobs_reload.py` | A reloaded dashboard finds running jobs again (`list_active_jobs()`, including history-disabled jobs) with their last live progress |
 | `test_updates.py` | Update check: per-component status (current/available/unknown) and `reason`, ffmpeg build comparison within the installed series, large release payloads, request headers, calendar/`v` version parsing, per-component isolation and timeout, short negative cache with failed-only retry |
 | `test_runtime_settings.py` | Settings persistence |
-| `test_speedtest.py` | Speedtest switches, run and cooldown handling, stored result and the speedtest endpoints |
-| `test_private_wheels.py` | `tools/private_wheels.py` against `uv.lock`, and the equal Python base of both Dockerfiles |
+| `test_speedtest.py` | Speedtest switches, run and cooldown handling, stored result and endpoints; manual lease cleanup on immediate/running cancellation and task-creation failure |
+| `test_private_wheels.py` | Unchanged shared `tools/private_wheels.py` against `uv.lock`, equal Python bases, and Fetchly consumer smoke: exact optional exclusions, required-module failures and empty/optional-only trees; pytest functions with fixtures |
 | `test_pyproject_deps.py` | The requirements export of `tools/pyproject-deps.py` |
-| `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated |
+| `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated; database/sidecar symlinks rejected without changing targets and existing file permissions repaired to owner-only |
 | `test_job_paths.py` | The central per-job path helper: `jobs_dir()` is `DATA_DIR/jobs`, `job_dir()` resolves to `DATA_DIR/jobs/<uuid>` with the id UUID-validated and canonicalized, traversal and non-UUID names rejected, and both track the `DATA_DIR` env var |
 | `test_host_stats.py` | Host metrics parsing |
 | `test_changelog.py`, `test_version_source.py` | Changelog rendering; version source, the exact `==` pin rule for direct dependencies, the WaveSurfer version detection (env, then pin file) and that the container build generates `BUILD_INFO` from `VCS_REF` instead of copying it from the context |
@@ -55,7 +55,7 @@
 | `test_trivy_report.py` | `.github/scripts/trivy_report.py`: a report counts only with proof of coverage (expected classes with packages, the scanned artifact); fixable CRITICAL/HIGH without an unexpired `.trivyignore` entry block, unfixed ones are counted only; a missing, malformed or foreign report is a scanner failure (exit 2), never a clean scan. |
 | `test_private_package_checks.py` | The allowlist for the private `gillbates-*` packages (compiled, stripped modules and re-export stubs only) and the registry cache layer scan: sources, bytecode and checkouts are flagged, compiled modules and public files pass |
 | `test_session_lifetime.py` | The absolute session lifetime (`session_max_days`): default and range clamping, expiry at the exact boundary, and that the cookie's `Max-Age` never outlives the server-side check; sliding-refresh races and ordering (`SessionRefreshRaceTests`, `SessionRefreshOrderingTests`) |
-| `test_client_ip_geoip.py` | Client-IP-to-GeoIP resolution backing the job detail "requester" tile |
+| `test_client_ip_geoip.py` | Client-IP-to-GeoIP resolution backing the job detail "requester" tile; updater cancellation closes database readers |
 | `test_memory_backpressure.py` | Governor memory-threshold backpressure |
 | `test_metadata_executor_isolation.py` | A metadata lookup that outlives its `asyncio.wait_for()` timeout keeps running on a dedicated executor instead of starving the shared default one |
 | `test_sse_events.py` | SSE subscriber lifecycle: registration must not outlive an abandoned stream, the connection cap is reserved atomically and its slot is released on every termination path, and abandoned per-job requests leave no dictionary entry |
@@ -65,19 +65,19 @@
 | `test_retry_queued_cancel.py` | A retry after a cancel of a still-queued job does not enqueue the job twice |
 | `test_thumbnail_fallback_bound.py` | The yt-dlp thumbnail fallback never exceeds its concurrency budget, answers `503` when saturated, and keeps its slot until the subprocess ends |
 
-65 Python test files in total.
+Discover Python test owners with `tests/test_*.py`; do not maintain a static file count.
 
 ## Subdirectories
 
 | Directory | Purpose |
 | --- | --- |
-| `js/` | 26 `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
+| `js/` | `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
 | `js/helpers/` | `fake-dom.mjs` — the shared fake DOM |
 
 ## For AI Agents
 
 ### Working on Backend Tests
-These are **unittest-style classes executed by pytest**. There are no pytest fixtures anywhere in the suite — no `db_session`, no `client`, no `@pytest.fixture` in `conftest.py`.
+Most backend tests are **unittest-style classes executed by pytest**. Tooling owners such as `test_private_wheels.py` use pytest functions with built-in fixtures (`tmp_path`, `monkeypatch`, `capsys`) and parametrization. Follow the existing owner; `conftest.py` defines no fixtures, so database and TestClient setup use the base classes below, not assumed `db_session` or `client` fixtures.
 
 - **New test file:** `test_<subject>.py` in `tests/`
 - **Needs an isolated database:** subclass `IsolatedDbTestCase` from `tests/_support.py`
@@ -129,7 +129,7 @@ test("renders the empty state", () => {
 - **Regression:** add a test for every bug fix
 
 ### Common Patterns
-- **Assertions:** `self.assertEqual(...)` in Python, `assert.equal(...)` in JavaScript
+- **Assertions:** `self.assertEqual(...)` in Python unittest classes, plain `assert`/`pytest.raises` in pytest functions, `assert.equal(...)` in JavaScript
 - **Job statuses in assertions:** use real values — `done`, `analysis_done`, `error`, `cancelled`, `queued`, `downloading`, `processing`, `transcoding`, `analysis`. There is no `completed` or `failed`.
 - **Temp files:** `tempfile` / `tmp_path`; `IsolatedDbTestCase` handles database isolation including the `db._database_path_prepared` memoization gotcha
 - **Naming:** `test_<feature>_<scenario>`
@@ -180,7 +180,7 @@ pytest tests/test_worker_hardening.py --pdb
 
 ---
 
-**Last Updated:** 2026-12-23  
-**Python:** pytest runner, unittest-style classes, no fixtures  
+**Last Updated:** 2026-12-25\
+**Python:** pytest runner, mostly unittest-style classes, pytest-function fixtures where needed\
 **JavaScript:** `node:test` + `node:assert/strict`  
-**Counts:** 65 Python files, 26 JavaScript files
+**Discovery:** `tests/test_*.py`, `tests/js/*.test.mjs`

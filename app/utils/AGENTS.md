@@ -51,6 +51,10 @@ Utilities here are imported across the app and provide a single source of truth 
 - **yt-dlp / FFmpeg:** subprocesses. Ruff's `S603`/`S607` are deliberately ignored because binaries are resolved from `PATH` with no shell; keep it that way.
 - **Lalal.ai:** credentials come from the `settings` table; the HTTP calls live in the `gillbates-lalal-ai` package
 - **GitHub API:** `updates.py` for the release check
+- **GeoIP:** `auto_update_geoip_databases()` closes the cached `GeoIPDatabases` readers in `finally` when the updater exits, including cancellation. Preserve that lifecycle cleanup; `tests/test_client_ip_geoip.py` owns the regression.
+
+### Database Path Safety
+`db.py::_prepare_database_path()` uses `gillbates_sqlite_toolkit.prepare_private_path(repair=True)` for the database and existing `-wal`/`-shm` sidecars. Sidecars use `create=False`, with only missing files ignored. Keep validated owner-only repair instead of pathname `chmod` on database files: symlinks must be rejected without changing their targets. `tests/test_db_schema.py` owns symlink rejection and permission-repair coverage.
 
 ### Common Patterns
 - **Error handling:** raise or return `None` explicitly; no silent fallbacks (ruff's `TRY`/`SIM` rules are on)
@@ -110,7 +114,7 @@ pytest tests/test_watermark.py tests/test_watermark_logo.py -v
 pytest tests/test_cookie_import.py tests/test_cookie_files.py tests/test_cookie_status.py -v
 ```
 
-Tests are unittest-style classes; subclass the helpers in `tests/_support.py` rather than writing pytest fixtures.
+Most tests are unittest-style classes; use the helpers in `tests/_support.py` for database/API setup. Follow an existing pytest-function owner's fixture pattern where needed, as in `tests/test_private_wheels.py`.
 
 ### Debugging Watermark Issues
 1. `ffmpeg -version` — confirm the binary is on `PATH`
@@ -131,7 +135,7 @@ Tests are unittest-style classes; subclass the helpers in `tests/_support.py` ra
 
 ---
 
-**Last Updated:** 2026-12-23  
+**Last Updated:** 2026-12-25\
 **Language:** Python 3.14  
 **Key Dependencies:** yt-dlp, FFmpeg, httpx2, markdown/nh3  
 **Design:** Stateless helpers; configuration comes from the settings table or the environment; `db.py` is the stateful exception

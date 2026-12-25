@@ -69,6 +69,9 @@ python tools/pyproject-deps.py --exclude NAME   # ad-hoc; the profiles above alr
 
 The pipeline uses only the `dev` extra (ruff job in `ci.yml`) and the `docs` extra (`docs-build.yml`). Tests, the UI audit and the image install the `uv.lock` export, so no workflow uses the profiles. The rule that every direct dependency is pinned exactly is enforced elsewhere — `tests/test_version_source.py`; the exporter keeps the pins in its output.
 
+### Shared Private-Wheel Helper
+`private_wheels.py` stays byte-identical to the shared source; never edit it here. Its `native_modules()` discovers compiled modules, and its `imports` command checks all of them without Fetchly-specific exclusions. Fetchly's consumer smoke lives in `docker/check_private_imports.py` (see `docker/AGENTS.md`); its unused-extra exclusions do not change the producer's wheel/tree allowlist or artifact verification. `tests/test_private_wheels.py` owns both helper and consumer contracts.
+
 ## Dependencies
 
 ### Internal
@@ -120,7 +123,7 @@ Use `playwrightDevice` for a named Playwright descriptor, or `viewport` for an e
 
 ---
 
-**Last Updated:** 2026-12-23  
+**Last Updated:** 2026-12-25\
 **Browser Automation:** Playwright (chromium, webkit, firefox)  
 **Accessibility:** axe-core via `@axe-core/playwright`  
 **Key Tools:** ESLint, Stylelint, ruff, Playwright

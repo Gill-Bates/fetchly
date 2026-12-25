@@ -18,12 +18,58 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
+from app.audio import analysis, cache
 from app.audio.analysis import AudioAnalysisResult
+from app.audio.bpm import BPMResult
 from app.utils.db import DOWNLOADABLE_STATUSES, get_audio_analysis_cache, get_job, insert_job
 from app.workers import analysis_worker
 from tests._support import IsolatedDbTestCase
 
 JOB = ("22222222-2222-2222-2222-222222222222", "https://example.com/a", "audio", "max")
+
+
+class AnalysisResultTests(unittest.TestCase):
+    def test_unusable_tempo_has_no_confidence(self) -> None:
+        for tempo in (0.0, -1.0, 0.4, float("nan"), float("inf")):
+            with self.subTest(tempo=tempo):
+                with (
+                    patch.object(Path, "is_file", return_value=True),
+                    patch.object(analysis, "extract_bpm_cascade", return_value=BPMResult(tempo, 0.8)),
+                ):
+                    self.assertEqual(
+                        analysis.extract_analysis(Path("audio.wav")),
+                        AudioAnalysisResult(bpm=None, confidence=None),
+                    )
+
+    def test_usable_tempo_keeps_rounded_confidence(self) -> None:
+        with (
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(analysis, "extract_bpm_cascade", return_value=BPMResult(93.6, 0.876543)),
+        ):
+            self.assertEqual(
+                analysis.extract_analysis(Path("audio.wav")),
+                AudioAnalysisResult(bpm=94, confidence=0.8765),
+            )
+
+
+class AnalysisCacheTests(IsolatedDbTestCase):
+    def test_unusable_tempo_is_persisted_without_confidence(self) -> None:
+        for tempo in (None, 0, -1):
+            with self.subTest(tempo=tempo):
+                self.assertTrue(cache.store_cache("audio-hash", tempo, 0.8))
+                row = get_audio_analysis_cache("audio-hash")
+                assert row is not None
+                self.assertIsNone(row["bpm"])
+                self.assertIsNone(row["bpm_confidence"])
+                self.assertEqual(cache.get_cached("audio-hash"), {"bpm": None, "bpm_confidence": None})
+
+    def test_cached_missing_tempo_does_not_reintroduce_positive_confidence(self) -> None:
+        with patch.object(cache, "get_audio_analysis_cache", return_value={"bpm": None, "bpm_confidence": 0.8}):
+            self.assertEqual(cache.get_cached("audio-hash"), {"bpm": None, "bpm_confidence": None})
+
+    def test_usable_tempo_and_confidence_round_trip(self) -> None:
+        self.assertTrue(cache.store_cache("audio-hash", 94, 0.8))
+        self.assertEqual(cache.get_cached("audio-hash"), {"bpm": 94, "bpm_confidence": 0.8})
 
 
 def _child_with_descendant(connection: object) -> None:

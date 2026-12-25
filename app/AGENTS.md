@@ -35,6 +35,7 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Database schema:** edit the `CREATE TABLE` statements in `db.py`'s `init_db()`. There are no migrations and no schema version: a database from an older release is not upgraded. `init_db()` checks existing tables against the `CREATE` statements (columns via `PRAGMA table_info`, extras tolerated) and raises `DatabaseSchemaError` with removal instructions (also for a file that is not a SQLite database or is corrupt; locked/busy errors pass through); `lifespan` logs it as `FATAL` and aborts startup. There is no `migration_version` table and no `_migrate_*` convention.
 - **Authentication:** `auth/session.py` for tokens, `auth/credentials.py` for the admin account, `auth/rate_limit.py` for login limits; contract tests in `tests/test_auth_flow.py` and `tests/test_auth_credentials.py`
 - **External APIs:** Lalal.ai: client from `gillbates_lalal_ai`, guards in `integrations/lalal/policy.py`; platform definitions in `utils/platform_registry.py`, URL validation in `utils/platform.py` and `utils/youtube.py`
+- **Package lifecycle:** retain application-owned cleanup around package APIs: validated SQLite path repair and GeoIP reader closure in `utils/AGENTS.md`, manual speedtest lease release in `runtime/AGENTS.md`. Do not replace these with package reimplementations or assume task cancellation releases a resource before its coroutine starts.
 
 ### Working on Frontend Integration
 - **Rendering job states:** the valid status set lives in `db.py`; update templates and `static/js/` if you add one
@@ -44,11 +45,11 @@ The app module is the heart of fetchly: it handles HTTP requests, runs an in-pro
 - **Watermark logo:** uploaded via `POST /api/settings/watermark-logo`, served from `GET /api/settings/watermark-logo/image`, rendered by `utils/watermark_logo.py`
 
 ### Testing
-- **Unit tests:** `tests/test_*.py` — pytest is the runner, but tests are unittest-style classes
-- **Shared setup:** subclass `IsolatedDbTestCase` or `WebAppTestCase` from `tests/_support.py`. `tests/conftest.py` only imports `_support` for its `FETCHLY_SECRET_KEY` side effect; it defines no fixtures.
+- **Unit tests:** `tests/test_*.py` — pytest runs mostly unittest-style classes; tooling owners such as `test_private_wheels.py` use pytest functions and fixtures
+- **Shared setup:** subclass `IsolatedDbTestCase` or `WebAppTestCase` from `tests/_support.py`. `tests/conftest.py` imports `_support` for its `FETCHLY_SECRET_KEY` side effect, disables real speedtests and adds the CI scripts' import path; it defines no fixtures.
 - **API contract tests:** `tests/test_output_modes.py`
 - **Worker hardening:** `tests/test_worker_hardening.py`
-- **Database:** `tests/test_db_job_statuses.py`
+- **Database:** `tests/test_db_job_statuses.py`, `tests/test_db_schema.py` (schema validation and safe database/sidecar permission repair)
 - **Run tests:** `pytest`, or `pytest tests/test_worker_hardening.py -v`; `--cov` for coverage
 
 ### Common Patterns
@@ -111,7 +112,7 @@ If jobs stay in `queued`:
 
 ---
 
-**Last Updated:** 2026-12-23  
+**Last Updated:** 2026-12-25\
 **Python Version:** 3.14  
 **Persistence:** stdlib `sqlite3`, synchronous, WAL  
 **Key Dependencies:** FastAPI, yt-dlp, essentia, beat-this

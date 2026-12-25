@@ -5,9 +5,10 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 
-# BPM (beats per minute) detection for audio files. Cascades Essentia's
-# RhythmExtractor2013 and beat_this (see extract_bpm_cascade) and fuses the two
-# answers by confidence. Callers are responsible for concurrency control.
+"""BPM detection with Essentia and beat_this, fused by confidence.
+
+Callers are responsible for concurrency control.
+"""
 
 import logging
 import math
@@ -43,7 +44,7 @@ class BPMResult(NamedTuple):
 def _validated_detector_result(result: BPMResult) -> BPMResult:
     if not math.isfinite(result.bpm) or not math.isfinite(result.confidence):
         return BPMResult(bpm=0.0, confidence=0.0)
-    if result.confidence <= 0:
+    if result.bpm <= 0 or result.confidence <= 0:
         return BPMResult(bpm=0.0, confidence=0.0)
     return result
 
@@ -85,7 +86,7 @@ def _run_ffmpeg(
 
     cmd.append(str(output_path))
 
-    with tempfile.SpooledTemporaryFile(max_size=_FFMPEG_ERROR_TAIL_BYTES) as stderr_file:
+    with tempfile.TemporaryFile() as stderr_file:
 
         def _stderr_tail() -> str:
             stderr_file.seek(0, 2)
@@ -124,7 +125,9 @@ def _extract_bpm_essentia(audio_path: Path) -> BPMResult:
     bpm, _, confidence, _, _ = _get_rhythm_extractor()(audio)
 
     raw_bpm = float(bpm)
-    bpm = normalize_bpm(raw_bpm) if is_plausible_raw_bpm(raw_bpm) else 0.0
+    if not is_plausible_raw_bpm(raw_bpm):
+        return BPMResult(bpm=0.0, confidence=0.0)
+    bpm = normalize_bpm(raw_bpm)
     confidence = float(confidence) / _ESSENTIA_MAX_CONFIDENCE
     # Non-finite values pass through so result validation can reject them.
     if math.isfinite(confidence):
@@ -144,8 +147,9 @@ def extract_bpm(
     normalizes into the 70-180 range, and forces ``bpm=0.0`` when the raw
     tempo is implausible or the confidence is below ``_MIN_CONFIDENCE``.
 
-    Raises FileNotFoundError if the file is missing, RuntimeError if a step
-    fails.
+    Subthreshold confidence is retained for diagnostics even when BPM is zero.
+    Raises FileNotFoundError if the file is missing and RuntimeError on an
+    ffmpeg failure or timeout. Other detector exceptions propagate unchanged.
     """
     _ensure_file_exists(file_path)
 
@@ -192,7 +196,13 @@ def extract_bpm_cascade(
 
     Runs Essentia RhythmExtractor2013, then beat_this. Within 5 BPM, results
     are confidence-weighted averaged and confidence is boosted, never below the
-    stronger detector's; otherwise the higher-confidence result wins.
+    stronger detector's; otherwise the higher-confidence result wins with a
+    0.1 confidence penalty (floored at zero). Detector results are already
+    normalized; half/double-time results within that range are not aligned.
+
+    Missing detector dependencies and RuntimeError, OSError or ValueError fall
+    back to the other detector, or zero BPM and confidence if neither succeeds.
+    A missing input file and MemoryError propagate unchanged.
     """
     _ensure_file_exists(file_path)
 
@@ -247,7 +257,7 @@ def extract_bpm_cascade(
 
     if essentia_bpm <= 0:
         logger.debug("Essentia failed, using beat_this result: %.1f BPM", beat_this_bpm)
-        return BPMResult(bpm=beat_this_bpm, confidence=beat_this_conf)
+        return beat_this_result
 
     if beat_this_bpm <= 0:
         logger.debug("beat_this failed, using Essentia result: %.1f BPM", essentia_bpm)

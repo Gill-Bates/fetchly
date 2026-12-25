@@ -37,7 +37,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Real-time:** Server-Sent Events. `/app/routes/events.py` returns `text/event-stream`; `/app/static/js/events.js` consumes it with `EventSource`.
 
 ### Testing
-- **Python tests:** `/tests/test_*.py`. pytest is the runner, but the tests are **unittest-style classes**; there are no pytest fixtures. Subclass `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py`.
+- **Python tests:** discover `/tests/test_*.py`. pytest runs mostly unittest-style classes; use `IsolatedDbTestCase` or `WebAppTestCase` from `/tests/_support.py` for database and API setup. Tooling tests such as `test_private_wheels.py` use pytest functions with fixtures (`tmp_path`, `monkeypatch`, `capsys`); follow the owning module's pattern.
 - **JavaScript tests:** `/tests/js/*.test.mjs` using `node:test` + `node:assert/strict` with the shared fake DOM in `/tests/js/helpers/fake-dom.mjs`
 - **UI audit:** `/tools/ui-lint/` — a separate Playwright suite run via `npm run ui-lint`, not part of `npm test`
 - **CI gate:** ruff (`ruff check` and `ruff format --check`), pytest, ESLint, Stylelint, source contracts, and `node --test` must all pass; the pytest job installs the prebuilt `gillbates-*` wheels of the `wheels` job (`.github/workflows/wheels.yml`, built once per run and architecture from `docker/Dockerfile.wheels`) and installs the public dependencies from `uv export --frozen` with `--require-hashes --only-binary :all: --no-deps`, verifies the artifact with `tools/private_wheels.py verify` and runs `pip check`; the release image builds from those same wheels and the same lock
@@ -49,6 +49,7 @@ fetchly is a full-stack application that enables users to download, analyze, tri
 - **Authentication:** optional (`enable_authentication` setting). Single admin credential in the `settings` table, HMAC-SHA256 session tokens, rate-limited login, invisible honeypot anti-bot token.
 - **Configuration:** runtime settings live in the `settings` table; server-level config comes from environment variables (see `docs/configuration/environment.md`, the authoritative reference)
 - **Media handling:** yt-dlp for format queries, bounded metadata lookup (16 MiB stdout cap), and download; FFmpeg for conversion/trimming/watermarking
+- **Package integration:** keep Fetchly's policy and lifecycle ownership in the application, using package APIs for their mechanisms. Database path repair and GeoIP reader cleanup belong to `app/utils/`; manual speedtest lease cleanup belongs to `app/runtime/`. See their `AGENTS.md` files and the existing regression owners in `tests/AGENTS.md`.
 
 ## Dependencies
 
@@ -99,6 +100,11 @@ packages and native imports in the finished image on each shipped platform. Alig
 and runtime base by digest. Use the same locked public runtime dependencies and install them
 from hash-checked wheels in tests and the image.
 
+`tools/private_wheels.py` is shared, byte-identical code: never edit it here. Keep the producer's
+wheel/installed-tree allowlist separate from Fetchly's consumer smoke in
+`docker/check_private_imports.py`; only the latter excludes unused optional auth modules
+(the exact boundary is in `docker/AGENTS.md`). These exclusions do not relax artifact validation.
+
 
 - Runner labels are concrete OS-version labels, never `-latest`: `ubuntu-26.04` for amd64 and `ubuntu-26.04-arm` for arm64, so both architectures run the same Ubuntu version. Use the newest stable label confirmed in GitHub's runner table and re-check it with each pipeline change. Changing the version means changing the workflows, the tests or scripts that mirror the label and this bullet together. actionlint labels registered in `.github/actionlint.yaml` need the maintainer's agreement and a removal note.
 
@@ -130,12 +136,12 @@ python run.py       # Dev server on http://127.0.0.1:8000
 
 ### Testing
 ```bash
-pytest                    # Run all Python tests
+uv run --no-sync python -m pytest  # Run all Python tests with the project interpreter
 npm test                  # node --test over tests/js/*.test.mjs
 npm run lint              # ESLint + Stylelint + source contracts
 npm run ui-lint           # Playwright UI audit (needs: npm run ui-lint:install)
-ruff check .              # Lint Python, as CI does
-ruff format --check .     # Format gate, as CI does (`ruff format .` fixes it)
+uv run --no-sync ruff check .              # Lint with the project's installed toolchain
+uv run --no-sync ruff format --check .     # Format gate with the same toolchain
 ```
 
 ### Building & Deploying
@@ -162,6 +168,6 @@ Authoritative reference: `docs/configuration/environment.md`. Most-used variable
 
 ---
 
-**Last Updated:** 2026-12-23  
+**Last Updated:** 2026-12-25\
 **Version:** see `pyproject.toml` (`[project].version`)  
 **Branch:** `feature/vX.Y.Z` during development, `main` for stable releases

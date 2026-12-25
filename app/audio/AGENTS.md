@@ -21,4 +21,6 @@
 ## For AI Agents
 - `analysis.py` is the entry point in the spawn child started by `workers/analysis_worker.py`; it calls the BPM detector modules there
 - `cache.py` imports `db`; everything else here is free of app-internal dependencies
+- Cascade, analysis and cache results with no usable tempo must not retain positive confidence. The direct `extract_bpm()` probe retains subthreshold confidence only for diagnostics; half/double-time results are not realigned during detector fusion.
+- Async tagging retains ownership of process reaping and offloaded file work through repeated cancellation. Temp cleanup must wait for both; an unknown subprocess return code is not success. Keep probe inputs explicit (`-i`) and absolute so filenames cannot become options or protocols.
 - Tests: `tests/test_bpm_beat_this.py`, `tests/test_bpm_naming.py`, `tests/test_bpm_normalization.py`, `tests/test_analysis_worker.py`, `tests/test_mp3_tags.py`

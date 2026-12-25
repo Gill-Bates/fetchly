@@ -10,8 +10,8 @@
 Cover and comment are written while the MP3 is transcoded; the tempo usually
 arrives later (the analysis runs after the download), so :func:`ensure_bpm_tag`
 (blocking) and :func:`ensure_bpm_tag_async` (cancellable from an event loop)
-rewrite the finished file in place. All ffmpeg calls use argument lists and
-write to a temp file next to the target, replaced atomically.
+rewrite the finished file in place. All ffmpeg calls use argument lists;
+in-place rewrites use a neighboring temp file and replace the target atomically.
 """
 
 import asyncio
@@ -39,6 +39,7 @@ COVER_FILTER: Final[str] = (
 _COVER_MAX_BYTES: Final[int] = 8 * 1024 * 1024
 _MAX_TAG_LENGTH: Final[int] = 256
 _TAG_TIMEOUT_SECONDS: Final[int] = 120
+_ID3V2_VERSION: Final[str] = "3"
 # C0/C1 controls and DEL; ffmpeg would write them verbatim into the frame.
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
@@ -107,7 +108,7 @@ def build_mp3_transcode_cmd(
         ]
     cmd += [
         "-id3v2_version",
-        "3",
+        _ID3V2_VERSION,
         "-metadata",
         f"comment={sanitize_tag_value(COMMENT_TEXT)}",
     ]
@@ -137,7 +138,8 @@ def _bpm_probe_command(mp3_path: Path) -> list[str]:
         "format_tags",
         "-of",
         "json",
-        str(mp3_path),
+        "-i",
+        str(mp3_path.absolute()),
     ]
 
 
@@ -169,7 +171,7 @@ async def read_bpm_tag_async(mp3_path: Path) -> int | None:
         except BaseException:
             await stop_ffmpeg_process(proc)
             raise
-        if proc.returncode:
+        if proc.returncode != 0:
             raise subprocess.CalledProcessError(proc.returncode, cmd, output=stdout, stderr=stderr)
         return _parse_bpm_tag(stdout or b"{}")
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
@@ -218,7 +220,7 @@ def _build_bpm_rewrite_plan(
         "-map_metadata",
         "0",
         "-id3v2_version",
-        "3",
+        _ID3V2_VERSION,
         "-write_id3v2",
         "1",
         "-metadata",
@@ -288,13 +290,36 @@ def ensure_bpm_tag(mp3_path: Path, bpm: Any) -> bool:
     return True
 
 
+async def _await_completion(task: asyncio.Task[Any]) -> Any:
+    """Keep resource ownership through repeated cancellation until the task finishes."""
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+        except Exception:
+            if not cancelled:
+                raise
+            break
+    try:
+        result = task.result()
+    except Exception as exc:
+        if cancelled:
+            raise asyncio.CancelledError from exc
+        raise
+    if cancelled:
+        raise asyncio.CancelledError
+    return result
+
+
 async def stop_ffmpeg_process(proc: asyncio.subprocess.Process) -> None:
-    """Kill and reap a still-running ffmpeg or ffprobe process so cancellation orphans none."""
+    """Kill and reap ffmpeg or ffprobe before forwarding even repeated cancellation."""
     if proc.returncode is None:
         with suppress(ProcessLookupError):
             proc.kill()
     with suppress(ProcessLookupError):
-        await asyncio.shield(proc.wait())
+        await _await_completion(asyncio.create_task(proc.wait()))
 
 
 async def ensure_bpm_tag_async(mp3_path: Path, bpm: Any) -> bool:
@@ -302,8 +327,8 @@ async def ensure_bpm_tag_async(mp3_path: Path, bpm: Any) -> bool:
 
     Runs ffprobe and ffmpeg as asyncio subprocesses so cancellation terminates
     the active process instead of leaving it running to the timeout. Cancellation
-    is re-raised after the process is reaped and the temp file removed. Behaviour
-    and the returned value are otherwise identical to the synchronous variant.
+    is re-raised after the process is reaped and the temp file removed. Spawn
+    errors become RuntimeError; the synchronous variant propagates OSError.
     """
     plan = await _bpm_rewrite_plan_async(mp3_path, bpm)
     if plan is None:
@@ -330,7 +355,12 @@ async def ensure_bpm_tag_async(mp3_path: Path, bpm: Any) -> bool:
             # reap ffmpeg, then propagate so the request is not silently completed.
             await stop_ffmpeg_process(proc)
             raise
-        _finalize_bpm_rewrite(mp3_path, temp_path, tempo, proc.returncode or 0, stderr or b"")
+        returncode = proc.returncode if proc.returncode is not None else -1
+        await _await_completion(
+            asyncio.create_task(
+                asyncio.to_thread(_finalize_bpm_rewrite, mp3_path, temp_path, tempo, returncode, stderr or b"")
+            )
+        )
     finally:
-        _discard_temp(temp_path)
+        await _await_completion(asyncio.create_task(asyncio.to_thread(_discard_temp, temp_path)))
     return True

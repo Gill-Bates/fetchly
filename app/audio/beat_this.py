@@ -67,14 +67,19 @@ def _bpm_from_beats(beats: np.ndarray) -> tuple[float, float]:
     """Return ``(bpm, confidence)`` from beat timestamps (seconds).
 
     BPM is 60 / median inter-beat interval; confidence falls as the interval
-    IQR (relative to the median) grows.
+    IQR (relative to the median) grows. Non-finite timestamps or intervals
+    return zero BPM and confidence.
     """
-    if len(beats) < _MIN_BEATS_FOR_BPM:
+    if len(beats) < _MIN_BEATS_FOR_BPM or not np.isfinite(beats).all():
         return 0.0, 0.0
 
-    intervals = np.diff(beats)
+    # Even finite timestamps can overflow when subtracted; reject those intervals.
+    with np.errstate(over="ignore", invalid="ignore"):
+        intervals = np.diff(beats)
+    if not np.isfinite(intervals).all():
+        return 0.0, 0.0
     median_interval = float(np.median(intervals))
-    if median_interval <= 0:
+    if not np.isfinite(median_interval) or median_interval <= 0:
         return 0.0, 0.0
 
     raw_bpm = 60.0 / median_interval
@@ -92,8 +97,8 @@ def extract_bpm_beat_this(audio_path: Path) -> BeatThisResult:
     Returns a zero BPM and confidence when beat_this cannot be imported, fewer
     than ``_MIN_BEATS_FOR_BPM`` beats are found, or the raw tempo is implausible.
 
-    Raises FileNotFoundError if the file is missing, RuntimeError if detection
-    fails. MemoryError propagates unchanged.
+    Raises FileNotFoundError if the file is missing and RuntimeError if model
+    inference fails. MemoryError propagates unchanged.
     """
     if not audio_path.is_file():
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
@@ -155,5 +160,5 @@ def is_beat_this_available() -> bool:
         from beat_this.inference import File2Beats  # noqa: F401  # model must import
 
         return True
-    except ImportError:
+    except ImportError, OSError:
         return False

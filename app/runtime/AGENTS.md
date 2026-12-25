@@ -14,4 +14,8 @@
 
 ## For AI Agents
 - Moving `gunicorn_logging.py` requires changing the entrypoint flag and the test together
+- `speedtest.py` owns a manual run's package lease across task creation and shutdown. On task-creation failure, close the unsubmitted coroutine and release the lease; on shutdown, cancel/await the task and release the retained lease in `finally`, even if the task never started. Do not rely only on `_execute()`'s `async with lease` for cleanup.
+- `tests/test_speedtest.py` owns immediate cancellation, running cancellation and task-creation failure regressions; retain them when changing manual task/lease ownership.
 - Tests: `tests/test_governor_semaphores.py`, `tests/test_memory_backpressure.py`, `tests/test_runtime_settings.py`, `tests/test_speedtest.py`
+
+**Last Updated:** 2026-12-25

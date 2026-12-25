@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 import uuid
 from contextlib import AbstractContextManager
@@ -54,6 +55,22 @@ class TagHelperTests(unittest.TestCase):
 
 
 class BuildCommandTests(unittest.TestCase):
+    def test_probe_paths_cannot_be_interpreted_as_options_or_protocols(self) -> None:
+        for name in ("-song.mp3", "http:song.mp3"):
+            with self.subTest(name=name):
+                cmd = tags._bpm_probe_command(Path(name))
+                self.assertEqual(cmd[-2], "-i")
+                self.assertTrue(Path(cmd[-1]).is_absolute())
+                self.assertEqual(Path(cmd[-1]).name, name)
+
+    def test_transcode_and_rewrite_use_the_same_id3_version(self) -> None:
+        transcode = tags.build_mp3_transcode_cmd(Path("in.opus"), Path("out.mp3"), bpm=120)
+        rewrite = tags._build_bpm_rewrite_plan(Path("out.mp3"), 120, None)[2]
+        self.assertEqual(transcode[transcode.index("-id3v2_version") + 1], "3")
+        self.assertEqual(rewrite[rewrite.index("-id3v2_version") + 1], "3")
+        self.assertIn("TBPM=120", transcode)
+        self.assertIn("TBPM=120", rewrite)
+
     def test_without_cover_no_picture_is_mapped(self) -> None:
         cmd = tags.build_mp3_transcode_cmd(Path("in.opus"), Path("out.mp3"), bpm=None)
         self.assertNotIn("attached_pic", cmd)
@@ -262,6 +279,146 @@ class EnsureBpmTagAsyncContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(spawn.call_args_list[0].args[0], "ffprobe")
         self.assertEqual(spawn.call_args_list[1].args[0], "ffmpeg")
         finalize.assert_called_once()
+
+    async def test_unknown_returncode_never_promotes_the_temp_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mp3 = Path(tmp) / "a.mp3"
+            temp = Path(tmp) / "rewrite.tmp"
+            mp3.write_bytes(b"original")
+            temp.write_bytes(b"rewritten")
+            with (
+                patch.object(tags, "_bpm_rewrite_plan_async", return_value=(120, temp, ["ffmpeg"])),
+                patch.object(tags.asyncio, "create_subprocess_exec", return_value=_FakeProc()),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "BPM tagging failed"):
+                    await tags.ensure_bpm_tag_async(mp3, 120)
+            self.assertEqual(mp3.read_bytes(), b"original")
+            self.assertFalse(temp.exists())
+
+    async def test_unknown_probe_returncode_is_not_a_successful_tag_read(self) -> None:
+        probe = _FakeProc(output=b'{"format":{"tags":{"TBPM":"94"}}}')
+        with patch.object(tags.asyncio, "create_subprocess_exec", return_value=probe):
+            self.assertIsNone(await tags.read_bpm_tag_async(Path("a.mp3")))
+
+    async def test_file_finalization_and_cleanup_run_outside_the_event_loop(self) -> None:
+        threads = []
+        loop_thread = threading.get_ident()
+
+        def record_thread(*_args):
+            threads.append(threading.get_ident())
+
+        with (
+            patch.object(tags, "_bpm_rewrite_plan_async", return_value=(120, Path("rewrite.tmp"), ["ffmpeg"])),
+            patch.object(tags.asyncio, "create_subprocess_exec", return_value=_FakeProc(returncode=0)),
+            patch.object(tags, "_finalize_bpm_rewrite", side_effect=record_thread),
+            patch.object(tags, "_discard_temp", side_effect=record_thread),
+        ):
+            self.assertTrue(await tags.ensure_bpm_tag_async(Path("a.mp3"), 120))
+        self.assertEqual(len(threads), 2)
+        self.assertNotIn(loop_thread, threads)
+
+    async def test_cancellation_waits_for_file_work_before_discarding_the_temp(self) -> None:
+        started = asyncio.Event()
+        finished = threading.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        def finalize(*_args):
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(2.0):
+                raise RuntimeError("test did not release finalization")
+            finished.set()
+
+        def discard(_path):
+            self.assertTrue(finished.is_set())
+
+        with (
+            patch.object(tags, "_bpm_rewrite_plan_async", return_value=(120, Path("rewrite.tmp"), ["ffmpeg"])),
+            patch.object(tags.asyncio, "create_subprocess_exec", return_value=_FakeProc(returncode=0)),
+            patch.object(tags, "_finalize_bpm_rewrite", side_effect=finalize),
+            patch.object(tags, "_discard_temp", side_effect=discard) as cleanup,
+        ):
+            task = asyncio.create_task(tags.ensure_bpm_tag_async(Path("a.mp3"), 120))
+            try:
+                await asyncio.wait_for(started.wait(), 1.0)
+                task.cancel()
+                await asyncio.sleep(0)
+                task.cancel()
+                await asyncio.sleep(0)
+                self.assertFalse(task.done())
+                cleanup.assert_not_called()
+            finally:
+                release.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 1.0)
+        cleanup.assert_called_once()
+
+    async def test_file_failure_after_cancellation_does_not_replace_cancellation(self) -> None:
+        started = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        def finalize(*_args):
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(2.0):
+                raise RuntimeError("test did not release finalization")
+            raise OSError("storage failed")
+
+        with (
+            patch.object(tags, "_bpm_rewrite_plan_async", return_value=(120, Path("rewrite.tmp"), ["ffmpeg"])),
+            patch.object(tags.asyncio, "create_subprocess_exec", return_value=_FakeProc(returncode=0)),
+            patch.object(tags, "_finalize_bpm_rewrite", side_effect=finalize),
+            patch.object(tags, "_discard_temp") as cleanup,
+        ):
+            task = asyncio.create_task(tags.ensure_bpm_tag_async(Path("a.mp3"), 120))
+            try:
+                await asyncio.wait_for(started.wait(), 1.0)
+                task.cancel()
+                await asyncio.sleep(0)
+            finally:
+                release.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 1.0)
+        cleanup.assert_called_once()
+
+    async def test_repeated_cancellation_waits_for_reaping_before_temp_cleanup(self) -> None:
+        wait_started = asyncio.Event()
+        finish_wait = asyncio.Event()
+        reaped = asyncio.Event()
+
+        class DelayedProc(_FakeProc):
+            async def wait(self) -> int:
+                wait_started.set()
+                await finish_wait.wait()
+                reaped.set()
+                return -9
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mp3 = Path(tmp) / "a.mp3"
+            temp = Path(tmp) / "rewrite.tmp"
+            mp3.write_bytes(b"original")
+            temp.write_bytes(b"unfinished")
+            proc = DelayedProc(raise_on_communicate=asyncio.CancelledError())
+            with (
+                patch.object(tags, "_bpm_rewrite_plan_async", return_value=(120, temp, ["ffmpeg"])),
+                patch.object(tags.asyncio, "create_subprocess_exec", return_value=proc),
+            ):
+                task = asyncio.create_task(tags.ensure_bpm_tag_async(mp3, 120))
+                try:
+                    await asyncio.wait_for(wait_started.wait(), 1.0)
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+                    self.assertTrue(temp.exists())
+                finally:
+                    finish_wait.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await asyncio.wait_for(task, 1.0)
+            self.assertTrue(reaped.is_set())
+            self.assertFalse(temp.exists())
+            self.assertEqual(mp3.read_bytes(), b"original")
 
     async def test_async_ffprobe_reads_the_existing_tempo(self) -> None:
         fake = _FakeProc(output=b'{"format":{"tags":{"TBPM":"94"}}}', returncode=0)

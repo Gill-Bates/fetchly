@@ -29,7 +29,9 @@ def get_cached(hash_value: str) -> CachedAnalysis | None:
 
     return {
         "bpm": int(row["bpm"]) if row["bpm"] is not None else None,
-        "bpm_confidence": float(row["bpm_confidence"]) if row["bpm_confidence"] is not None else None,
+        "bpm_confidence": (
+            float(row["bpm_confidence"]) if row["bpm"] is not None and row["bpm_confidence"] is not None else None
+        ),
     }
 
 
@@ -41,6 +43,7 @@ def store_cache(
     """Persist audio analysis to the cache.
 
     A non-positive ``bpm`` is logged and stored as ``None`` ("no usable tempo").
+    Missing or unusable BPM also clears the confidence.
 
     Returns ``False`` (logged) for an empty hash or an ``sqlite3.Error`` or
     ``OSError`` from the write; other exceptions propagate.
@@ -52,6 +55,8 @@ def store_cache(
     if bpm is not None and bpm <= 0:
         logger.warning("Invalid BPM %s for hash %s; storing as None", bpm, hash_value)
         bpm = None
+    if bpm is None:
+        bpm_confidence = None
 
     try:
         upsert_audio_analysis_cache(
