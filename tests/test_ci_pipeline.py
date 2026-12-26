@@ -424,6 +424,29 @@ def test_docs_and_ui_wait_for_only_cheap_workflow_lint_before_resolution_or_whee
     assert jobs["audit"]["continue-on-error"] is True
 
 
+def test_docs_link_check_resolves_pages_prefix_against_uploaded_site(tmp_path):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/docs-build.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["build"]["steps"]
+    check = next(step for step in steps if step["name"] == "Check links")
+    upload = next(step for step in steps if step["name"] == "Upload artifact")
+    args = shlex.split(check["with"]["args"].replace("${{ runner.temp }}", str(tmp_path)))
+    site = Path(upload["with"]["path"].replace("${{ runner.temp }}", str(tmp_path)))
+    assert Path(args[args.index("--root-dir") + 1]) == site
+    assert args[-1] == f"{site}/**/*.html" and check["with"]["fail"] is True
+    index = args[args.index("--index-files") + 1]
+    pattern, replacement = args[args.index("--remap") + 1].split()
+    for path in ("/fetchly/", "/fetchly/troubleshooting/", "/fetchly/changelog/", "/fetchly/missing/"):
+        uri = (site / path.lstrip("/")).as_uri()
+        match = re.search(pattern, uri)
+        assert match is not None
+        mapped = re.sub(r"\$(\d+)", lambda token, match=match: match[int(token[1])], replacement)
+        mapped += uri[match.end() :]
+        expected = site / path.removeprefix("/fetchly/") / "index.html"
+        assert mapped.removeprefix("file://").rstrip("/") + f"/{index}" == str(expected)
+    assert re.search(pattern, (site / "fetchly-other/page").as_uri()) is None
+    assert "--offline" not in args and "--scheme" not in args and "--skip-missing" not in args
+
+
 def test_docs_serializes_whole_main_publication_without_cancelling_writes():
     workflow = yaml.safe_load((ROOT / ".github/workflows/docs-build.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {

@@ -189,6 +189,9 @@ jobs:
           args: >-
             --verbose
             --no-progress
+            --root-dir '${{ runner.temp }}/docs-build/site'
+            --remap '^file://${{ runner.temp }}/docs-build/site/fetchly([/?#]|$) file://${{ runner.temp }}/docs-build/site$1'
+            --index-files index.html
             --exclude 'fonts\.gstatic\.com'
             --exclude 'img\.shields\.io'
             --exclude 'gill-bates\.github\.io/fetchly'
