@@ -11,7 +11,7 @@ source "${BASH_SOURCE[0]%/*}/release-shell-common.sh"
 
 main() {
     require_tools "$@"
-    docker exec -i "${CONTAINER_NAME}" bash -s <<'SH'
+    docker exec -i -e CI_TOOLKIT_PHASE=bootstrap "${CONTAINER_NAME}" bash -s <<'SH'
 set -u
 log() { python3 /release-checks/release-shell-output.py "$@"; }
 bad=0

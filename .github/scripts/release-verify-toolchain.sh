@@ -12,7 +12,7 @@ source "${BASH_SOURCE[0]%/*}/release-shell-common.sh"
 main() {
     require_tools "$@"
     # The entrypoint exports WAVESURFER_VERSION only into its child process, not the image environment.
-    docker exec -i -e EXPECTED_VERSION="${VERSION}" -e EXPECTED_BUILD_INFO="${VCS_REF}" \
+    docker exec -i -e CI_TOOLKIT_PHASE=bootstrap -e EXPECTED_VERSION="${VERSION}" -e EXPECTED_BUILD_INFO="${VCS_REF}" \
       -e PYTHONPATH=/app "${CONTAINER_NAME}" /entrypoint.sh python /release-checks/release-probe-toolchain.py
 }
 

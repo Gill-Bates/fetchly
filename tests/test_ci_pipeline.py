@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -83,6 +84,140 @@ def test_compiled_toolkit_adapter_rejects_source_install(monkeypatch):
     )
     with pytest.raises(ValueError, match="verified wheel"):
         adapter.require_compiled_toolkit(ROOT / "uv.lock")
+
+
+@pytest.fixture
+def runtime_probe_environment(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    app = tmp_path / "app/utils"
+    app.mkdir(parents=True)
+    (app / "version.py").write_text(
+        "import os\n"
+        'def get_version(): return os.environ.get("PROBE_VERSION", "2.0.0")\n'
+        'def get_build_info(): return os.environ.get("PROBE_BUILD", "revision")\n'
+        'def get_ffmpeg_version(): return os.environ.get("PROBE_FFMPEG", "8.0")\n'
+        'def get_js_runtime_version(): return "2.0"\n'
+        'def get_wavesurfer_version(): return "7.0"\n'
+        'def get_ytdlp_ejs_version(): return "0.3"\n'
+        'def get_ytdlp_version(): return "2026.12.26"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / ".essentia-commit").write_text("native-revision\n", encoding="utf-8")
+    docker = tools / "docker"
+    docker.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, subprocess, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "Path(os.environ['CALLS']).write_text(json.dumps(args), encoding='utf-8')\n"
+        "assert args.pop(0) == 'exec'\n"
+        "env = dict(os.environ)\n"
+        "env.pop('CI_TOOLKIT_PHASE', None)\n"
+        "env.pop('PYTHONPATH', None)\n"
+        "while args[0] in ('-i', '-e'):\n"
+        "    if args.pop(0) == '-e':\n"
+        "        name, value = args.pop(0).split('=', 1)\n"
+        "        env[name] = value\n"
+        "assert args.pop(0) == 'probe-container'\n"
+        "scripts = Path(os.environ['PROBE_SCRIPTS'])\n"
+        "root = os.environ['PROBE_ROOT']\n"
+        "if args[0] == '/entrypoint.sh':\n"
+        "    assert args[:2] == ['/entrypoint.sh', 'python']\n"
+        "    env['PYTHONPATH'] = root\n"
+        "    code = ('import importlib.util, runpy, sys; '"
+        "'assert importlib.util.find_spec(\"gillbates_ci_toolkit\") is None; '"
+        "'sys.prefix = sys.argv[1]; sys.path.insert(0, sys.argv[2]); '"
+        "'runpy.run_path(sys.argv[3], run_name=\"__main__\")')\n"
+        "    command = [sys.executable, '-S', '-c', code, root, str(scripts), str(scripts / Path(args[2]).name)]\n"
+        "    result = subprocess.run(command, env=env, check=False)\n"
+        "else:\n"
+        "    assert args == ['bash', '-s']\n"
+        "    body = sys.stdin.read().replace('find /venv /app /tmp', 'find ' + root)\n"
+        "    body = body.replace('/release-checks', str(scripts))\n"
+        "    result = subprocess.run(args, input=body, text=True, env=env, check=False)\n"
+        "sys.exit(result.returncode)\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o700)
+    python = tools / "python3"
+    python.write_text(f'#!/usr/bin/env bash\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    python.chmod(0o700)
+    compiler = tools / "gcc"
+    compiler.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    compiler.chmod(0o700)
+    return {
+        **os.environ,
+        "PATH": f"{tools}:{os.environ['PATH']}",
+        "CALLS": str(tmp_path / "calls"),
+        "PROBE_ROOT": str(tmp_path),
+        "PROBE_SCRIPTS": str(ROOT / ".github/scripts"),
+        "RUNNER_TEMP": str(tmp_path),
+        "CONTAINER_NAME": "probe-container",
+        "VERSION": "2.0.0",
+        "VCS_REF": "revision",
+        "IMAGE_SUFFIX": "test-amd64",
+        "ARCH": "amd64",
+        "CI_TOOLKIT_PHASE": "ready",
+    }
+
+
+@pytest.mark.parametrize(
+    "probe, diagnostic",
+    [
+        ({}, "Toolchain and build metadata OK"),
+        ({"PROBE_VERSION": "1.0.0"}, "VERSION is '1.0.0', expected '2.0.0'"),
+        ({"PROBE_BUILD": "other"}, "BUILD_INFO is 'other', expected 'revision'"),
+        ({"PROBE_FFMPEG": "unavailable"}, "ffmpeg does not resolve inside the running image"),
+    ],
+)
+def test_release_toolchain_probe_without_toolkit_keeps_validation(runtime_probe_environment, probe, diagnostic):
+    env = {**runtime_probe_environment, **probe}
+    result = subprocess.run(
+        ["bash", str(ROOT / ".github/scripts/release-verify-toolchain.sh")],
+        cwd=env["PROBE_ROOT"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == (1 if probe else 0), result.stderr
+    assert diagnostic in result.stderr and result.stdout == ""
+    assert "ModuleNotFoundError" not in result.stderr
+    args = json.loads(Path(env["CALLS"]).read_text(encoding="utf-8"))
+    assert args[:4] == ["exec", "-i", "-e", "CI_TOOLKIT_PHASE=bootstrap"]
+    assert "EXPECTED_VERSION=2.0.0" in args and "EXPECTED_BUILD_INFO=revision" in args
+    assert args[-4:] == ["probe-container", "/entrypoint.sh", "python", "/release-checks/release-probe-toolchain.py"]
+    assert env["CI_TOOLKIT_PHASE"] == "ready"
+
+
+@pytest.mark.parametrize("script", ["release-record-toolchain.sh", "release-verify-clean-image.sh"])
+def test_release_record_and_clean_image_without_toolkit_preserve_output(runtime_probe_environment, script):
+    env = runtime_probe_environment
+    result = subprocess.run(
+        ["bash", str(ROOT / ".github/scripts" / script)],
+        cwd=env["PROBE_ROOT"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    args = json.loads(Path(env["CALLS"]).read_text(encoding="utf-8"))
+    assert args[:4] == ["exec", "-i", "-e", "CI_TOOLKIT_PHASE=bootstrap"]
+    assert env["CI_TOOLKIT_PHASE"] == "ready"
+    assert result.stdout == "" and "ModuleNotFoundError" not in result.stderr
+    if script == "release-record-toolchain.sh":
+        assert result.returncode == 0, result.stderr
+        recorded = (Path(env["RUNNER_TEMP"]) / "toolchain/test-amd64.txt").read_text(encoding="utf-8")
+        assert "fetchly=2.0.0\n" in recorded and "essentia-commit=native-revision\n" in recorded
+        assert all("=" in line for line in recorded.splitlines())
+        assert "Script:" not in recorded and "Script: release-record-versions.py" in result.stderr
+        assert args[-1] == "/release-checks/release-record-versions.py"
+    else:
+        assert result.returncode == 1
+        assert f"build tool in image: {Path(env['PROBE_ROOT']) / 'bin/gcc'}" in result.stderr
+        assert "no compiler, build tree or wheel leftovers" not in result.stderr
+        assert args[-3:] == ["probe-container", "bash", "-s"]
 
 
 def trivy_archive(tmp_path, *, name="trivy", kind=tarfile.REGTYPE, machine=62, duplicate=False):

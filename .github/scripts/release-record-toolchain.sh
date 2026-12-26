@@ -12,7 +12,7 @@ source "${BASH_SOURCE[0]%/*}/release-shell-common.sh"
 main() {
     require_tools "$@"
     mkdir -p "$RUNNER_TEMP/toolchain"
-    docker exec -i -e PYTHONPATH=/app "${CONTAINER_NAME}" /entrypoint.sh python \
+    docker exec -i -e CI_TOOLKIT_PHASE=bootstrap -e PYTHONPATH=/app "${CONTAINER_NAME}" /entrypoint.sh python \
       /release-checks/release-record-versions.py > "$RUNNER_TEMP/toolchain/${IMAGE_SUFFIX}.txt"
     log info "=== ${ARCH} toolchain ==="
     filter_output < "$RUNNER_TEMP/toolchain/${IMAGE_SUFFIX}.txt"
