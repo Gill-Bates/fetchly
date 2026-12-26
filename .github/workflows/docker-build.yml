@@ -615,8 +615,11 @@ jobs:
   # Only declared fragment tags are deleted, including after a partial publication.
   cleanup-arch-tags:
     name: Remove architecture fragment tags
-    needs: [meta, build, publish, create-manifest]
-    if: always()
+    needs: [meta, wheels, build, publish, create-manifest]
+    if: >-
+      always() &&
+      needs.meta.result == 'success' &&
+      needs.wheels.result == 'success'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: release

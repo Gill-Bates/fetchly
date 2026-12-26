@@ -447,6 +447,16 @@ def test_docs_link_check_resolves_pages_prefix_against_uploaded_site(tmp_path):
     assert "--offline" not in args and "--scheme" not in args and "--skip-missing" not in args
 
 
+def test_fragment_cleanup_requires_available_wheels_but_runs_after_partial_publication():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))["jobs"]
+    cleanup = jobs["cleanup-arch-tags"]
+    assert set(cleanup["needs"]) == {"meta", "wheels", "build", "publish", "create-manifest"}
+    condition = " ".join(cleanup["if"].split())
+    assert condition == "always() && needs.meta.result == 'success' && needs.wheels.result == 'success'"
+    assert "needs.publish.result" not in condition and "needs.build.result" not in condition
+    assert "needs.cleanup-arch-tags.result == 'success'" in jobs["create-release"]["if"]
+
+
 def test_docs_serializes_whole_main_publication_without_cancelling_writes():
     workflow = yaml.safe_load((ROOT / ".github/workflows/docs-build.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {
