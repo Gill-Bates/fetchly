@@ -91,7 +91,7 @@ jobs:
     needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
     if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    uses: ./.github/workflows/wheels.yml
+    uses: $/.github/workflows/wheels.yml
     permissions:
       contents: read
     secrets:
@@ -330,7 +330,9 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install actionlint-py==1.7.12.25
-          actionlint
+          # actionlint 1.7.12 rejects GitHub's documented $/ syntax; remove when supported.
+          # Approved exception: only the exact format diagnostic for these same-commit workflows.
+          actionlint -ignore '^reusable workflow call "\$/\.github/workflows/(ci|wheels)\.yml" at "uses" is not following the format "owner/repo/path/to/workflow\.yml@ref" nor "\./path/to/workflow\.yml"\. see https://docs\.github\.com/en/actions/learn-github-actions/reusing-workflows for more details$'
 
   workflow-security:
     name: zizmor workflow security
