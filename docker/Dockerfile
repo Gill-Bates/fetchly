@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-ARG PYTHON_BASE=python:3.14-slim
+ARG PYTHON_BASE=python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f
 ARG VCS_REF=dev
 # APT cache invalidation: pass --build-arg APT_CACHE_DATE="$(date -u +%Y-%m-%d)"
 # to refresh apt packages daily (prevents using stale cached layers).
@@ -9,6 +10,25 @@ ARG VCS_REF=dev
 # that references it below carries its own `ARG APT_CACHE_DATE` - without that
 # line the value passed on the command line reaches nothing.
 ARG APT_CACHE_DATE=""
+
+# Upstream librespeed-cli (LGPL-3.0, licence shipped beside it); the Debian package predates --json-stream.
+FROM ${PYTHON_BASE} AS librespeed
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG LIBRESPEED_CLI_VERSION=1.0.15
+ARG LIBRESPEED_CLI_SHA256_AMD64=78c94e6e9cdd69bc4c3fb393ef12a132363a0e9b3f725c5cfd193de5b66e11de
+ARG LIBRESPEED_CLI_SHA256_ARM64=ebba182d9bc9cda28f2e1c3be829d71acd2440d4794b7aa7998ce4e40e8a2f0f
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+        amd64) sha256="$LIBRESPEED_CLI_SHA256_AMD64" ;; \
+        arm64) sha256="$LIBRESPEED_CLI_SHA256_ARM64" ;; \
+        *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    url="https://github.com/librespeed/speedtest-cli/releases/download/v${LIBRESPEED_CLI_VERSION}/librespeed-cli_${LIBRESPEED_CLI_VERSION}_linux_${TARGETARCH}.tar.gz"; \
+    python -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], "/tmp/cli.tar.gz")' "$url"; \
+    echo "$sha256  /tmp/cli.tar.gz" | sha256sum -c -; \
+    mkdir -p /out; \
+    tar -xzf /tmp/cli.tar.gz -C /out librespeed-cli LICENSE; \
+    python -c 'import hashlib,json,pathlib,re,subprocess,sys; binary=pathlib.Path("/out/librespeed-cli"); actual=subprocess.run([str(binary),"--version"],check=True,capture_output=True,text=True,timeout=30).stdout; match=re.search(r"^librespeed-cli v([0-9]+\.[0-9]+\.[0-9]+) ",actual); match and match[1]==sys.argv[1] or sys.exit("librespeed release identity mismatch"); record={"name":"librespeed-cli","version":match[1],"architecture":sys.argv[2],"source_url":sys.argv[3],"archive_sha256":sys.argv[4],"path":"/usr/local/bin/librespeed-cli","sha256":hashlib.sha256(binary.read_bytes()).hexdigest()}; pathlib.Path("/out/component.json").write_text(json.dumps(record)+"\n")' "$LIBRESPEED_CLI_VERSION" "$TARGETARCH" "$url" "$sha256"
 
 FROM ${PYTHON_BASE} AS ffmpeg
 
@@ -27,12 +47,8 @@ ARG TARGETARCH
 # no digits there, so neither can be selected by accident.
 ARG FFMPEG_SERIES=
 ARG FFMPEG_VARIANT=gpl
-# BtbN's 'latest' release is a rolling tag: its assets are replaced by every
-# nightly rebuild, so two architecture builds minutes apart can download two
-# different ffmpeg builds under the same file name. The release workflow
-# therefore resolves the newest dated autobuild-* release - whose assets are
-# immutable - and passes it here, so both architectures extract the same binary.
-# Upstream dropped the rolling 'latest' release, so there is no default: pass it.
+# No default: pass a dated autobuild-* release. Its assets are immutable, so both architectures of a
+# release extract the same ffmpeg build.
 ARG FFMPEG_RELEASE_URL
 
 COPY docker/apt-no-distro-media.pref /etc/apt/preferences.d/no-distro-media
@@ -110,51 +126,31 @@ ARG FFTW_MD5=""
 RUN : "${TARGETARCH:?must be provided by BuildKit - build with DOCKER_BUILDKIT=1 or docker buildx}" && \
     /opt/essentia-build/build-essentia.sh /wheels
 
-FROM ${PYTHON_BASE} AS libs
+# The private gillbates-* wheels are built and checked once per run and architecture by
+# docker/Dockerfile.wheels; CI and `tools/docker-build.sh` supply them as the named build
+# context `wheels`. This empty default only keeps the stage resolvable for `docker build --check`.
+FROM scratch AS wheels
 
+# uv only exports the locked public requirements here; it never reaches the runtime stage. essentia (built
+# locally) and the gillbates-* wheels are not exported; torch and torchaudio are split off because only the
+# CPU index serves their +cpu builds.
+FROM ${UV_IMAGE} AS uv
+FROM ${PYTHON_BASE} AS requirements
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-ARG APT_CACHE_DATE
-
-# The private gillbates-* packages compile C extensions. They build here, in
-# parallel with the ffmpeg and essentia stages, instead of one after another in
-# the builder once essentia is done. Only the wheels leave this stage; the
-# token and git stay behind.
-RUN echo "APT cache: ${APT_CACHE_DATE}" && \
-    apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    build-essential \
-    ca-certificates \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
-COPY pyproject.toml ./
-COPY docker/check_private_packages.py /opt/check_private_packages.py
-
-# The packages come from the private Gill-Bates/python-libraries repository by
-# git tag. The token is a BuildKit secret
-# (`--secret id=python_libraries_token,env=RELEASE_TOKEN`), never ARG or ENV; a
-# credential helper scoped to that repository hands it to git for this RUN only.
-# --no-deps: the builder resolves their dependencies together with the rest of
-# the manifest, against the release constraints. The allowlist check below fails
-# the build before anything leaves this stage, and so before any layer reaches
-# the exported registry cache.
-RUN --mount=type=secret,id=python_libraries_token,required=true \
+COPY --from=uv /uv /usr/local/bin/uv
+RUN --mount=type=bind,source=pyproject.toml,target=/src/pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=/src/uv.lock \
     set -euo pipefail; \
-    export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
-        GIT_CONFIG_KEY_0=credential.https://github.com/Gill-Bates/python-libraries.git.helper \
-        GIT_CONFIG_VALUE_0='!f() { echo username=x-access-token; echo "password=$(cat /run/secrets/python_libraries_token)"; }; f' \
-        GIT_CONFIG_KEY_1=credential.useHttpPath GIT_CONFIG_VALUE_1=true; \
-    python -c 'import tomllib; print("\n".join(r for r in tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"] if r.lower().startswith("gillbates-")))' \
-        > /tmp/private-requirements.txt; \
-    expected="$(wc -l < /tmp/private-requirements.txt)"; \
-    (( expected > 0 )) || { echo "pyproject.toml lists no gillbates-* requirement" >&2; exit 1; }; \
-    tr '\n' '\0' < /tmp/private-requirements.txt \
-        | xargs -0 -n1 -P"$expected" pip wheel --no-cache-dir --no-deps --wheel-dir /wheels; \
-    built="$(find /wheels -name 'gillbates_*.whl' | wc -l)"; \
-    (( built == expected )) || { echo "built ${built} gillbates wheels, expected ${expected}" >&2; exit 1; }; \
-    python /opt/check_private_packages.py wheels /wheels; \
-    rm -f /tmp/private-requirements.txt
+    cd /src; \
+    uv export --frozen --no-dev --no-emit-project --no-annotate --no-header > /tmp/full.txt; \
+    mkdir /requirements; \
+    awk -v pub=/requirements/public.txt -v torch=/requirements/torch.txt \
+        '/^[^ \t]/ { name = tolower($0); sub(/[ =@;].*/, "", name); \
+            out = (name == "essentia" || name ~ /^gillbates-/) ? "/dev/null" : (name == "torch" || name == "torchaudio") ? torch : pub } \
+         { print > out }' /tmp/full.txt; \
+    test -s /requirements/public.txt; \
+    [[ "$(grep -c '^torch\(audio\)\?==.*+cpu' /requirements/torch.txt)" == 2 ]]; \
+    ! grep -qiE '^(essentia|gillbates-|torch)' /requirements/public.txt
 
 FROM ${PYTHON_BASE} AS builder
 
@@ -181,69 +177,25 @@ ENV VIRTUAL_ENV=/venv \
     PATH="/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1
 
-# pyproject.toml is the single dependency manifest (it replaced
-# requirements.txt). Only the [project] dependencies are materialised below -
-# the project itself is never installed, so this layer stays cached across
-# source-only changes the way the old requirements.txt layer did.
-#
-# constraints.txt is optional and never committed: the release workflow resolves
-# the whole transitive dependency set once, for both target platforms, and drops
-# the result into the build context of every architecture job. The direct
-# dependencies are pinned in pyproject.toml, so this file only fixes the
-# transitive ones: it is what makes two builds started minutes apart install
-# the same versions - and, because it sits in the same layer as the manifest,
-# what makes their layer caches invalidate together. Without it - a plain local
-# `docker build` - pip resolves the newest transitive set itself.
-COPY pyproject.toml constraints*.txt ./
-
 COPY --from=essentia /wheels /tmp/essentia-wheels
-COPY --from=libs /wheels /tmp/libs-wheels
 
-# beat-this depends on torch and torchaudio; from PyPI both resolve to the CUDA
-# build and the image grows by several gigabytes for GPU code that never runs.
-#
-# Used as --index-url for those two packages alone, not as --extra-index-url for
-# the whole manifest: pip has no index priority: every index it is given is one
-# flat namespace it picks the highest version from, so an --extra-index-url
-# covering the full install lets any name on this host outrank the PyPI release
-# of the same name. That is not hypothetical for this host - it also serves
-# jinja2, numpy, sympy, filelock, fsspec and setuptools. --no-deps keeps the
-# exclusive index down to the two wheels that actually have to come from here;
-# torch's own dependencies are ordinary PyPI packages and are resolved as such
-# by the manifest install below. The two requirement strings, version included,
-# are taken from pyproject.toml in the RUN below; this file carries no version.
-#
-# pyproject.toml's [[tool.uv.index]] pytorch-cpu / [tool.uv.sources] pair states
-# the same split for whoever resolves the manifest - the release workflow does,
-# and hands the result to this stage as constraints.txt.
-ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu
+# torch and torchaudio are locked as +cpu builds that only the PyTorch CPU index serves, because from PyPI
+# both resolve to the CUDA build. pip has no index priority, so that index is used for these two
+# requirements alone (the hashes of uv.lock decide), and PyPI serves everything else.
+ENV TORCH_CPU_INDEX=https://download.pytorch.org/whl/cpu \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# essentia is the one dependency pip never resolves here, and the explicit
-# exception to the pyproject.toml pins: the wheel comes from the essentia stage
-# (upstream master, one ESSENTIA_REF per release for all architectures) and is
-# installed first. Its requirement line is then dropped, so pip cannot pull the
-# PyPI wheel over it.
-#
-# A missing wheel is a hard error, not a fallback to PyPI: falling back is
-# exactly how the two architectures would silently drift apart again.
-#
-# The gillbates-* packages arrive as wheels from the libs stage (private git
-# tags, built in parallel with essentia); their requirement lines are dropped
-# below so pip cannot fetch them from git again, and the wheels are installed
-# in the same resolution as the rest of the manifest. pip compiles bytecode for
-# their stubs even with PYTHONDONTWRITEBYTECODE; it is removed again right after
-# the install, because the allowlist and the public cache scan treat it as a leak.
-RUN set -euo pipefail; \
+# Public dependencies install from the hashed export of uv.lock, wheels only. essentia is the locally built wheel of
+# the essentia stage (one ESSENTIA_REF per release); a missing wheel is a hard error, never a PyPI fallback. Its
+# runtime dependencies numpy, pyyaml and six are locked. The gillbates-* wheels are the ones CI tested, checked against
+# uv.lock; pip compiles bytecode for their stubs, which is removed because the allowlist and cache scan treat it as a leak.
+RUN --mount=type=bind,from=wheels,target=/tmp/libs-wheels \
+    --mount=type=bind,from=requirements,source=/requirements,target=/tmp/requirements \
+    --mount=type=bind,source=tools/private_wheels.py,target=/tmp/private_wheels.py \
+    --mount=type=bind,source=uv.lock,target=/tmp/uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=/tmp/pyproject.toml \
+    set -euo pipefail; \
     python -m venv "$VIRTUAL_ENV"; \
-    pinned=(); \
-    if [[ -f constraints.txt ]]; then \
-        echo "Installing against the versions resolved once for this release:"; \
-        cat constraints.txt; \
-        pinned=(--constraint constraints.txt); \
-    else \
-        echo "No constraints.txt in the build context - resolving the newest set here"; \
-    fi; \
-    pip install --upgrade "${pinned[@]}" pip; \
     shopt -s nullglob; \
     essentia_wheels=(/tmp/essentia-wheels/essentia-*.whl); \
     (( ${#essentia_wheels[@]} > 0 )) || \
@@ -251,35 +203,25 @@ RUN set -euo pipefail; \
     [[ -s /tmp/essentia-wheels/essentia.commit ]] || \
         { echo "essentia stage did not record the built commit" >&2; exit 1; }; \
     cp /tmp/essentia-wheels/essentia.commit "$VIRTUAL_ENV/.essentia-commit"; \
+    pip install --no-cache-dir --require-hashes --only-binary :all: --no-deps -r /tmp/requirements/public.txt; \
+    pip install --no-cache-dir --require-hashes --only-binary :all: --no-deps \
+        --index-url "$TORCH_CPU_INDEX" -r /tmp/requirements/torch.txt; \
     echo "Installing locally built essentia: ${essentia_wheels[*]}"; \
-    pip install --no-cache-dir "${pinned[@]}" "${essentia_wheels[@]}"; \
-    python -c 'import tomllib; print("\n".join(tomllib.load(open("pyproject.toml", "rb"))["project"]["dependencies"]))' \
-        > /tmp/requirements.txt; \
-    echo "essentia: keeping the locally built version, dropping its requirement"; \
-    sed -ri '/^essentia([[:space:]]*[<>=!~].*)?$/d' /tmp/requirements.txt; \
-    ! grep -qi '^essentia' /tmp/requirements.txt || \
-        { echo "essentia requirement survived the drop - pip would overwrite the local build" >&2; exit 1; }; \
-    sed -ri '/^gillbates-/Id' /tmp/requirements.txt; \
-    ! grep -qi '^gillbates-' /tmp/requirements.txt || \
-        { echo "a gillbates requirement survived the drop - pip would fetch it from git again" >&2; exit 1; }; \
-    libs_wheels=(/tmp/libs-wheels/gillbates_*.whl); \
+    pip install --no-cache-dir --no-deps "${essentia_wheels[@]}"; \
+    python /tmp/private_wheels.py --lock /tmp/uv.lock wheels /tmp/libs-wheels > /tmp/wheel-paths; \
+    python -c 'import pathlib,tomllib; names={r.split(" @ ",1)[0].replace("-","_") for r in tomllib.loads(pathlib.Path("/tmp/pyproject.toml").read_text())["project"]["dependencies"] if r.startswith("gillbates-")}; p=pathlib.Path("/tmp/wheel-paths"); paths=p.read_text().splitlines(); p.write_text("".join(w+"\n" for w in paths if pathlib.Path(w).name.split("-",1)[0] in names))'; \
+    mapfile -t libs_wheels < /tmp/wheel-paths; \
     (( ${#libs_wheels[@]} > 0 )) || \
-        { echo "no gillbates wheel came from the libs stage" >&2; exit 1; }; \
-    cat /tmp/requirements.txt; \
-    mapfile -t torch_specs < <(grep -iE '^(torch|torchaudio)([[:space:]]*[<>=!~;@[].*)?$' /tmp/requirements.txt); \
-    (( ${#torch_specs[@]} == 2 )) || \
-        { echo "expected exactly one torch and one torchaudio requirement in pyproject.toml, got: ${torch_specs[*]}" >&2; exit 1; }; \
-    echo "Installing ${torch_specs[*]} from ${TORCH_CPU_INDEX}"; \
-    pip install --no-cache-dir --index-url "$TORCH_CPU_INDEX" --no-deps \
-        "${pinned[@]}" "${torch_specs[@]}"; \
-    echo "Installing prebuilt: ${libs_wheels[*]}"; \
-    pip install --no-cache-dir "${pinned[@]}" -r /tmp/requirements.txt "${libs_wheels[@]}"; \
+        { echo "no gillbates wheel in the wheels build context" >&2; exit 1; }; \
+    pip install --no-cache-dir --no-deps "${libs_wheels[@]}"; \
+    pip check; \
+    ! pip list --format=freeze | grep -iE '^(nvidia|triton|cuda)' || \
+        { echo "a CUDA package was installed" >&2; exit 1; }; \
     find "$VIRTUAL_ENV" -type d -name __pycache__ -path '*/gillbates_*' -prune -exec rm -rf {} +; \
-    rm -f /tmp/requirements.txt; \
-    rm -rf /tmp/essentia-wheels /tmp/libs-wheels; \
-    python -c 'import gillbates_country_flags, gillbates_geoip, gillbates_lalal, gillbates_logging, gillbates_shutdown_handler'; \
-    python -c "from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
-    python -c 'import torch; assert torch.version.cuda is None, f"CUDA build selected: {torch.version.cuda}"; print("torch", torch.__version__, "(cpu)")'
+    python -c 'import importlib, pathlib, sys; [importlib.import_module(pathlib.Path(w).name.split("-", 1)[0]) for w in sys.argv[1:]]' "${libs_wheels[@]}"; \
+    rm -rf /tmp/essentia-wheels /tmp/wheel-paths; \
+    python -c "from gillbates_lalal_ai import LalalClient, LalalError, LalalUnavailableError, StemType, parse_minutes_left; LalalClient('build-test', max_download_bytes=lambda: 1024); assert parse_minutes_left({'minutes_left': 1.5}) == 1.5 and parse_minutes_left({'minutes_left': 0}) == 0.0; assert StemType.VOCALS.value == 'vocals'; assert issubclass(LalalUnavailableError, LalalError)"; \
+    python -c 'import torch; assert torch.version.cuda is None and torch.__version__.endswith("+cpu"), torch.__version__; print("torch", torch.__version__, "(cpu)")'
 
 # Bare versions ('2026.1.1'), not specifiers: empty means "whatever PyPI serves
 # today", which is the default and what the release workflow overrides with the
@@ -346,7 +288,7 @@ RUN set -euo pipefail; \
 # greatest"): the newest release reaches every build with no manual bump. It is
 # same-origin JavaScript served under script-src 'self', fetched over TLS from
 # unpkg with no checksum - an accepted trade for staying current (see
-# "Vendoring WaveSurfer" in docker/AGENTS.md).
+# "Fetching WaveSurfer" in docker/AGENTS.md).
 # unpkg's @latest alias redirects package.json to the resolved version;
 # that version is captured into /wavesurfer/version so app/utils/version.py can
 # report it without a rebuild changing what "current" means. The runtime stage
@@ -368,6 +310,7 @@ RUN set -euo pipefail; \
     test -s /wavesurfer/dist/wavesurfer.esm.js; \
     test -s /wavesurfer/dist/plugins/regions.esm.js; \
     printf '%s\n' "${resolved}" > /wavesurfer/version; \
+    python -c 'import hashlib,json,pathlib,re; p=json.loads(pathlib.Path("/tmp/wavesurfer-package.json").read_text()); v=p["version"]; n=p["name"]; n == "wavesurfer.js" and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) or exit("invalid WaveSurfer identity"); files=["wavesurfer.esm.js","plugins/regions.esm.js"]; record={"name":n,"version":v,"source_url":"https://unpkg.com/wavesurfer.js@"+v,"files":[{"path":f,"sha256":hashlib.sha256((pathlib.Path("/wavesurfer/dist")/f).read_bytes()).hexdigest()} for f in files]}; pathlib.Path("/wavesurfer/component.json").write_text(json.dumps(record)+"\n")'; \
     rm -f /tmp/wavesurfer-package.json
 
 FROM ${PYTHON_BASE} AS runtime
@@ -383,11 +326,16 @@ COPY docker/apt-no-distro-media.pref /etc/apt/preferences.d/no-distro-media
 
 RUN echo "APT cache: ${APT_CACHE_DATE}" && \
     apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    gosu \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/
+
+# gillbates-speedtest only runs the binary from this trusted location.
+COPY --from=librespeed --chmod=0755 /out/librespeed-cli /usr/local/bin/librespeed-cli
+COPY --from=librespeed --chmod=0444 /out/LICENSE /usr/share/doc/librespeed-cli/LICENSE
+COPY --from=librespeed --chmod=0444 /out/component.json /usr/share/fetchly/components/librespeed.json
+RUN librespeed-cli --version
 
 WORKDIR /app
 
@@ -398,6 +346,7 @@ COPY --from=builder /usr/local/bin/deno /usr/local/bin/deno
 ENV VIRTUAL_ENV=/venv \
     PATH="/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1
 
 RUN --mount=type=bind,source=docker/essentia_check.py,target=/tmp/essentia_check.py \
@@ -455,7 +404,7 @@ RUN useradd -u 1000 -m --no-log-init appuser
 # both trees into a second layer - ~6 MB per architecture re-shipped on every
 # push and pull for metadata alone. The symbolic form keeps the
 # old semantics exactly: regular files stay non-executable, directories stay
-# traversable, and appuser (the uid the entrypoint drops to) can read
+# traversable, and appuser (the uid the container runs as) can read
 # everything even when the local build context carried tighter umask modes.
 #
 # Symbolic --chmod needs Dockerfile frontend 1.14 or newer, which is why the
@@ -479,15 +428,16 @@ RUN test -s ./app/static/img/fetchly_watermark.png && \
         -frames:v 1 -f null -
 # app/utils/version.py reads [project] version straight out of pyproject.toml,
 # while BUILD_INFO is generated in the image so local builds leave no root file.
-COPY pyproject.toml ./
+COPY --chmod=a+r pyproject.toml ./
 RUN printf '%s\n' "${VCS_REF}" > /app/BUILD_INFO
-COPY CHANGELOG.md ./
+COPY --chmod=a+r CHANGELOG.md ./
 # The version of the WaveSurfer bundle the builder actually fetched, outside
 # app/static/ so it is never served. entrypoint.sh reads it at container start
 # and exports WAVESURFER_VERSION for app/utils/version.py to report, so the
 # Settings -> System tile tracks the build-time @latest fetch rather than a
 # stale committed pin.
-COPY --from=builder /wavesurfer/version /app/.wavesurfer_version
+COPY --from=builder --chmod=a+r /wavesurfer/version /app/.wavesurfer_version
+COPY --from=builder --chmod=0444 /wavesurfer/component.json /usr/share/fetchly/components/wavesurfer.json
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 
 RUN bash -n /entrypoint.sh && \
@@ -496,6 +446,8 @@ RUN bash -n /entrypoint.sh && \
 RUN mkdir -p /app/data/jobs /app/data/cookies && \
     chown -R appuser:appuser /app/data
 
+# Unprivileged from the first process on: the entrypoint changes no ownership.
+USER appuser
 ENV DATA_DIR=/app/data \
     HOST=0.0.0.0 \
     PORT=8000 \

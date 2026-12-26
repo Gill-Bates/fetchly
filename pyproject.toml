@@ -17,7 +17,7 @@ name = "fetchly"
 # at runtime, the release workflow validates the git tag against it, and
 # docker/Dockerfile copies this file into the image so the Settings page and
 # /api/updates report the same number the tag was cut from.
-version = "1.3.4"
+version = "2.0.0"
 description = "Self-hosted media downloader with BPM analysis and stem separation"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
@@ -44,7 +44,7 @@ classifiers = [
 # one explicit exception.
 #
 # essentia: the Docker builder compiles upstream master on every architecture
-# and drops this line before pip, because upstream publishes no linux/aarch64
+# and leaves this line out of its uv.lock export, because upstream publishes no linux/aarch64
 # wheel. The pin is the newest wheel outside the image, x86_64 only.
 #
 # beat-this pulls in torch and torchaudio. Both must come from PyTorch's CPU
@@ -64,25 +64,31 @@ classifiers = [
 # TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
 # wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
 dependencies = [
+    "gillbates-auth-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-auth-toolkit-v0.3.3#subdirectory=packages/auth-toolkit",
+    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.6.3#subdirectory=packages/country-flags",
+    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.17.0#subdirectory=packages/geoip",
+    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.5#subdirectory=packages/github-release-checker",
+    "gillbates-lalal-ai @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-ai-v0.1.2#subdirectory=packages/lalal-ai",
+    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.5#subdirectory=packages/logging",
+    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.15.3#subdirectory=packages/shutdown-handler",
+    "gillbates-speedtest @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-speedtest-v0.16.2#subdirectory=packages/speedtest",
+    "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.3#subdirectory=packages/sqlite-toolkit",
+    "gillbates-watchdog @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-watchdog-v0.2.1#subdirectory=packages/watchdog",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
-    "fastapi==0.168.1",
-    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.2.0#subdirectory=packages/country-flags",
-    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.12.0#subdirectory=packages/geoip",
-    "gillbates-lalal @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-v0.1.0#subdirectory=packages/lalal",
-    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.11.1#subdirectory=packages/logging",
-    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.11.0#subdirectory=packages/shutdown-handler",
+    "fastapi==0.168.5",
     "gunicorn==27.0.1",
-    "httpx==0.29.0",
+    "httpx2==2.18.2",
+    "itsdangerous==2.2.0",
     "jinja2==3.1.6",
-    "markdown==3.11.4",
+    "markdown==3.11.5",
     "markupsafe==3.0.4",
     "nh3==0.3.8",
     "numpy==2.5.5",
     "pydantic==2.14.4",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.37",
     "soundfile==0.14.0",
-    "starlette==1.10.0",
+    "starlette==1.11.2",
     "torch==2.16.0",
     "torchaudio==2.11.1",
     "uvicorn[standard]==0.58.0",
@@ -97,10 +103,16 @@ dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 docs = [
-    "zensical==0.1.6",
+    "zensical==0.1.8",
+]
+
+[dependency-groups]
+# User-approved temporary commit pin until the producer publishes the toolkit release tag.
+ci = [
+    "gillbates-ci-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@59d79eb1bb9bfa3db8da5821d25f954505b826ee#subdirectory=packages/ci-toolkit",
 ]
 
 [project.urls]
@@ -137,8 +149,7 @@ exclude = ["app.static*", "app.templates*"]
 # no longer describe the image it constrains.
 #
 # This mirrors the Dockerfile exactly: torch and torchaudio with --index-url and
-# --no-deps, everything else from PyPI. The release workflow compiles this
-# manifest, so it resolves against the same split.
+# --no-deps, everything else from PyPI. uv.lock resolves against the same split.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
@@ -147,6 +158,11 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 torchaudio = [{ index = "pytorch-cpu" }]
+
+# uv.lock covers Linux (x86_64 and aarch64), not macOS or Windows. essentia has no aarch64
+# wheel, so an aarch64 export must leave it out; docker/Dockerfile builds it from source.
+[tool.uv]
+environments = ["sys_platform == 'linux'"]
 
 # --------------------------------------------------------------------------- #
 # Ruff - lint + format for every Python file in the repo
@@ -236,7 +252,7 @@ ignore = [
     "RUF001",
     "RUF002",
     "RUF003",
-    # `timeout` as a keyword-only arg on async helpers mirrors httpx's own API.
+    # `timeout` as a keyword-only arg on async helpers mirrors httpx2's own API.
     "ASYNC109",
     # These validators raise ValueError for both wrong type and wrong value on
     # purpose: callers handle one exception, and the message says which it was.
@@ -321,9 +337,6 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     "error::DeprecationWarning:app.*",
     "error::DeprecationWarning:middleware.*",
-    # Starlette's TestClient warns that it prefers httpx2 over httpx. The app itself
-    # depends on httpx, so the test-only notice is not actionable here.
-    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
 ]
 markers = [
     "slow: exercises real subprocesses (ffmpeg, essentia) and is not fast",

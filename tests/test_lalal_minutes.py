@@ -2,6 +2,7 @@
 #
 # tests/test_lalal_minutes.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The Lalal.ai balance: read from the validation call, cached, and reported."""
@@ -9,8 +10,8 @@
 from typing import Any, Self
 from unittest.mock import patch
 
-import httpx
-from gillbates_lalal import LalalError
+import httpx2
+from gillbates_lalal_ai import LalalError
 
 from app.utils import db
 from tests._support import WebAppTestCase
@@ -46,7 +47,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         FakeLalalClient.calls = 0
         FakeLalalClient.quota = {"minutes_left": 261.5}
         FakeLalalClient.error = None
-        client_patcher = patch("gillbates_lalal.LalalClient", FakeLalalClient)
+        client_patcher = patch("gillbates_lalal_ai.LalalClient", FakeLalalClient)
         client_patcher.start()
         self.addCleanup(client_patcher.stop)
 
@@ -100,7 +101,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         # A DNS/timeout failure is not a statement about the credential; caching
         # "invalid" for the whole TTL would falsely disconnect a working account.
         self._status()
-        FakeLalalClient.error = httpx.ConnectError("name resolution failed")
+        FakeLalalClient.error = httpx2.ConnectError("name resolution failed")
 
         payload = self._status(force_refresh=True)
         self.assertTrue(payload["token_valid"])
@@ -117,7 +118,7 @@ class LalalStatusMinutesTests(WebAppTestCase):
         self.assertEqual(payload["remaining_minutes"], 261.5)
 
     def test_a_source_without_a_balance_reports_unknown(self) -> None:
-        FakeLalalClient.quota = {"mode": "web_session"}
+        FakeLalalClient.quota = {}
         payload = self._status()
         self.assertTrue(payload["token_valid"])
         self.assertIsNone(payload["remaining_minutes"])
@@ -160,7 +161,7 @@ class LalalActivationKeyMinutesTests(WebAppTestCase):
         FakeLalalClient.calls = 0
         FakeLalalClient.quota = {"minutes_left": 42.0}
         FakeLalalClient.error = None
-        client_patcher = patch("gillbates_lalal.LalalClient", FakeLalalClient)
+        client_patcher = patch("gillbates_lalal_ai.LalalClient", FakeLalalClient)
         client_patcher.start()
         self.addCleanup(client_patcher.stop)
 
@@ -194,7 +195,7 @@ class LalalActivationKeyMinutesTests(WebAppTestCase):
 
     def test_a_new_key_does_not_inherit_the_previous_balance(self) -> None:
         self._save_key("key-123")
-        FakeLalalClient.quota = {"mode": "web_session"}
+        FakeLalalClient.quota = {}
 
         self._save_key("key-456")
         self.assertEqual(db.get_settings()["lalalaai_minutes_left"], -1)

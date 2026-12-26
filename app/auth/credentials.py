@@ -2,6 +2,7 @@
 #
 # app/auth/credentials.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Validation for the single admin account stored in settings.

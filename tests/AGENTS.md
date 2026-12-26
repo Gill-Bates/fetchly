@@ -2,7 +2,7 @@
 
 # tests/ — Test Suites
 
-**Purpose:** Backend tests (pytest running unittest-style classes) and frontend tests (`node:test`), covering auth, cookies, BPM, watermarking, database behavior, API contracts, worker hardening, UI contracts and accessibility.
+**Purpose:** Backend tests (pytest running mostly unittest-style classes, with pytest functions for tooling) and frontend tests (`node:test`), covering auth, cookies, BPM, watermarking, database behavior, API contracts, worker hardening, UI contracts and accessibility.
 
 ## Key Files
 
@@ -14,18 +14,21 @@
 | `test_csrf.py` | The double-submit CSRF token check and the additive Sec-Fetch-Site/Origin/Referer cross-site rejection |
 | `test_cookie_files.py`, `test_cookie_import.py`, `test_cookie_routes.py`, `test_cookie_status.py` | Netscape parsing, header/cURL/JSON import (including request-target handling, `RequestTargetTests`), per-platform storage, routes, usability reporting |
 | `test_bpm_beat_this.py`, `test_bpm_naming.py`, `test_bpm_normalization.py` | Tempo detection, the `_94bpm` tag folded into download filenames, octave/half-time normalization, and rejection of non-finite or sub-1 BPM values |
-| `test_mp3_tags.py` | MP3 ID3 tags: cover (`attached_pic`, both edges ≤ 1280 px), Fetchly comment and `TBPM`; no thumbnail, no usable tempo, tagging failure never fails serving, filename and audio hash unchanged. Real-ffmpeg tests are `@pytest.mark.slow` |
+| `test_mp3_tags.py` | MP3 ID3 tags: cover (`attached_pic`, both edges <= 1280 px), Fetchly comment and `TBPM`; no thumbnail, no usable tempo, tagging failure never fails serving, filename and audio hash unchanged. Repeated cancellation waits for process reaping and offloaded file work before temp cleanup; unknown exit codes fail closed and probe paths cannot become options or protocols. Real-ffmpeg tests are `@pytest.mark.slow` |
 | `test_watermark.py`, `test_watermark_logo.py` | FFmpeg compositing and uploaded-logo validation |
-| `test_output_modes.py` | The three `download_output_mode` values: format selection, the post-download pass, and the watermark interaction |
+| `test_output_modes.py` | Format selection, post-download processing, and watermark interaction for `download_output_mode` |
 | `test_db_job_statuses.py` | Job status transitions and the valid status set |
 | `test_worker_hardening.py` | Worker resilience: failure handling, cancellation, recovery, the actionable message for login-gated sources (`AuthRequiredError`), the auth-error classifier (`AuthRequiredClassifierTests`) and the `cookies_configured` report |
 | `test_active_jobs_reload.py` | A reloaded dashboard finds running jobs again (`list_active_jobs()`, including history-disabled jobs) with their last live progress |
 | `test_updates.py` | Update check: per-component status (current/available/unknown) and `reason`, ffmpeg build comparison within the installed series, large release payloads, request headers, calendar/`v` version parsing, per-component isolation and timeout, short negative cache with failed-only retry |
 | `test_runtime_settings.py` | Settings persistence |
-| `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated |
+| `test_speedtest.py` | Speedtest switches, stored results and endpoints; manual lease cleanup, explicit crash/cancellation state and scheduled retry after settings-read failure |
+| `test_private_wheels.py` | Unchanged shared `tools/private_wheels.py` against `uv.lock`, equal Python bases, and Fetchly consumer smoke: exact optional exclusions, required-module failures and empty/optional-only trees; pytest functions with fixtures |
+| `test_pyproject_deps.py` | The requirements export of `tools/pyproject-deps.py` |
+| `test_db_schema.py` | A fresh database has the complete schema; re-running `init_db()` changes nothing; no schema version is stamped; an existing database with missing columns raises `DatabaseSchemaError` without being modified, extra columns/tables are tolerated; database/sidecar symlinks rejected without changing targets and existing file permissions repaired to owner-only |
 | `test_job_paths.py` | The central per-job path helper: `jobs_dir()` is `DATA_DIR/jobs`, `job_dir()` resolves to `DATA_DIR/jobs/<uuid>` with the id UUID-validated and canonicalized, traversal and non-UUID names rejected, and both track the `DATA_DIR` env var |
 | `test_host_stats.py` | Host metrics parsing |
-| `test_changelog.py`, `test_version_source.py` | Changelog rendering; version source, the exact `==` pin rule for direct dependencies, the WaveSurfer version detection (env, then pin file) and that the container build generates `BUILD_INFO` from `VCS_REF` instead of copying it from the context |
+| `test_changelog.py`, `test_version_source.py` | Changelog rendering; version source, exact direct-dependency pins, WaveSurfer version detection and generated `BUILD_INFO`; startup banner release notice and failed-lookup behavior |
 | `test_duration.py`, `test_job_duration.py` | Duration parsing and job duration reporting; trim-request bounds (`TrimRequestBoundsTests`) and the stats cache clock (`StatsCacheClockTests`) |
 | `test_lalal_minutes.py`, `test_lalal_policy.py`, `test_lalal_route_safety.py` | Lalal.ai quota (a balance of 0 stays distinct from unknown), policy guards, route safety (credential validation, duration guard, cleanup after finalize) |
 | `test_platform_urls.py` | Platform URL validation edge cases in `app/utils/platform.py`: Facebook Story links, YouTube Shorts |
@@ -36,21 +39,23 @@
 | `test_csp_wavesurfer.py` | CSP compatibility with the vendored WaveSurfer bundle |
 | `test_template_filters.py` | Custom Jinja2 filters |
 | `test_mobile_settings_layout.py` | Settings page layout on a mobile viewport |
-| `test_status_mapping_parity.py` | Backend status vocabulary vs. the frontend mirror in `static/js/config.js` |
+| `test_status_mapping_parity.py` | Backend status vocabulary and the contract served to the frontend |
 | `test_gunicorn_logging.py` | Custom Gunicorn logger |
 | `test_stat_tile_captions.py` | Short captions on the Settings → System stat tiles |
 | `test_assets.py` | Content-hash cache busting for `/static` assets: the `?v=` token is derived from the file, the URL it decorates resolves, and the token changes when the file does |
 | `test_share_links.py` | Share-token entropy (≥128 bits), per-job distinctness, and what the redeem regex accepts — including shorter legacy tokens |
-| `test_rate_limit_client_ip.py` | Client-IP resolution behind a trusted proxy: forwarded chains, bracketed IPv6, and malformed entries falling back to the socket peer |
+| `test_rate_limit_client_ip.py` | Client-IP resolution behind trusted proxies: repeated forwarded headers, right-to-left trust boundaries, bracketed and IPv4-mapped IPv6; malformed trusted suffixes fall back to the socket peer |
 | `test_rate_limiter.py` | The sliding-window limiter: no boundary burst, rejections not recorded, per-route budgets, LRU eviction under key flood, also of a key whose window is still active (no lockout of new clients), IPv6 /64 sharing, spoofed `X-Forwarded-For` cannot hit a victim's bucket, and the exact set of rate-limited routes |
 | `test_audio_source_header.py` | `X-Audio-Quality` on `/audio-source/{job_id}` reports storage provenance, not codec quality |
 | `test_analysis_worker.py` | Analysis submission: what a completed analysis writes back, and staying responsive while waiting on the child process |
 | `test_governor_semaphores.py` | `SharedSemaphore`: one budget per workload across worker threads and the event loop, cancellation safety, and the `*_sync` accessors returning the same object |
 | `test_worker_cancel_retry_race.py` | The worker's terminal writebacks are conditional, so a stale cancel cannot land on a row a retry already moved |
-| `test_release_tag_order.py` | The version-ordering function lifted out of `.github/workflows/docker-build.yml`: architecture fragments are not versions, prereleases sort below their release, numeric parts compare as numbers, longer versions are not truncated into equality; `latest` compares stable releases only (a higher RC does not block it); `verify_manifest.py` checks every index entry against the built digests (swapped, missing, duplicate, identical); `prune_replaced.py` deletes only digests no tag reaches any more (replaced indexes and their children go, shared and current ones stay, an invalid digest deletes nothing); `trivy_summary.py` rates a Trivy report once for job summary and release notes (missing, invalid or non-Trivy JSON is UNKNOWN, a missing `Results` key is clean only with a valid header). A mis-ordered comparison moves `latest` and releases the tag-pruning job, so the failure mode is destructive. |
+| `test_release_tag_order.py` | Version ordering: architecture fragments are not versions, prereleases sort below their release, numeric parts compare as numbers, and longer versions are not truncated into equality; `latest` compares stable releases only (a higher RC does not block it). `prune_replaced.py` retains replaced indexes and children, shared and current objects, and rejects invalid recorded digests without deleting anything. |
+| `test_release_publish.py` | `.github/scripts/release_publish.py`: the push refuses a tag that no longer names the scanned image ID and records the one digest the push reports; the index is verified against the matrix platforms and digest files. Publication writes and verifies only the run-specific candidate. Promotion refuses a conflicting version digest, is idempotent for an equal digest, uses fresh release ordering and recorded alias state for `latest`, and verifies the rollback index and its children. |
+| `test_trivy_report.py` | `.github/scripts/trivy_report.py`: a report counts only with proof of coverage (expected classes with packages, the scanned artifact); fixable CRITICAL/HIGH without an unexpired `.trivyignore` entry block, unfixed ones are counted only; a missing, malformed or foreign report is a scanner failure (exit 2), never a clean scan. |
 | `test_private_package_checks.py` | The allowlist for the private `gillbates-*` packages (compiled, stripped modules and re-export stubs only) and the registry cache layer scan: sources, bytecode and checkouts are flagged, compiled modules and public files pass |
 | `test_session_lifetime.py` | The absolute session lifetime (`session_max_days`): default and range clamping, expiry at the exact boundary, and that the cookie's `Max-Age` never outlives the server-side check; sliding-refresh races and ordering (`SessionRefreshRaceTests`, `SessionRefreshOrderingTests`) |
-| `test_client_ip_geoip.py` | Client-IP-to-GeoIP resolution backing the job detail "requester" tile |
+| `test_client_ip_geoip.py` | Client-IP-to-GeoIP resolution backing the job detail "requester" tile; updater cancellation closes database readers |
 | `test_memory_backpressure.py` | Governor memory-threshold backpressure |
 | `test_metadata_executor_isolation.py` | A metadata lookup that outlives its `asyncio.wait_for()` timeout keeps running on a dedicated executor instead of starving the shared default one |
 | `test_sse_events.py` | SSE subscriber lifecycle: registration must not outlive an abandoned stream, the connection cap is reserved atomically and its slot is released on every termination path, and abandoned per-job requests leave no dictionary entry |
@@ -60,19 +65,19 @@
 | `test_retry_queued_cancel.py` | A retry after a cancel of a still-queued job does not enqueue the job twice |
 | `test_thumbnail_fallback_bound.py` | The yt-dlp thumbnail fallback never exceeds its concurrency budget, answers `503` when saturated, and keeps its slot until the subprocess ends |
 
-60 Python test files in total.
+Discover Python test owners with `tests/test_*.py`; do not maintain a static file count.
 
 ## Subdirectories
 
 | Directory | Purpose |
 | --- | --- |
-| `js/` | 23 `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
+| `js/` | `node:test` suites (`*.test.mjs`): UI contracts, accessibility, layout stability, device profiles, console severity, network findings, audit result summaries, element-id contracts, toast/modal/CSRF/redirect safety, media URL validation |
 | `js/helpers/` | `fake-dom.mjs` — the shared fake DOM |
 
 ## For AI Agents
 
 ### Working on Backend Tests
-These are **unittest-style classes executed by pytest**. There are no pytest fixtures anywhere in the suite — no `db_session`, no `client`, no `@pytest.fixture` in `conftest.py`.
+Most backend tests are **unittest-style classes executed by pytest**. Tooling owners such as `test_private_wheels.py` use pytest functions with built-in fixtures (`tmp_path`, `monkeypatch`, `capsys`) and parametrization. Follow the existing owner; `conftest.py` defines no fixtures, so database and TestClient setup use the base classes below, not assumed `db_session` or `client` fixtures.
 
 - **New test file:** `test_<subject>.py` in `tests/`
 - **Needs an isolated database:** subclass `IsolatedDbTestCase` from `tests/_support.py`
@@ -124,7 +129,7 @@ test("renders the empty state", () => {
 - **Regression:** add a test for every bug fix
 
 ### Common Patterns
-- **Assertions:** `self.assertEqual(...)` in Python, `assert.equal(...)` in JavaScript
+- **Assertions:** `self.assertEqual(...)` in Python unittest classes, plain `assert`/`pytest.raises` in pytest functions, `assert.equal(...)` in JavaScript
 - **Job statuses in assertions:** use real values — `done`, `analysis_done`, `error`, `cancelled`, `queued`, `downloading`, `processing`, `transcoding`, `analysis`. There is no `completed` or `failed`.
 - **Temp files:** `tempfile` / `tmp_path`; `IsolatedDbTestCase` handles database isolation including the `db._database_path_prepared` memoization gotcha
 - **Naming:** `test_<feature>_<scenario>`
@@ -137,11 +142,18 @@ test("renders the empty state", () => {
 
 ### External
 - **Python:** pytest, pytest-asyncio, pytest-cov (exact pins in `[project.optional-dependencies] dev`), `unittest.mock`
-- **JavaScript:** Node.js built-ins only — `node:test`, `node:assert/strict`. The `tests/js/` suites have no npm dependencies of their own; axe-core and Playwright belong to `tools/ui-lint/`.
+- **JavaScript:** `node:test` and `node:assert/strict` run the suites. Some suites import `tools/ui-lint` runners and device profiles, which import Playwright and other audit packages. Install both the root packages and the separate `tools/ui-lint` packages. The Node suite does not launch browsers; the runtime audit is separate.
 
 ## Manual
 
 ### Running Tests
+After the Python setup in [Development Setup](../docs/development/setup.md), install both JavaScript package sets once:
+
+```bash
+npm ci
+npm ci --prefix tools/ui-lint
+```
+
 ```bash
 pytest                         # all Python tests
 npm test                       # all JavaScript tests
@@ -175,7 +187,7 @@ pytest tests/test_worker_hardening.py --pdb
 
 ---
 
-**Last Updated:** 2026-11-17  
-**Python:** pytest runner, unittest-style classes, no fixtures  
+**Last Updated:** 2026-12-25\
+**Python:** pytest runner, mostly unittest-style classes, pytest-function fixtures where needed\
 **JavaScript:** `node:test` + `node:assert/strict`  
-**Counts:** 60 Python files, 23 JavaScript files
+**Discovery:** `tests/test_*.py`, `tests/js/*.test.mjs`

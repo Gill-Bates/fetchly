@@ -2,6 +2,7 @@
 #
 # tests/test_share_links.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Share-link tokens: entropy, reuse, and what the redeem route accepts."""

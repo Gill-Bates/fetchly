@@ -2,6 +2,7 @@
 #
 # tests/test_version_source.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """pyproject.toml is the single source of truth for the release version.
@@ -10,15 +11,19 @@ A regression that reintroduced a second version file, or fell back to "dev",
 would ship mislabelled images.
 """
 
+import io
 import os
 import tomllib
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import gillbates_github_release_checker as release_checker
 from packaging.requirements import Requirement
 from packaging.version import Version
 
+from app.utils import banner
 from app.utils import version as version_module
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +42,30 @@ def _pyproject() -> dict:
 
 
 class VersionSourceTests(unittest.TestCase):
+    def test_startup_banner_prints_a_newer_release_notice(self) -> None:
+        result = release_checker.ReleaseStatus(
+            release_checker.ReleaseState.NEWER, "Gill-Bates/fetchly", "2.0.0", "2.0.1"
+        )
+        output = io.StringIO()
+        with (
+            mock.patch.object(banner, "VERSION", "2.0.0"),
+            mock.patch.object(release_checker, "release_status", return_value=result) as check,
+            redirect_stdout(output),
+        ):
+            banner.print_banner()
+        self.assertEqual(check.call_args.args, ("2.0.0", "Gill-Bates/fetchly"))
+        self.assertIn("A new version is available: v2.0.1", output.getvalue())
+        self.assertIn("running: v2.0.0", output.getvalue())
+
+    def test_failed_release_lookup_keeps_the_banner_without_a_false_success_notice(self) -> None:
+        output = io.StringIO()
+        result = release_checker.ReleaseStatus(release_checker.ReleaseState.FAILED, "Gill-Bates/fetchly", "2.0.0")
+        with mock.patch.object(release_checker, "release_status", return_value=result), redirect_stdout(output):
+            banner.print_banner()
+        self.assertIn("Multi-platform video downloader", output.getvalue())
+        self.assertNotIn("Your version is up to date", output.getvalue())
+        self.assertNotIn("A new version is available", output.getvalue())
+
     def test_get_version_matches_pyproject(self) -> None:
         version_module.get_version.cache_clear()
         self.assertEqual(version_module.get_version(), _pyproject()["project"]["version"])
@@ -84,7 +113,12 @@ class VersionSourceTests(unittest.TestCase):
         # pyproject.toml is the only source of permanent Python versions: a range
         # would let two builds of one release differ. gillbates-* are pinned by
         # release tag, checked separately.
-        requirements = [*_pyproject()["project"]["dependencies"], *_extras()["dev"], *_extras()["docs"]]
+        requirements = [
+            *_pyproject()["project"]["dependencies"],
+            *_extras()["dev"],
+            *_extras()["docs"],
+            *[raw for group in _pyproject().get("dependency-groups", {}).values() for raw in group],
+        ]
         for raw in requirements:
             requirement = Requirement(raw)
             if requirement.name.startswith("gillbates-"):
@@ -113,7 +147,7 @@ class VersionSourceTests(unittest.TestCase):
         # A tag reference is the pin for these packages; the release resolution drops their
         # resolved commit from constraints.txt, so a branch reference would float unnoticed.
         direct = [r for r in _pyproject()["project"]["dependencies"] if Requirement(r).name.startswith("gillbates-")]
-        self.assertEqual(len(direct), 5)
+        self.assertEqual(len(direct), 10)
         for requirement in direct:
             with self.subTest(dependency=requirement):
                 name = Requirement(requirement).name
@@ -123,6 +157,20 @@ class VersionSourceTests(unittest.TestCase):
                     rf"^{name} @ git\+https://github\.com/Gill-Bates/python-libraries\.git"
                     rf"@{name}-v\d+\.\d+\.\d+#subdirectory=packages/{package}$",
                 )
+
+    def test_ci_toolkit_has_only_the_approved_ci_only_commit_exception(self) -> None:
+        project = _pyproject()
+        expected = (
+            "gillbates-ci-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git"
+            "@59d79eb1bb9bfa3db8da5821d25f954505b826ee#subdirectory=packages/ci-toolkit"
+        )
+        self.assertEqual(project["dependency-groups"]["ci"], [expected])
+        self.assertFalse(
+            any(Requirement(raw).name == "gillbates-ci-toolkit" for raw in project["project"]["dependencies"])
+        )
+        self.assertFalse(
+            any(Requirement(raw).name == "gillbates-ci-toolkit" for group in _extras().values() for raw in group)
+        )
 
     def test_torch_packages_are_bound_to_the_cpu_index(self) -> None:
         # The CPU wheel index is not a torch-only host: it also serves jinja2,
@@ -193,3 +241,28 @@ class WavesurferVersionTests(unittest.TestCase):
             mock.patch.object(version_module, "_read_file", return_value="<html>nope</html>"),
         ):
             self.assertEqual(version_module.get_wavesurfer_version(), "unavailable")
+
+
+class LibrespeedVersionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        version_module.get_librespeed_version.cache_clear()
+        self.addCleanup(version_module.get_librespeed_version.cache_clear)
+
+    def test_reads_and_caches_the_installed_cli_version(self) -> None:
+        with mock.patch.object(version_module.subprocess, "run") as run:
+            run.return_value.stdout = (
+                "librespeed-cli v1.0.15 (built on 2026-11-17)\nhttps://github.com/librespeed/speedtest-cli"
+            )
+            self.assertEqual(version_module.get_librespeed_version(), "1.0.15")
+            self.assertEqual(version_module.get_librespeed_version(), "1.0.15")
+        run.assert_called_once_with(
+            ["librespeed-cli", "--version"], check=True, capture_output=True, text=True, timeout=3
+        )
+
+    def test_missing_cli_and_unrecognized_output_are_unavailable(self) -> None:
+        with mock.patch.object(version_module.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(version_module.get_librespeed_version(), "unavailable")
+        version_module.get_librespeed_version.cache_clear()
+        with mock.patch.object(version_module.subprocess, "run") as run:
+            run.return_value.stdout = "unrecognized version output"
+            self.assertEqual(version_module.get_librespeed_version(), "unavailable")

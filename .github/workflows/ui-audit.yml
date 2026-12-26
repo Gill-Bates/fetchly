@@ -1,5 +1,6 @@
 #
 # .github/workflows/ui-audit.yml
+# Purpose: report browser UI findings; related workflows: ci.yml, wheels.yml.
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 #
 # The browser half of the UI audit: visual drift, layout stability, touch
@@ -49,26 +50,76 @@ on:
       - 'app/utils/assets.py'
       - 'app/utils/template_filters.py'
       - 'tools/ui-lint/**'
-      - 'tools/pyproject-deps.py'
+      - 'tools/private_wheels.py'
+      - 'uv.lock'
       - 'package.json'
       - 'run.py'
       - 'pyproject.toml'
       - '.github/workflows/ui-audit.yml'
+      - '.github/workflows/wheels.yml'
+      - '.github/scripts/ui-*'
+      - '.github/scripts/ci-install-dependencies.sh'
+      - '.github/scripts/ci-workflow-lint.sh'
+      - '.github/scripts/private_wheel_consumer.py'
+      - '.github/scripts/ci_output.py'
+      - '.github/scripts/release-shell-*'
+      - '.github/audio-packages.txt'
+      - '.github/action.yml'
+      - 'docker/Dockerfile.wheels'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-audit-${{ github.ref }}
-  cancel-in-progress: true
+  group: ui-audit-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cheap:
+    name: Workflow lint and security
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Bootstrap agent
+        uses: $/.github
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Workflow lint
+        run: bash .github/scripts/ci-workflow-lint.sh
+      - name: Workflow security
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: '1.33.1'
+          inputs: .github/workflows
+          strict-collection: true
+          advanced-security: false
+          annotations: true
+          online-audits: false
+
+  # Only the amd64 wheels are needed: the audit runs on one runner and ships nothing.
+  wheels:
+    name: Wheels
+    needs: cheap
+    # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: $/.github/workflows/wheels.yml
+    with:
+      platforms: '[{"arch":"amd64"}]'
+    permissions:
+      contents: read
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
   audit:
     name: Playwright UI audit
-    # Fork pull requests get no repository secrets, so the private git dependencies cannot be installed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    # Named, not ubuntu-latest, and on 26.04 ahead of the migration
-    # (actions/runner-images#14748). The pixel comparison in
+    needs: wheels
+    # Named, not a moving label (actions/runner-images#14748). The pixel comparison in
     # tools/ui-lint/lib/browser-utils.mjs diffs two screenshots taken in the
     # same run against each other rather than against committed baselines, and
     # Playwright installs its own browsers, so the host's font stack cannot
@@ -92,18 +143,32 @@ jobs:
       # layout-settle and screenshot-pair checks need to stay meaningful.
       UI_LINT_BROWSER_CONCURRENCY: '2'
       UI_LINT_DEVICE_CONCURRENCY: '1'
-      AUDIT_OUTPUT_DIR: ${{ github.workspace }}/ui-audit-out
-      AUDIT_LOG: ${{ github.workspace }}/ui-audit-out/audit.log
-      SERVER_LOG: ${{ github.workspace }}/ui-audit-out/server.log
+      UI_LINT_AXE_FAIL_ON: serious
 
     steps:
+      - name: Bootstrap agent
+        uses: $/.github
+        with:
+          tools: git,bash,node,npm
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The runner context is available in step env, not workflow or job env.
+      - name: Configure temporary directories
+        env:
+          AUDIT_OUTPUT_DIR: ${{ runner.temp }}/ui-audit-out
+          AUDIT_LOG: ${{ runner.temp }}/ui-audit-out/audit.log
+          SERVER_LOG: ${{ runner.temp }}/ui-audit-out/server.log
+          DATA_DIR: ${{ runner.temp }}/ui-audit-data
+        run: |
+          set -euo pipefail
+          printf '%s\n' "AUDIT_OUTPUT_DIR=$AUDIT_OUTPUT_DIR" "AUDIT_LOG=$AUDIT_LOG" \
+            "SERVER_LOG=$SERVER_LOG" "DATA_DIR=$DATA_DIR" >> "$GITHUB_ENV"
+
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           # Matches ARG PYTHON_BASE=python:3.14-slim in docker/Dockerfile and
           # requires-python in pyproject.toml.
@@ -112,30 +177,35 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: tools/ui-lint/package-lock.json
 
-      # The web profile drops the gigabytes of audio toolchain, which no page the audit opens touches.
+      - name: Download wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-amd64
+          path: ${{ runner.temp }}/wheel-artifact
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      # No page the audit opens touches the audio toolchain, so it and the packages only it needs are
+      # left out of the export; `pip check` fails when that list no longer matches uv.lock. The
+      # gillbates-* packages come from the verified wheels: no git, no token.
       - name: Install Python dependencies
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret (not available to pull requests from forks)}"
-          # The empty first helper resets any runner helper; the token helper is scoped to the
-          # python-libraries URL (useHttpPath makes git match the path, as in docker/Dockerfile).
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          export GIT_CONFIG_KEY_1=credential.https://github.com/Gill-Bates/python-libraries.git.helper
-          # shellcheck disable=SC2016 # expanded by git's helper shell at call time, not here
-          export GIT_CONFIG_VALUE_1='!f() { echo username=x-access-token; echo "password=${RELEASE_TOKEN}"; }; f'
-          export GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true
-          python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile web > requirements-audit.txt
-          cat requirements-audit.txt
-          pip install -r requirements-audit.txt
+          ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
+          INSTALL_PROFILE: web
+        run: bash .github/scripts/ci-install-dependencies.sh
+
+      - name: Require compiled CI toolkit
+        run: python .github/scripts/ci-toolkit.py
 
       # app/main.py:_check_dependencies() aborts the lifespan when yt-dlp or
       # ffmpeg is missing from PATH, so the server would never come up without
@@ -143,13 +213,7 @@ jobs:
       # purpose: pyproject.toml deliberately leaves yt-dlp out and the image
       # installs it the same way.
       - name: Install runtime binaries
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          pip install yt-dlp
-          ffmpeg -version | head -1
-          yt-dlp --version
+        run: bash .github/scripts/ui-install-runtime.sh
 
       - name: Install ui-lint toolchain
         env:
@@ -163,7 +227,7 @@ jobs:
         run: echo "engines=${UI_LINT_BROWSERS//,/-}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright engines
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           # The lockfile hash pins the engine revisions; the engine list keeps a
@@ -174,12 +238,7 @@ jobs:
       # apt packages, not part of the cache above, so this step runs either way
       # and only the download is skipped on a cache hit.
       - name: Install Playwright engines
-        run: |
-          set -euo pipefail
-          engines="$(printf '%s' "$UI_LINT_BROWSERS" | tr ',' ' ')"
-          echo "installing engines: ${engines}"
-          # shellcheck disable=SC2086
-          npm --prefix tools/ui-lint exec -- playwright install --with-deps $engines
+        run: bash .github/scripts/ui-install-browsers.sh
 
       # Bound to 127.0.0.1: the audit runs on the same runner and nothing else
       # should reach this instance. The secret key is generated per run and
@@ -190,41 +249,13 @@ jobs:
       # state, and the job-detail and trim views report SKIP because there is
       # no job to open. Those are exactly the views a CI run cannot cover.
       - name: Start application
-        run: |
-          set -euo pipefail
-          mkdir -p "$AUDIT_OUTPUT_DIR"
-          FETCHLY_SECRET_KEY="$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
-          export FETCHLY_SECRET_KEY
-          export HOST=127.0.0.1
-          export PORT=8000
-          export LOG_LEVEL=INFO
-          export TZ=UTC
-          export NO_COLOR=1
-          nohup python run.py > "$SERVER_LOG" 2>&1 &
-          echo "server pid: $!"
-
-          for _ in $(seq 1 60); do
-            status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8000/login || true)"
-            # 200 = login page, 303 = redirect to the dashboard because
-            # authentication is not configured. Both mean the app is serving.
-            if [ "$status" = '200' ] || [ "$status" = '303' ]; then
-              echo "application is up (HTTP ${status})"
-              exit 0
-            fi
-            sleep 1
-          done
-
-          echo 'ERROR: application did not become reachable within 60s' >&2
-          cat "$SERVER_LOG" >&2
-          exit 1
+        run: bash .github/scripts/ui-start-application.sh
 
       - name: Run UI audit
         env:
           UI_LINT_BASE_URL: http://127.0.0.1:8000
           UI_LINT_OUTPUT_DIR: ${{ env.AUDIT_OUTPUT_DIR }}
-        run: |
-          set -euo pipefail
-          npm run ui-lint 2>&1 | tee "$AUDIT_LOG"
+        run: bash .github/scripts/ui-run-audit.sh
 
       # Runs even when the audit failed - that is the case where the numbers
       # matter. The greps setup.conf documents for a local run, plus the
@@ -232,45 +263,16 @@ jobs:
       # critical UX finding only fails the run under UI_LINT_HEALTH_GATE=1.
       - name: Summarise findings
         if: always()
-        run: |
-          set -uo pipefail
-          if [ ! -s "$AUDIT_LOG" ]; then
-            echo 'No audit log - the run did not get as far as opening a page.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          {
-            echo "## UI audit (${UI_LINT_BROWSERS})"
-            echo ''
-            echo 'SKIP is not a pass: the view never ran - a missing engine, a'
-            echo 'disabled login, or an empty database with no job to open.'
-            echo ''
-            echo '```'
-            grep -E '^(PASS|FAIL|SKIP|Totals|UI health|Hard-blocked|Engine unavailable:)' "$AUDIT_LOG" || echo 'no per-view lines in the log'
-            echo '```'
-            if grep -q '^Engine unavailable:' "$AUDIT_LOG"; then
-              echo '### Engines that did not run'
-              echo ''
-              echo '```'
-              grep '^Engine unavailable:' "$AUDIT_LOG"
-              echo '```'
-            fi
-            if grep -q 'hard:' "$AUDIT_LOG"; then
-              echo '### Failures'
-              echo ''
-              echo '```'
-              grep 'hard:' "$AUDIT_LOG"
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/ui-summarise.py
 
       - name: Upload audit results
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-audit-${{ github.run_id }}
           # results.json carries the element-level detail behind every finding,
           # the screenshot pairs and their diffs show visual drift, and
           # server.log is the only place a 500 behind a failed view is visible.
           path: ${{ env.AUDIT_OUTPUT_DIR }}
-          retention-days: 7
+          retention-days: 30
           if-no-files-found: warn

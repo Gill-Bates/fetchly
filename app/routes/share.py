@@ -2,6 +2,7 @@
 #
 # app/routes/share.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Public share-link routes.
@@ -83,12 +84,7 @@ async def create_share(
         return probe
 
     settings = await asyncio.to_thread(get_settings)
-    try:
-        max_uses = int(settings.get("share_link_max_uses", 0) or 0)
-    except TypeError, ValueError:
-        max_uses = 0
-    max_uses = max(0, max_uses)
-
+    max_uses = settings["share_link_max_uses"]
     public_hostname = str(settings.get("public_hostname", "") or "")
 
     token = await asyncio.to_thread(create_share_link, str(job_id), max_uses)

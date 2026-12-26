@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# app/utils/cookie_import.py  # noqa: ERA001
+# Source file app/utils/cookie_import.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Turn whatever the browser's dev tools hand out into a Netscape cookie jar.
@@ -357,7 +358,10 @@ def _reject_foreign_request(text: str, platform: str) -> None:
         )
 
     for url in urls:
-        host = urlparse(url).hostname or ""
+        try:
+            host = urlparse(url).hostname
+        except ValueError:
+            host = None
         if not host:
             raise CookieImportError(f"Could not read the request URL. Copy a request to {site}.")
         if expected and not domain_matches(host, (expected,)):

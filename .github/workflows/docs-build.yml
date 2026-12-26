@@ -1,3 +1,4 @@
+# .github/workflows/docs-build.yml: build and scan docs before Pages deployment; related: ci.yml, docker-build.yml.
 name: Deploy Documentation
 run-name: docs-build-${{ github.run_number }}
 
@@ -15,6 +16,14 @@ on:
       # scans - a bump to either has to re-run it.
       - 'pyproject.toml'
       - 'tools/pyproject-deps.py'
+      - '.github/scripts/trivy_report.py'
+      - '.github/scripts/install-trivy.py'
+      - '.github/scripts/ci_output.py'
+      - '.github/scripts/docs-*'
+      - '.github/scripts/ci-workflow-lint.sh'
+      - '.github/scripts/release-shell-*'
+      - '.github/action.yml'
+      - '.trivyignore'
       - '.github/workflows/docs-build.yml'
   pull_request:
     branches:
@@ -26,36 +35,72 @@ on:
       - 'zensical.toml'
       - 'pyproject.toml'
       - 'tools/pyproject-deps.py'
+      - '.github/scripts/trivy_report.py'
+      - '.github/scripts/install-trivy.py'
+      - '.github/scripts/ci_output.py'
+      - '.github/scripts/docs-*'
+      - '.github/scripts/ci-workflow-lint.sh'
+      - '.github/scripts/release-shell-*'
+      - '.github/action.yml'
+      - '.trivyignore'
       - '.github/workflows/docs-build.yml'
   workflow_dispatch:
-  schedule:
-    # Weekly re-scan: new CVEs in the docs dependencies would otherwise only
-    # surface when something in the repo happens to change.
-    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
 
 # Allow one concurrent deployment
 concurrency:
-  group: docs-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: docs-${{ github.workflow }}-${{ github.event_name == 'pull_request' && 'pull_request' || 'publish' }}-${{ github.ref }}
+  # A newer push must not cancel a Pages deployment that is already running on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cheap:
+    name: Workflow lint and security
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Bootstrap agent
+        uses: $/.github
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Workflow lint
+        run: bash .github/scripts/ci-workflow-lint.sh
+      - name: Workflow security
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: '1.33.1'
+          inputs: .github/workflows
+          strict-collection: true
+          advanced-security: false
+          annotations: true
+          online-audits: false
+
   # Resolves the docs environment exactly once. The frozen result is what both
   # the build and the CVE scan install or read, so the scanner always sees the
   # environment the site was built in, transitive dependencies included.
   resolve:
+    needs: cheap
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
+      - &configure-temp
+        name: Bootstrap agent
+        uses: $/.github
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
 
@@ -69,35 +114,29 @@ jobs:
       # The frozen file name has to contain "requirement" or Trivy's pip
       # analyzer does not pick it up.
       - name: Resolve and freeze the docs environment
-        run: |
-          set -euo pipefail
-          python3 tools/pyproject-deps.py docs > requirements-docs.txt
-          python3 -m venv .docs-env
-          .docs-env/bin/python -m pip install --quiet --upgrade pip
-          .docs-env/bin/python -m pip install --quiet -r requirements-docs.txt
-          .docs-env/bin/python -m pip freeze --all > docs-requirements-frozen.txt
-          cat docs-requirements-frozen.txt
+        run: bash .github/scripts/docs-resolve.sh
 
       - name: Upload frozen docs environment
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-requirements
-          path: docs-requirements-frozen.txt
-          retention-days: 1
+          path: ${{ runner.temp }}/docs-scan/requirements.txt
+          retention-days: 30
           if-no-files-found: error
 
+      - name: Clean docs resolution files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-env" "$RUNNER_TEMP/docs-scan" "$RUNNER_TEMP/requirements-docs.txt"
+
   build:
-    # The weekly schedule exists for the CVE scan only; building the site and
-    # checking links would add nothing and let a flaky link block that scan.
     needs: resolve
-    if: github.event_name != 'schedule'
-    # Named, as in ci.yml and docker-build.yml, and on 26.04 ahead of the
-    # ubuntu-latest migration (actions/runner-images#14748). The docs toolchain
+    # Named, as in ci.yml and docker-build.yml (actions/runner-images#14748). The docs toolchain
     # is installed from pyproject.toml onto a setup-python interpreter, so the
     # host only has to provide git for the revision dates.
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
+      - *configure-temp
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,7 +144,7 @@ jobs:
           fetch-depth: 0  # Full history for the revision dates
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           # Same interpreter as ci.yml, the release workflow and
           # ARG PYTHON_BASE=python:3.14-slim. The docs toolchain does not need
@@ -116,24 +155,24 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: Download frozen docs environment
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-requirements
+          path: ${{ runner.temp }}/docs-scan
 
       - name: Install dependencies
         run: |
           set -euo pipefail
           pip install --upgrade pip
-          pip install -r docs-requirements-frozen.txt
+          pip install -r "$RUNNER_TEMP/docs-scan/requirements.txt"
+          pip check
 
-      - name: Copy root files to docs
-        run: |
-          cp CHANGELOG.md docs/changelog.md
-          cp LICENSE docs/license.md
+      # Preserve relative paths and revision history; the builder's site and cache stay outside checkout.
+      - name: Prepare isolated documentation input
+        run: python3 .github/scripts/docs-prepare-input.py
 
       - name: Build documentation
-        run: |
-          zensical build --config-file zensical.toml --strict --clean
+        run: bash .github/scripts/docs-build.sh
 
       # Runs against the build that gets deployed. It used to live in a
       # separate job that rebuilt the docs from a shallow checkout, so the
@@ -145,7 +184,7 @@ jobs:
       # having a bad minute says nothing about the documentation, and blocking
       # the Pages deploy on it only produces reruns.
       - name: Check links
-        uses: lycheeverse/lychee-action@2b973e86fc7b1f6b36a93795fe2c9c6ae1118621 # v1.10.0
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
             --verbose
@@ -155,8 +194,9 @@ jobs:
             --exclude 'gill-bates\.github\.io/fetchly'
             --exclude 'www\.gnu\.org/licenses/?'
             --exclude 'apps\.apple\.com'
-            './site/**/*.html'
+            '${{ runner.temp }}/docs-build/site/**/*.html'
           fail: true
+          output: ${{ runner.temp }}/docs-build/lychee.md
 
       - name: Upload artifact
         if: |
@@ -165,9 +205,13 @@ jobs:
             github.event_name == 'push' ||
             github.event_name == 'workflow_dispatch'
           )
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: ./site
+          path: ${{ runner.temp }}/docs-build/site
+
+      - name: Clean documentation input and output
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-build" "$RUNNER_TEMP/docs-scan"
 
   deploy:
     if: |
@@ -182,12 +226,18 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - *configure-temp
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -197,29 +247,73 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
+      - *configure-temp
+      # Only the report scripts and the ignore file are needed, not the project.
+      - name: Checkout report scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .trivyignore
+          sparse-checkout-cone-mode: false
+
       # Trivy reports on what a manifest names, and the docs extra names its
       # direct dependencies only: zensical alone pulls in jinja2,
       # markdown, pymdown-extensions and pygments. The frozen file from
       # the resolve job is the transitive set the build installs, so the scan
       # covers exactly that environment.
       - name: Download frozen docs environment
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-requirements
+          path: ${{ runner.temp }}/docs-scan
 
+      - name: Install verified Trivy
+        run: python3 .github/scripts/install-trivy.py
+      # Complete report first: no severity, fix-state or ignore filter; source secrets and
+      # misconfigurations belong to ci.yml. The action uses the checksum-verified CLI on PATH.
       - name: Trivy scan docs dependencies
+        id: trivy
         # Pinned to an immutable commit SHA — see GHSA-69fq-xp46-6x23.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Trivy loads ./.trivyignore by default; the report must stay complete.
+          TRIVY_IGNOREFILE: /dev/null
         with:
-          # As in docker-build.yml: the action's default scanner version trails
-          # its own releases, and the database it reads is downloaded fresh on
-          # every run regardless.
-          version: 'latest'
+          skip-setup-trivy: true
           cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-cache
           scan-type: 'fs'
-          scan-ref: 'docs-requirements-frozen.txt'
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: 'CRITICAL,HIGH'
+          scan-ref: '${{ runner.temp }}/docs-scan'
+          scanners: 'vuln'
+          format: 'json'
+          output: '${{ runner.temp }}/trivy-docs.json'
+          # Lists every package, so a clean scan still proves it read the frozen file.
+          list-all-pkgs: true
           timeout: '5m'
+
+      # This step derives the verdict and proves the report names the frozen file with
+      # packages: a green scan of nothing is a failure.
+      - name: Evaluate Trivy report
+        if: ${{ !cancelled() && steps.trivy.conclusion != 'skipped' }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/trivy_report.py status "$RUNNER_TEMP/trivy-docs.json" \
+            --expect-class lang-pkgs --expect-target requirements.txt \
+            --frozen-input "$RUNNER_TEMP/docs-scan/requirements.txt" \
+            --ignorefile .trivyignore --fail-on-findings \
+            --summary-title "Trivy (docs dependencies)" --list 20 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-docs-report
+          path: ${{ runner.temp }}/trivy-docs.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Clean docs scan files
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/docs-scan" "$RUNNER_TEMP/trivy-docs.json"

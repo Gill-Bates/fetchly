@@ -2,6 +2,7 @@
 #
 # tests/test_pyproject_deps.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """tools/pyproject-deps.py: the ci profile is what the pipeline installs for the test job."""
@@ -34,6 +35,14 @@ def _names(requirements: list[str]) -> set[str]:
     return {pyproject_deps.requirement_name(r) for r in requirements}
 
 
+def test_export_header_keeps_stdout_a_requirements_only_channel(capsys):
+    requirements = _run("docs")
+    assert requirements and all("==" in line for line in requirements)
+    header = capsys.readouterr().err
+    assert header.startswith("Script: pyproject-deps.py\n")
+    assert "Source: tools/pyproject-deps.py\n" in header
+
+
 class ProfileTests(unittest.TestCase):
     def test_ci_profile_keeps_tooling_and_web_stack_but_drops_the_audio_toolchain(self) -> None:
         names = _names(_run("--profile", "ci"))
@@ -45,6 +54,14 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("fastapi", web)
         self.assertFalse(web & {"pytest", "ruff", "torch", "torchaudio", "beat-this", "essentia"})
         self.assertEqual(_names(_run("--profile", "ci")) - web, _names(_run("dev")))
+
+    def test_without_private_drops_only_the_gillbates_packages(self) -> None:
+        for profile in ("web", "ci"):
+            with self.subTest(profile=profile):
+                full = _names(_run("--profile", profile))
+                public = _names(_run("--profile", profile, "--without-private"))
+                self.assertTrue(any(n.startswith("gillbates-") for n in full))
+                self.assertEqual(full - public, {n for n in full if n.startswith("gillbates-")})
 
     def test_profile_rejects_a_group_or_manual_excludes(self) -> None:
         for profile in ("web", "ci"):

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Order fetchly's Docker Hub tags: decide whether ``latest`` may move and prune older releases.
+"""Order fetchly's Docker Hub tags without deleting release history.
 
 Modes: ``decide-latest`` prints ``publish_latest=true|false`` from a fresh tag listing;
-``prune`` deletes older releases. Both read VERSION, DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
+``prune`` retains all history. Both read VERSION, DOCKERHUB_USERNAME and DOCKERHUB_TOKEN.
 """
 
 import http.client
@@ -10,8 +10,15 @@ import json
 import os
 import re
 import sys
-import time
 import urllib.parse
+from pathlib import Path
+
+from ci_output import REPO_URL, log, print_header, write_outputs
+from release_version import VERSION_RE as ADMITTED_VERSION_RE
+
+__author__ = "Gill-Bates"
+SCRIPT = Path(__file__).resolve()
+HELP_URL = f"{REPO_URL}/blob/main/.github/scripts/{SCRIPT.name}"
 
 HUB = "https://hub.docker.com/v2"
 REPOSITORY = "fetchly"
@@ -21,7 +28,7 @@ ARCH_SUFFIXES = {
     "ppc64le", "s390x", "riscv64", "mips64le", "loong64",
 }  # fmt: skip
 STABLE = (1, ())
-VERSION_RE = re.compile(r"^(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
+VERSION_RE = re.compile(r"^(\d+\.\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 
@@ -30,8 +37,8 @@ class PruneError(Exception):
     """Docker Hub answered unexpectedly; nothing further may be deleted."""
 
 
-def say(message, stream=None):
-    (stream or sys.stdout).write(f"{message}\n")
+def say(message):
+    log("info", message)
 
 
 def suffix_key(suffix):
@@ -71,6 +78,8 @@ def newer_stable_than(version, tags):
 
 def decide_latest(version, tags):
     """Return ``(publish, reason)``: only the highest stable release may move ``latest``."""
+    if not ADMITTED_VERSION_RE.fullmatch(version):
+        raise PruneError("release version must have three components with an optional prerelease")
     if "-" in version:
         return False, f"{version} is a prerelease"
     newer = newer_stable_than(version, tags)
@@ -80,29 +89,6 @@ def decide_latest(version, tags):
             f"newer stable releases are published ({', '.join(newer)}), and 'latest' must never move backwards",
         )
     return True, f"{version} is the newest published stable release"
-
-
-def select_deletions(version, tags):
-    """Return the tags to delete from a complete ``{name: digest}`` listing.
-
-    Raises:
-        PruneError: ``version`` and ``latest`` are not both published as one image.
-    """
-    # A prerelease does not move 'latest', so the stable release behind it must stay.
-    if "-" in version or newer_than(version, tags):
-        return []
-    digest = tags.get(version)
-    if not digest or not DIGEST_RE.match(digest) or tags.get(LATEST) != digest:
-        raise PruneError(f"'{version}' and '{LATEST}' are not published as the same image")
-
-    current = key(version)
-    doomed = []
-    for tag in sorted(tags):
-        base, _, arch = tag.rpartition("-")
-        other = key(base if arch in ARCH_SUFFIXES else tag)
-        if other is not None and other < current:
-            doomed.append(tag)
-    return doomed
 
 
 def request(method, url, token=None, payload=None):
@@ -144,6 +130,8 @@ def list_tags(base, token):
             raise PruneError("unexpected pagination link in the tag listing")
         seen.add(url)
         status, body = request("GET", url, token)
+        if status == 404 and len(seen) == 1:
+            return {}
         if status != 200:
             raise PruneError(f"tag listing returned HTTP {status}")
         page = parse_object(body, "tag listing")
@@ -154,22 +142,16 @@ def list_tags(base, token):
             name = entry.get("name") if isinstance(entry, dict) else None
             if not isinstance(name, str) or not TAG_RE.match(name):
                 raise PruneError("tag listing holds an entry without a valid name")
-            tags[name] = entry.get("digest")
+            digest = entry.get("digest")
+            if not isinstance(digest, str) or not DIGEST_RE.fullmatch(digest):
+                raise PruneError("tag listing holds an entry without a valid digest")
+            if name in tags and tags[name] != digest:
+                raise PruneError("tag listing changed during pagination")
+            tags[name] = digest
         url = page["next"]
         if url is not None and not isinstance(url, str):
             raise PruneError("unexpected pagination link in the tag listing")
     return tags
-
-
-def wait_until_absent(url, token):
-    for _ in range(12):
-        status, _body = request("GET", url, token)
-        if status == 404:
-            return
-        if status != 200:
-            raise PruneError(f"could not verify a deletion: HTTP {status}")
-        time.sleep(5)
-    raise PruneError(f"tag still visible after deletion: {url}")
 
 
 def login(namespace, password):
@@ -180,7 +162,6 @@ def login(namespace, password):
     token = answer.get("token") or answer.get("access_token")
     if not isinstance(token, str) or not token:
         raise PruneError("Docker Hub login returned no token")
-    say(f"::add-mask::{token}", sys.stderr)
     return token
 
 
@@ -191,46 +172,26 @@ def fresh_tags(namespace, password):
     return base, token, list_tags(base, token)
 
 
-def prune(version, namespace, password):
-    base, token, tags = fresh_tags(namespace, password)
-    if newer := newer_than(version, tags):
-        say(f"Newer releases are published ({', '.join(newer)}); nothing is deleted.")
-        return
-    if "-" in version:
-        say(f"{version} is a prerelease; nothing is deleted.")
-        return
-
-    doomed = select_deletions(version, tags)
-    for tag in doomed:
-        url = f"{base}/{tag}"
-        status, _body = request("DELETE", url, token)
-        if status == 404:
-            say(f"Already absent: {tag}")
-        elif status in (202, 204):
-            wait_until_absent(url, token)
-            say(f"Deleted: {tag}")
-        else:
-            raise PruneError(f"deleting '{tag}' returned HTTP {status} (does the token have Delete permission?)")
-
-    for tag in sorted(set(tags) - set(doomed)):
-        say(f"Kept: {tag}")
+def prune(_version, _namespace, _password):
+    log("info", "Release history is retained; no tags are deleted.")
 
 
 def main(argv):
+    print_header(SCRIPT, __doc__.splitlines()[0], __author__, HELP_URL)
     try:
         if argv == ["decide-latest"]:
             version = os.environ["VERSION"]
             _base, _token, tags = fresh_tags(os.environ["DOCKERHUB_USERNAME"], os.environ["DOCKERHUB_TOKEN"])
             publish, reason = decide_latest(version, tags)
-            say(f"{'Moving' if publish else 'Skipping'} 'latest': {reason}.", sys.stderr)
-            say(f"publish_latest={str(publish).lower()}")
+            say(f"{'Moving' if publish else 'Skipping'} 'latest': {reason}.")
+            write_outputs({"publish_latest": str(publish).lower()})
         elif argv == ["prune"]:
             prune(os.environ["VERSION"], os.environ["DOCKERHUB_USERNAME"], os.environ["DOCKERHUB_TOKEN"])
         else:
-            say("usage: release_tags.py decide-latest|prune", sys.stderr)
+            say("usage: release_tags.py decide-latest|prune")
             return 2
-    except PruneError as error:
-        say(f"ERROR: {error}", sys.stderr)
+    except (PruneError, KeyError, OSError) as error:
+        log("error", str(error))
         return 1
     return 0
 

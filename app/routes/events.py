@@ -2,6 +2,7 @@
 #
 # app/routes/events.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Server-sent event routes for real-time updates."""
@@ -21,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ..auth.rate_limit import rate_limit
+from ..runtime import speedtest
 from .auth import current_user, require_user
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ _MAX_SSE_CONNECTIONS = 200
 # A multi-process deployment would need a shared broker (e.g. Redis).
 _sse_connections: set[asyncio.Queue[dict[str, Any]]] = set()
 _job_sse_connections: defaultdict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
+_speedtest_sse_connections: set[asyncio.Queue[dict[str, Any]]] = set()
 _sse_sequence = count(1)
 # Slots handed out to SSE responses that are built but not necessarily started
 # yet. Counted on the event-loop thread only, so check-and-increment is atomic.
@@ -100,10 +103,19 @@ def publish_payload(payload: dict[str, Any]) -> None:
     _publish_sse_payload(sequenced_payload)
 
 
+def publish_speedtest(payload: dict[str, Any]) -> None:
+    """Send the speedtest state to its subscribers; event-loop thread only."""
+    for subscriber in set(_speedtest_sse_connections):
+        _enqueue_sse_payload(subscriber, payload)
+
+
+speedtest.set_publisher(publish_speedtest)
+
+
 def broadcast_shutdown() -> None:
     """Signal all SSE clients to close their connections gracefully."""
     shutdown_payload = {"type": "shutdown"}
-    for subscriber in set(_sse_connections):
+    for subscriber in _sse_connections | _speedtest_sse_connections:
         _enqueue_sse_payload(subscriber, shutdown_payload)
     for subscribers in _job_sse_connections.values():
         for subscriber in set(subscribers):
@@ -143,7 +155,7 @@ def _prune_empty_job_subscribers(job_id: str) -> None:
 
 def _publish_sse_payload(payload: dict[str, Any]) -> None:
     subscribers = set(_sse_connections)
-    job_id = str(payload.get("id") or "").strip()
+    job_id = str(payload.get("id") or payload.get("job_id") or "").strip()
     if job_id:
         subscribers.update(_job_sse_connections.get(job_id, ()))
 
@@ -202,12 +214,18 @@ async def _sse_stream(request: Request, subscriber: asyncio.Queue[dict[str, Any]
                     shutdown_task.cancel()
                 raise
 
+            # Stop the queue read before yielding to shutdown cleanup at the timeout boundary.
+            if not get_task.done():
+                get_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await get_task
+
             if shutdown_task and not shutdown_task.done():
                 shutdown_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await shutdown_task
 
-            if not done:
+            if not done and get_task.cancelled():
                 # Timed out: send a keepalive.
                 get_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -225,7 +243,7 @@ async def _sse_stream(request: Request, subscriber: asyncio.Queue[dict[str, Any]
                 yield _format_sse({"type": "shutdown"})
                 return
 
-            if get_task in done:
+            if get_task.done() and not get_task.cancelled():
                 payload = get_task.result()
                 if current_user(request) is None:
                     yield _format_sse({"type": "authentication_required"})
@@ -308,6 +326,28 @@ async def sse_job_events(job_id: uuid.UUID, request: Request, _user: str = Depen
 
     try:
         return _build_sse_response(request, _subscribe, _cleanup, slot)
+    except BaseException:
+        slot.release()
+        raise
+
+
+@router.get("/api/speedtest/events", dependencies=[Depends(rate_limit("30/minute"))])
+async def sse_speedtest_events(request: Request, _user: str = Depends(require_user)):
+    """Server-sent speedtest state: the current one first, then every change."""
+    slot = _reserve_connection_slot()
+
+    def _subscribe() -> asyncio.Queue[dict[str, Any]]:
+        subscriber = _subscribe_sse(_speedtest_sse_connections)
+        subscriber.put_nowait(speedtest.snapshot())
+        return subscriber
+
+    try:
+        return _build_sse_response(
+            request,
+            _subscribe,
+            lambda subscriber: _unsubscribe_sse(_speedtest_sse_connections, subscriber),
+            slot,
+        )
     except BaseException:
         slot.release()
         raise

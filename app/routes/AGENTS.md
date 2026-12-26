@@ -10,14 +10,14 @@ Route handlers validate requests, call business logic (database access, worker s
 
 | File | Purpose |
 | --- | --- |
-| `api.py` | Core API: job submission and listing, job cancel/retry, bulk removal, settings read/write, stats, BPM clusters, watermark logo upload/serve/delete, thumbnails, version info and update check; the dashboard page (`GET /`) also supplies `active_jobs`, and `job_to_dict()` merges in live worker progress; the stats cache uses a monotonic clock. `GET /api/info` answers a login-gated source with `reason: "login_required"`, `private: true`, `cookies_configured` (from `workers.worker.cookies_configured_for()`) and a cookie-aware message. There is no single-job delete route — `POST /api/jobs/remove-all` is the only removal endpoint. |
+| `api.py` | Core API: job submission and listing, job cancel/retry, bulk removal, settings read/write, stats, BPM clusters, watermark logo upload/serve/delete, starting a speedtest, thumbnails, version info and update check; the dashboard page (`GET /`) also supplies `active_jobs`, and `job_to_dict()` merges in live worker progress; the stats cache uses a monotonic clock. `GET /api/info` answers a login-gated source with `reason: "login_required"`, `private: true`, `cookies_configured` (from `workers.worker.cookies_configured_for()`) and a cookie-aware message. There is no single-job delete route — `POST /api/jobs/remove-all` is the only removal endpoint. |
 | `auth.py` | Login page and POST, logout. The Lalal.ai activation key lives in `lalal.py`, not here. |
 | `media.py` | Media delivery: job page (adds the GeoLite2 `requester` tile via `utils/geoip.py`), download, audio source, thumbnail, favicon. `build_job_file_response()` here is what `share.py` reuses for public share downloads. |
 | `trim.py` | Audio trimming: clip submission (`start`/`end` bounded at 10,000,000 s, larger gives `422`), trim deletion and trimmed-file download |
 | `cookies.py` | Per-platform cookie import (file upload and paste, both via `utils/cookie_import.py`), structural status check (`utils/cookie_status.py`) and deletion |
 | `lalal.py` | Lalal.ai stem separation: activation-key storage, auth status, split submission and result retrieval. The duration guard also covers the non-trim split and rejects an unknown duration; only 401/403 from Lalal.ai mean an invalid key, other 4xx/5xx keep the last verdict (status) or answer `503`, and a timeout answers `504` (activation); intermediates are removed after a failed download or transcode |
 | `share.py` | Share links: creation and public `GET /share/{token}` access |
-| `events.py` | **Server-Sent Events**: `GET /events` (all jobs) and `GET /api/jobs/{job_id}/events` (one job), both `text/event-stream` |
+| `events.py` | **Server-Sent Events**: `GET /events` (all jobs), `GET /api/jobs/{job_id}/events` (one job) and `GET /api/speedtest/events` (speedtest progress), all `text/event-stream`. Job routing accepts `id` or `job_id`; timeout cleanup must not consume and discard a queued event. |
 | `__init__.py` | Re-exports the eight routers (`api_router`, `auth_router`, …). It does **not** register them — `app/main.py` calls `include_router()` for each. |
 
 ## For AI Agents
@@ -31,22 +31,23 @@ Route handlers validate requests, call business logic (database access, worker s
 - **Validation:** Pydantic models or explicit parsing; validate untrusted URLs before handing them to yt-dlp
 - **Errors:** raise `HTTPException(status_code, detail)`; the detail string reaches the UI
 - **Testing:** add a test class to `tests/` subclassing `WebAppTestCase` from `tests/_support.py`
+- **FFmpeg ownership:** async media, trim and Lalal runners share bounded stderr draining and cancellation-safe process reaping from `audio/tags.py`. Do not add an outer shield that lets the caller abandon cleanup. Unknown exit codes and missing or empty output files must fail before cache publication.
 
 ### Endpoint Map
 Real paths, as registered:
 
 - **Jobs:** `POST /api/submit`, `GET /api/jobs`, `GET /api/jobs/{job_id}`, `POST /api/jobs/{job_id}/cancel`, `POST /api/jobs/{job_id}/retry`, `POST /api/jobs/remove-all`
-- **Events (SSE):** `GET /events`, `GET /api/jobs/{job_id}/events`
+- **Events (SSE):** `GET /events`, `GET /api/jobs/{job_id}/events`, `GET /api/speedtest/events`
 - **Settings:** `GET /api/settings`, `POST /api/settings`, `GET|POST|DELETE /api/settings/watermark-logo`, `GET /api/settings/watermark-logo/image`
-- **Stats & system:** `GET /api/stats`, `POST /api/stats/reset`, `GET /api/stats/bpm-clusters`, `GET /api/system/host`, `GET /api/info`, `GET /api/updates`
-- **Media:** `GET /download/{job_id}`, `GET /audio-source/{job_id}`, `GET /thumbnail/{job_id}`, `GET /api/thumbnail/resolve`, `GET /api/thumbnail-proxy`, `GET /api/thumbnail-cache/{cache_key}`
+- **Stats & system:** `GET /api/stats`, `POST /api/stats/reset`, `GET /api/stats/bpm-clusters`, `GET /api/system/host`, `GET /api/info`, `GET /api/updates`, `POST /api/speedtest/run`
+- **Media:** `GET /download/{job_id}`, `GET /audio-source/{job_id}`, `GET /thumbnail/{job_id}`, `GET /flags/{code}.svg`, `GET /api/thumbnail/resolve`, `GET /api/thumbnail-proxy`, `GET /api/thumbnail-cache/{cache_key}`
 - **Trim** (router prefix `/api/trim`): `POST /api/trim/{job_id}`, `DELETE /api/trim/{job_id}`, `GET /api/trim/{job_id}/{trim_id}/download`
 - **Cookies** (router prefix `/api/cookies`): `GET /api/cookies`, `POST /api/cookies/{platform}`, `POST /api/cookies/{platform}/paste`, `DELETE /api/cookies/{platform}`
 - **Lalal.ai** (router prefix `/api/lalal`): `GET /api/lalal/status`, `POST /api/lalal/auth/activation-key`, `POST /api/lalal/auth/logout`, `POST /api/lalal/{job_id}`, `GET /api/lalal/download/{job_id}`
 - **Auth:** `GET /login`, `POST /login`, `POST /logout`
 - **Share:** `POST /api/share/{job_id}`, `GET /share/{token}`
 - **Pages:** `GET /`, `GET /job/{job_id}`, `GET /settings`, `GET /favicon.ico`
-- **Ops:** `GET /health`, plus the auth-gated `GET /docs`, `GET /redoc` and `GET /openapi.json` registered directly on the app in `main.py`
+- **Ops:** `GET /health`, plus the auth-gated `GET /openapi.json` registered directly on the app in `main.py`
 
 Note the app-level auth endpoints live at `/login` and `/logout`, not under `/api/`.
 The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` prefix.
@@ -59,7 +60,7 @@ The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` 
 
 ### Working with External Services
 - **yt-dlp:** invoked as a subprocess; never pass an unvalidated URL straight through. The thumbnail fallback in `api.py` is bounded by a local two-slot semaphore (`503` + `Retry-After` when busy); the slot is held until the subprocess ends
-- **Lalal.ai:** `gillbates_lalal.LalalClient` with the guards in `app/integrations/lalal/policy.py`
+- **Lalal.ai:** `gillbates_lalal_ai.LalalClient` with the guards in `app/integrations/lalal/policy.py`
 - **Watermark:** `app/utils/watermark.py`; uploads validated by `app/utils/watermark_logo.py`
 
 ### Common Patterns
@@ -74,7 +75,7 @@ The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` 
 ### Internal
 - `../utils/db.py` — job, settings and share-link queries
 - `../runtime/governor.py` — resource headroom checks
-- `../auth/session.py` — session validation (`require_user`, `require_html_auth`)
+- `./auth.py` — route authentication (`require_user`, `require_user_json`, `require_html_auth`); `../auth/session.py` provides lower-level token validation
 - `../workers/worker.py`, `../workers/analysis_worker.py` — job submission
 - `../integrations/lalal/`, `../audio/` — business logic
 - `../utils/` — watermark, cookies, version, changelog, public URL, duration
@@ -83,7 +84,7 @@ The `/auth/...` paths belong to `lalal.py` and therefore carry its `/api/lalal` 
 ### External
 - **FastAPI / Starlette:** routing, dependencies, `StreamingResponse` for SSE
 - **Pydantic:** request models
-- **httpx:** outbound HTTP
+- **httpx2:** outbound HTTP
 - **yt-dlp, FFmpeg:** subprocesses
 
 ## Manual
@@ -140,7 +141,7 @@ async def get_job_handler(job_id: str, _user: str = Depends(require_user)):
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23\
 **Framework:** FastAPI (Starlette)  
 **Live Updates:** Server-Sent Events, not WebSocket  
 **Auth Dependencies:** `require_user` (JSON), `require_html_auth` (pages)

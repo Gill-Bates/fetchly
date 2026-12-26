@@ -1,18 +1,16 @@
 <!-- Parent: ../AGENTS.md -->
 
-# docs/development/ — Developer Guides and Architecture
+# docs/development/ — Working from Source
 
-**Purpose:** Documentation for developers contributing to fetchly: local setup, code structure, testing, extending the application, and architectural design decisions.
+**Purpose:** What someone needs to run fetchly from source and contribute: local setup, tests, linting, and the pull request flow.
 
-Pages here enable developers to understand how fetchly is built, set up a development environment, write tests, and add new features.
+No architecture or design documentation: how fetchly works internally does not belong on the site.
 
 ## Key Files
 
 | File | Purpose |
 | --- | --- |
 | `setup.md` | Local development setup: virtual environment, dependency installation, database initialization, running dev server |
-| `architecture.md` | Architecture overview: component design, data flow, decision rationale (SQLite vs. Postgres, async workers, etc.) |
-| `essentia.md` | Essentia build: how the Docker image compiles the CPU-only Essentia wheel for amd64/arm64 from one upstream-master commit (`ESSENTIA_REF`) resolved per release |
 | `contributing.md` | Contribution guidelines: code style, testing requirements, PR process, commit message format, sign-off procedures |
 
 ## For AI Agents
@@ -20,7 +18,7 @@ Pages here enable developers to understand how fetchly is built, set up a develo
 ### Writing Development Documentation
 - **Audience:** Software developers, moderate to advanced technical level
 - **Scope:** Development, testing, extension; deployment covered in configuration docs
-- **Format:** Conceptual with code examples, architecture diagrams, workflow descriptions
+- **Format:** Task steps with commands
 - **Testing:** Follow setup instructions on clean system; verify all commands work
 
 ### Development Setup Section
@@ -43,7 +41,7 @@ Document project conventions:
 - **Integration tests:** Feature workflows across modules
 - **UI tests:** DOM rendering, accessibility, responsive layout
 - **Coverage:** reported, not enforced. `[tool.coverage.run]` in `pyproject.toml` covers `app` and `middleware` with branch coverage, and `[tool.coverage.report]` sets `show_missing`. There is no `fail_under` and CI sets no threshold — do not invent one.
-- **CI gate:** `.github/workflows/ci.yml` runs `ruff check`, `ruff format --check`, `pytest -q`, `npm run lint:js`, `npm run lint:css`, `npm run lint:contracts` and `npm test`, plus the entrypoint/Essentia build-script checks (`bash -n`, shellcheck, `docker build --check`), actionlint over the workflows and the single-manifest check. All must pass before merge.
+- **CI gate:** `.github/workflows/ci.yml` runs `ruff check`, `ruff format --check`, `pytest -q`, `npm run lint:js`, `npm run lint:css`, `npm run lint:contracts` and `npm test`, plus the entrypoint/Essentia build-script checks (`bash -n`, shellcheck, `docker build --check`), actionlint over the workflows and the single-manifest check. The pytest job and the UI audit install the prebuilt `gillbates-*` wheels of `wheels.yml`, and the release images use those same wheels. All must pass before merge.
 
 ### Common Development Workflows
 - **Adding feature:** Plan → Create branch → Code → Test → PR → Review → Merge
@@ -66,26 +64,17 @@ Document project conventions:
 ## Manual
 
 ### Setting Up Development Environment
+Follow [Development Setup](setup.md): it owns the Python 3.14 virtual environment, CPU-only PyTorch installation, private-library read access, runtime tools and `FETCHLY_SECRET_KEY` required before starting the app. Do not replace it with a bare `pip install -e .[dev]` recipe.
+
+For JavaScript tests, install both package sets from the repository root:
+
 ```bash
-# Clone repository
-git clone https://github.com/Gill-Bates/fetchly.git
-cd fetchly
-
-# Create virtual environment
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -e .[dev]     # Installs with dev dependencies
-npm install               # Install JavaScript test dependencies
-
-# Initialize database
-python run.py             # Creates the database on startup (no migrations)
-
-# Verify setup
-pytest tests/ -v          # Run Python tests
-npm test                  # Run JavaScript tests
+npm ci
+npm ci --prefix tools/ui-lint
+npm test
 ```
+
+The Node suite imports audit runners and device profiles from `tools/ui-lint`, so root-only installation is insufficient. It does not launch browsers; follow the separate browser-audit section of `setup.md` for runtime checks.
 
 ### Running Tests
 ```bash

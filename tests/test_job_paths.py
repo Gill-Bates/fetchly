@@ -2,6 +2,7 @@
 #
 # tests/test_job_paths.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The central per-job path helper: DATA_DIR/jobs/<uuid>, UUID-validated.

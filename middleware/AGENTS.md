@@ -22,10 +22,10 @@ There is no `__init__.py` in this directory, although `pyproject.toml` declares 
 - **Token delivery:** the middleware sets the CSRF cookie when the request does not already carry one
 - **Validation:** state-changing requests must present the token in the `X-CSRF-Token` header or a `csrf_token` form field, matching the cookie
 - **Form body limit:** without a header token, form-token extraction reads at most 64 KiB and returns `413` for larger bodies; uploads send the header token and bypass this CSRF buffering
-- **Error handling:** a failed check returns `403` with a JSON body
+- **Error handling:** a failed check, including an unparsable `Origin`/`Referer`, returns `403` with a JSON body
 
 ### The cookie is deliberately readable by JavaScript
-`csrf.py` sets `httponly=False`, with an explicit comment: *"Intentionally omit HttpOnly so JavaScript can read the token."* That is not an oversight — it is what double-submit requires, because the frontend has to read the cookie to put the token into the `X-CSRF-Token` header. **Do not "harden" this to `httponly=True`**; it breaks every fetch call in `app/static/js/api.js`. The protection against XSS in this design comes from `SameSite` plus the origin checks, not from `HttpOnly`.
+`csrf.py` sets `httponly=False`, with an explicit comment: *"Intentionally omit HttpOnly so JavaScript can read the token."* That is not an oversight — it is what double-submit requires, because the frontend has to read the cookie to put the token into the `X-CSRF-Token` header. **Do not "harden" this to `httponly=True`**; it breaks every fetch call in `app/static/js/api.js`. `SameSite` and origin checks defend against CSRF, not XSS; XSS defenses include output escaping/sanitization and the separate CSP in `app/main.py`.
 
 ### Common Patterns
 - **Form submission:** hidden field `<input type="hidden" name="csrf_token" value="…">`
@@ -81,12 +81,12 @@ app.add_middleware(
 ### Debugging CSRF Issues
 - **403 on form submission:** confirm the hidden `csrf_token` field is present and matches the cookie
 - **403 on fetch:** confirm `X-CSRF-Token` is set; confirm the cookie is readable (it must not be `HttpOnly`)
-- **Cookie missing entirely:** the path is outside `protected_paths`, so no cookie was ever issued
+- **Cookie missing entirely:** issuance is not restricted to `protected_paths`. For an HTTP request without a cookie, the middleware generates a token before checking the path and adds the cookie to downstream responses except `204`, `205` and `304`; its own `400`/`413` body-read rejections do not issue it. Only validation is restricted to state-changing requests under the protected prefixes.
 - **Mismatch after a proxy change:** check `SameSite` and the `Secure` flag against `FETCHLY_BEHIND_HTTPS`
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23\
 **Standard:** Double-Submit Cookie Pattern  
 **Cookie:** `SameSite` set, `Secure` when behind HTTPS, `HttpOnly` deliberately off  
 **Scope:** `/login`, `/logout`, `/api` prefixes

@@ -4,7 +4,44 @@
 :root {
     --fy-primary: #5b5fdc;
     --fy-primary-hover: #4f46e5;
+    --fy-fill: #5b5fdc;
+    --fy-fill-strong: #4f46e5;
+    --fy-header-from: #5b5fdc;
+    --fy-header-to: #3730a3;
+}
+
+[data-md-color-scheme="default"] {
     --fy-accent: #4f46e5;
+    --fy-bg: #e7e9f7;
+    --fy-bg-soft: #f5f6fc;
+    --fy-surface: #ffffff;
+    --fy-border: rgba(15, 23, 42, 0.12);
+    --fy-glow: rgba(91, 95, 220, 0.14);
+    --fy-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
+    --fy-card-shadow-hover: 0 12px 30px rgba(15, 23, 42, 0.1);
+    --md-default-fg-color: #0f172a;
+    --md-default-fg-color--light: #475569;
+    --md-default-bg-color: #f8f9fd;
+    --md-typeset-color: #0f172a;
+}
+
+/* The brand indigo is too dark for text on the dark background. */
+[data-md-color-scheme="slate"] {
+    --fy-accent: #a5b4fc;
+    --fy-surface: #111827;
+    --fy-border: rgba(255, 255, 255, 0.1);
+    --fy-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+    --fy-card-shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.6);
+    --md-default-fg-color: #e5e7eb;
+    --md-default-fg-color--light: #aebbd0;
+    --md-default-bg-color: #0f172a;
+    --md-default-bg-color--light: #111827;
+    --md-default-bg-color--lighter: #1e293b;
+    --md-default-bg-color--lightest: #334155;
+    --md-typeset-color: #e5e7eb;
+    --md-code-bg-color: #0b1222;
+    --md-footer-bg-color: #0b1222;
+    --md-footer-bg-color--dark: #080d18;
 }
 
 /* Theme palette is "custom" in zensical.toml; these variables supply it. */
@@ -13,8 +50,8 @@
     --md-primary-fg-color--light: #818cf8;
     --md-primary-fg-color--dark: var(--fy-primary-hover);
     --md-primary-bg-color: #ffffff;
-    --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
-    --md-typeset-a-color: var(--fy-primary-hover);
+    --md-primary-bg-color--light: rgba(255, 255, 255, 0.82);
+    --md-typeset-a-color: var(--fy-accent);
 }
 
 [data-md-color-accent="custom"] {
@@ -24,11 +61,125 @@
     --md-accent-bg-color--light: rgba(255, 255, 255, 0.7);
 }
 
-/* The brand indigo is too dark for text on the dark background. */
-[data-md-color-scheme="slate"] {
-    --fy-accent: #a5b4fc;
-    --md-accent-fg-color: var(--fy-accent);
-    --md-typeset-a-color: #a5b4fc;
+body {
+    font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+body[data-md-color-scheme="default"] {
+    background:
+        radial-gradient(circle at 84% 8%, var(--fy-glow), transparent 28rem),
+        linear-gradient(180deg, var(--fy-bg-soft) 0%, var(--fy-bg) 100%);
+    background-attachment: fixed;
+}
+
+.md-header,
+.md-tabs {
+    background: linear-gradient(110deg, var(--fy-header-from), var(--fy-header-to));
+    color: #ffffff;
+    --md-primary-bg-color: #ffffff;
+    --md-primary-bg-color--light: rgba(255, 255, 255, 0.82);
+}
+
+.md-main__inner {
+    padding-bottom: 2rem;
+}
+
+.md-content__inner {
+    background: var(--fy-surface);
+    border: 1px solid var(--fy-border);
+    border-radius: 1.25rem;
+    box-shadow: var(--fy-shadow);
+    margin-top: 1.25rem;
+    padding: clamp(1.3rem, 3vw, 2.4rem);
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+    color: inherit;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.md-typeset h1 {
+    margin-bottom: 0.65em;
+}
+
+.md-typeset .hero {
+    padding: 0 0 0.75rem;
+    text-align: center;
+}
+
+.md-typeset .hero__tagline {
+    color: var(--md-default-fg-color--light);
+    font-size: 1.08rem;
+    margin: 0.75rem auto 1rem;
+    max-width: 46rem;
+}
+
+.md-typeset h1.hero-title {
+    clip-path: inset(50%);
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.md-typeset .grid.cards > ul > li,
+.md-typeset .grid.cards > ol > li {
+    background: var(--md-default-bg-color);
+    border: 1px solid var(--fy-border);
+    border-radius: 1rem;
+    box-shadow: none;
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.md-typeset .grid.cards > ul > li:hover,
+.md-typeset .grid.cards > ol > li:hover {
+    border-color: var(--fy-accent);
+    box-shadow: var(--fy-card-shadow-hover);
+    transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .md-typeset .grid.cards > ul > li,
+.md-typeset .grid.cards > ol > li {
+        transition: none;
+    }
+
+    .md-typeset .grid.cards > ul > li:hover,
+.md-typeset .grid.cards > ol > li:hover {
+        transform: none;
+    }
+}
+
+.md-typeset .md-button {
+    border-radius: 999px;
+}
+
+.md-typeset .md-button--primary {
+    background: var(--fy-fill);
+    border-color: var(--fy-fill);
+    color: #ffffff;
+}
+
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus {
+    background: var(--fy-fill-strong);
+    border-color: var(--fy-fill-strong);
+    color: #ffffff;
+}
+
+.md-typeset .md-button:focus-visible {
+    outline: 2px solid var(--fy-accent);
+    outline-offset: 2px;
+}
+
+.md-typeset .md-button {
+    margin: 0.2rem;
 }
 
 [data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary):not(:hover):not(:focus) {
@@ -36,48 +187,10 @@
     color: var(--md-typeset-a-color);
 }
 
-/* Dark mode: match the fetchly application background colors */
-[data-md-color-scheme="slate"] {
-    --md-default-bg-color: #0f172a;
-    --md-default-bg-color--light: #111827;
-    --md-default-bg-color--lighter: #1e293b;
-    --md-default-bg-color--lightest: #334155;
-    --md-code-bg-color: #111827;
-    --md-footer-bg-color: #0b1222;
-    --md-footer-bg-color--dark: #080d18;
-}
-
-/* Improve code block styling */
-.highlight {
-    border-radius: 8px;
-    margin: 1em 0;
-}
-
-/* Custom admonition colors */
 .md-typeset .admonition.tip {
     border-left-color: var(--fy-accent);
 }
 
-/* Grid cards styling */
-.grid.cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 1rem;
-    margin: 2rem 0;
-}
-
-.grid.cards>* {
-    border: 1px solid var(--md-default-fg-color--lightest);
-    border-radius: 8px;
-    padding: 1.5rem;
-    transition: box-shadow 0.2s;
-}
-
-.grid.cards>*:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-/* Material icon sizing in lists */
 .md-typeset .lg {
     font-size: 2em;
 }
@@ -86,12 +199,6 @@
     vertical-align: middle;
 }
 
-/* Button styling */
-.md-button {
-    margin: 0.2rem;
-}
-
-/* Table improvements */
 .md-typeset table:not([class]) {
     font-size: 0.9em;
 }
@@ -101,12 +208,10 @@
     font-weight: 600;
 }
 
-/* Code copy button enhancement */
 .md-clipboard {
     color: var(--md-typeset-a-color);
 }
 
-/* Mermaid diagram styling */
 .mermaid {
     background-color: transparent;
 }
@@ -119,4 +224,26 @@
 
 [data-md-color-scheme="slate"] .fy-platform-icon {
     filter: invert(1);
+}
+
+.md-typeset .hero__logo {
+    width: 100%;
+    height: auto;
+    max-width: min(100%, 20rem);
+}
+
+.md-typeset code,
+.highlight {
+    border-radius: 0.65rem;
+}
+
+.md-typeset table:not([class]) {
+    border-radius: 0.75rem;
+}
+
+@media screen and (max-width: 76.234375em) {
+    .md-content__inner {
+        border-radius: 1rem;
+        margin-inline: 0.4rem;
+    }
 }

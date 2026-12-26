@@ -8,7 +8,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1{% block viewport_extra %}{% endblock %}">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#0f172a">
     <link rel="icon" href="{{ asset_url('/static/img/favicon.svg') }}" type="image/svg+xml">
@@ -59,9 +59,9 @@
             <div class="wb-footer-content">
                 <span>fetchly v{{ VERSION | e }} (<span class="font-monospace">{{ (BUILD_INFO or '')[:7] | e
                         }}</span>)</span>
-                <span>&middot;</span>
+                <span aria-hidden="true">&middot;</span>
                 <span>&copy; {{ now().year }} Gill-Bates</span>
-                <span>&middot;</span>
+                <span aria-hidden="true">&middot;</span>
                 <a href="https://github.com/Gill-Bates/fetchly" target="_blank" rel="noopener noreferrer"
                     class="wb-footer-link">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" class="wb-footer-link-icon"

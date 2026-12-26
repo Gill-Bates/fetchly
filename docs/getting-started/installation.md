@@ -1,7 +1,8 @@
 # Installation
 
 fetchly ships as a single Docker image that bundles every runtime dependency:
-`ffmpeg`, `yt-dlp`, `yt-dlp-ejs`, `deno`, Essentia, and the `beat_this` beat tracker.
+`ffmpeg`, `yt-dlp`, `yt-dlp-ejs`, `deno`, `librespeed-cli`, Essentia, and the `beat_this` beat
+tracker.
 Docker is the supported and recommended way to run it.
 
 ## Docker (recommended)
@@ -34,7 +35,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TZ: Etc/UTC
       TIMEOUT: ${TIMEOUT:-60}
-      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?required}"
+      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?required - generate with openssl rand -base64 32}"
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}
     logging:
       driver: json-file
       options:
@@ -42,8 +44,15 @@ services:
         max-file: "5"
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
-      - ./data:/app/data
+      - type: bind
+        source: ./data
+        target: /app/data
+        read_only: false
+        bind:
+          create_host_path: true
 ```
 
 Create an `.env` file next to it:
@@ -53,14 +62,19 @@ FETCHLY_SECRET_KEY=<output of: openssl rand -base64 32>
 LOG_LEVEL=info
 ```
 
+The container runs as UID 1000 and does not change ownership itself, so create the data
+directory for it before the first start:
+
 ```bash
+mkdir -p data
+sudo chown 1000:1000 data
 docker compose up -d
 ```
 
 !!! tip "stop_grace_period"
     Keep `stop_grace_period` above the container's graceful shutdown budget
-    (`GRACEFUL_TIMEOUT`, 15 s by default). The shutdown path stops the worker threads
-    and checkpoints the SQLite WAL; killing it early can leave the WAL uncheckpointed.
+    (`GRACEFUL_TIMEOUT`, 15 s by default), so fetchly can close its database before the
+    container is killed.
 
 !!! warning "The port is published on loopback"
     `FETCHLY_BIND` defaults to `127.0.0.1`, because a published port without a host
@@ -71,11 +85,12 @@ docker compose up -d
 
 ### Building the image yourself
 
-The Dockerfile is multi-stage and multi-architecture, and requires BuildKit:
+Building requires Docker with BuildKit.
 
-The build installs the private `gillbates-*` packages from
-`Gill-Bates/python-libraries`. Export `RELEASE_TOKEN` with a GitHub token that
-can read that repository; the build reads it as a BuildKit secret.
+The private `gillbates-*` packages come from `Gill-Bates/python-libraries`.
+Export `RELEASE_TOKEN` with a GitHub token that can read that repository;
+`tools/docker-build.sh` first builds them into wheels (BuildKit secret), then
+installs those wheels in the image build.
 
 ```bash
 tools/docker-build.sh -t fetchly
@@ -85,9 +100,8 @@ The script resolves the newest FFmpeg build and the current Essentia revision
 and passes both to `docker build`; it needs `curl`, `git` and `python3`.
 
 !!! warning "arm64 builds are slow"
-    The image compiles Essentia from source on every architecture (see
-    [Essentia Build](../development/essentia.md)). Expect a long first build; use
-    the published image where you can.
+    The image compiles Essentia from source. Expect a long first build; use the
+    published image where you can.
 
 ## Standalone (without Docker)
 
@@ -99,9 +113,12 @@ Supported for development and for hosts where Docker is not an option.
 |---|---|
 | Linux | The host-stats and process handling are Linux-first |
 | Python 3.14 | The version the image is built against |
+| `uv` / `uvx` | Install [uv](https://docs.astral.sh/uv/getting-started/installation/) before using the commands below |
 | `ffmpeg` | On `PATH` — transcoding, trimming, waveform peaks |
 | `yt-dlp` | On `PATH` |
 | `deno` | On `PATH` — solves YouTube JS challenges via `yt-dlp-ejs` |
+| `librespeed-cli` | Optional, for the [speedtest](../configuration/environment.md#speedtest) |
+| `git` access to `Gill-Bates/python-libraries` | The `gillbates-*` dependencies come from this private repository; without read access `pip install -e .` fails |
 
 ### Steps
 
@@ -113,7 +130,7 @@ python3.14 -m venv .venv
 source .venv/bin/activate
 
 pip install --index-url https://download.pytorch.org/whl/cpu --no-deps \
-    $(python tools/pyproject-deps.py | grep -iE '^(torch|torchaudio)==')
+    $(uvx uv@0.14.0 export --frozen --no-hashes --no-emit-project --no-annotate --no-header | grep -iE '^(torch|torchaudio)==' | sed 's/ ;.*//')
 pip install -e .
 pip install yt-dlp yt-dlp-ejs
 
@@ -121,14 +138,17 @@ export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 python run.py
 ```
 
-`run.py` binds `HOST:PORT` (`0.0.0.0:8000` by default) and writes its data to `data/`
-relative to the working directory unless `DATA_DIR` says otherwise.
+`run.py` binds `HOST:PORT` (`127.0.0.1:8000` by default) and writes its data to the
+`data/` directory of the checkout unless `DATA_DIR` says otherwise.
 
 !!! note "Optional dependencies degrade gracefully"
     Essentia and `beat_this` are only needed for [BPM analysis](../features/bpm.md).
     If they are missing, downloads still work and analysis is skipped.
 
 ## First-run downloads
+
+fetchly downloads GeoLite2 databases from GitHub at startup and checks daily for updates.
+The job page uses them to show the requester's country, city and network.
 
 The first BPM analysis downloads the `beat_this` model checkpoint (~81 MB) from
 `cloud.cp.jku.at`. The container pins `TORCH_HOME` to `${DATA_DIR}/.cache/torch`, so

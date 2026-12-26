@@ -5,6 +5,9 @@ signed-in browser session, imported per platform.
 
 **Settings → Integrations → Cookies**
 
+Platforms can also be switched off entirely under
+[Settings → Integrations → Platforms](../configuration/settings.md#platforms).
+
 ## Importing a session
 
 The reliable path is a *Copy as cURL* from your browser's dev tools:
@@ -13,13 +16,12 @@ The reliable path is a *Copy as cURL* from your browser's dev tools:
 2. Press ++f12++ to open the dev tools
 3. Go to the **Network** tab and select the **Fetch/XHR** filter
 4. **Reload** the page
-5. Right-click any request to that platform → **Copy** → **Copy as cURL**
+5. Right-click a request to that platform that sends a `Cookie` header → **Copy** → **Copy as cURL**
 6. Paste it into the platform's tile in fetchly
 
 ## Accepted formats
 
-Browsers do not hand out Netscape cookie jars, which is the only format yt-dlp reads.
-fetchly therefore accepts whatever the dev tools actually produce and converts it:
+fetchly accepts what the browser dev tools and cookie extensions produce:
 
 | Format | What it is |
 |---|---|
@@ -34,23 +36,16 @@ cookies are not the first-party session. If the target cannot be determined at a
 paste is rejected with "Could not determine which site this request went to...", and the
 URL has to start with `https://`.
 
-Everything is normalized to the same Netscape jar in `DATA_DIR/cookies/`, written with
-mode `0600`.
-
 | Limit | Value |
 |---|---|
 | Max input size | 256 KiB |
 | Encoding | UTF-8 |
-| Rate limit | 10/minute (import, delete), 30/minute (status) |
+| Rate limit | 10/minute (import, delete) |
 
 ## Validity checking
 
-Each platform tile shows a status derived from a **structural** check of the stored jar:
-
-- Does it parse as a Netscape cookie jar?
-- Does it carry cookies for that platform's domains?
-- Are they unexpired?
-- Does it contain the cookies that mark a signed-in session?
+A tile's status says whether the stored cookies can be read, belong to the platform,
+have not expired, and include a signed-in session.
 
 | Platform | Expected cookie domains |
 |---|---|
@@ -60,54 +55,30 @@ Each platform tile shows a status derived from a **structural** check of the sto
 | Facebook | `.facebook.com` |
 
 !!! info "Never a live check"
-    fetchly does not contact the platform to test your cookies. A live check would mean
-    a real request per jar and would risk tripping the platform's own abuse detection.
-    A jar that passes the structural check can still be rejected by the platform — a
-    revoked session looks structurally fine.
+    fetchly does not contact the platform to test your cookies. A revoked session still
+    shows as valid, and the platform rejects it at download time.
 
-A pasted import additionally **requires** a session cookie and tells you which one is
-missing; storing a jar without one would leave downloads signed out while Settings
-claimed otherwise. The file upload is more permissive, for scripted setups that already
-hold a prepared jar.
+A pasted import without a session cookie is rejected, and the message names the missing
+cookie. The file upload also accepts a jar without one, for scripted setups.
 
-### When the check runs
-
-| Moment | What is checked |
-|---|---|
-| On import | The paste or upload is parsed, converted, and judged **before** anything is written. A paste without a session cookie is rejected and nothing is stored |
-| On opening Settings | The server re-reads every jar from disk and renders the tiles from that snapshot |
-| On `GET /api/cookies` | The same snapshot as JSON. The page refetches it once on load and after each import or removal |
-| Before every download | The worker re-checks the jar matching the submitted URL and skips it unless it still holds unexpired session cookies |
-
-Nothing runs on a timer and nothing is cached: every badge you see was derived from the
-file on disk at that moment. A jar that expires while a Settings tab sits open keeps its
-last-rendered badge until you reload — the download path checks independently, so it
-never acts on a stale badge.
+The status is read when you open Settings and after an import or removal; reload the
+page to refresh it. Every download checks the cookies again.
 
 ## What a tile shows
 
-Each tile in **Settings → Integrations → Cookies** carries a status badge, and under it
-a line of chips describing what is actually stored.
+Each tile in **Settings → Integrations → Cookies** carries a status badge and a summary.
 
 | Badge | Status | Meaning | Downloads for that platform |
 |---|---|---|---|
-| None stored | `missing` | No jar imported yet | Run signed out |
-| Valid | `valid` | Parses, and holds unexpired cookies for the platform's domains | Use the jar |
-| Expired | `expired` | Every cookie for the platform's domains is past its expiry | Run signed out |
-| Invalid | `invalid` | Not a Netscape jar, empty, or holds no cookies for this platform's domains | Run signed out |
+| Not set up | `missing` | No jar imported yet | Run signed out |
+| Ready | `valid`, with `needs_update: false` | Usable cookies are stored | Use the jar |
+| Needs update | `expired`, `invalid`, or `needs_update: true` | Cookies have expired, are unusable, or lack the required session cookie | Public downloads can run signed out; replace the jar for signed-in content |
 
-The chips under a stored jar:
+The summary explains whether to add or replace cookies. A ready jar also shows when
+it was updated. yt-dlp rewrites the jar after a download, so that time is not proof
+that the platform session still works.
 
-| Chip | Meaning |
-|---|---|
-| `12 cookies for .youtube.com, .google.com` | How many cookies the file holds, and which of the platform's domains they cover. Worth reading: a jar copied from the wrong request is otherwise indistinguishable from a working one |
-| `expires 14 Mar 2027, 193 days left` | The **earliest** expiry among the platform's unexpired cookies — not a promise the session is still alive |
-| `no expiry date` | The import came from a copied request header, which carries no expiry dates at all. Only a cookie-extension JSON export does |
-| `updated 2 hours ago` | The file's last modification time. yt-dlp rewrites the jar at the end of every run, so it moves when a download ran. It is not proof that the login still works |
-| `Missing sessionid - downloads run signed out` | Structurally fine, but the cookie that marks a signed-in session is gone. The downloader looks for these by name |
-| `Expired on 14 Mar 2026 - downloads run signed out` | Shown in place of the chips above once everything has expired |
-
-Each tile's actions: **Paste cookies** opens the guided import dialog (it stays open on
+Each tile's actions: **Add cookies** or **Replace cookies** opens the guided import dialog (it stays open on
 a rejected paste, so the text is never lost), and **Remove**, shown only while a jar
 exists, deletes it.
 
@@ -126,7 +97,7 @@ jar going stale never breaks a queue mid-run.
 
 ## Deleting
 
-Each tile has a remove action (`DELETE /api/cookies/{platform}`). Deleting a jar reverts
+Each tile has a **Remove** action. Deleting a jar reverts
 that platform to signed-out downloads.
 
 ## Security

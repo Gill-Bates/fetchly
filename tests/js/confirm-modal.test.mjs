@@ -1,6 +1,7 @@
 //
 // tests/js/confirm-modal.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import assert from "node:assert/strict";
@@ -154,24 +155,33 @@ test("close and cancel are wired to Bootstrap's dismiss, not to a handler", asyn
     assert.equal(await pending, false);
 });
 
-test("falls back to a native prompt when Bootstrap is unavailable", async () => {
+test("without Bootstrap nothing is confirmed and the failure is shown", async () => {
     const savedBootstrap = globalThis.bootstrap;
-    // Restored rather than reassigned to a fresh stub: leaving a different
-    // window.confirm behind than the one installFakeDom() set makes this
-    // suite's cleanup depend on being the last test in the file.
-    const savedConfirm = globalThis.window.confirm;
     delete globalThis.bootstrap;
-    const seen = [];
-    globalThis.window.confirm = (msg) => {
-        seen.push(msg);
-        return false;
-    };
+    globalThis.requestAnimationFrame = (callback) => callback();
+    globalThis.window.setTimeout = () => 0;
 
     try {
         assert.equal(await confirmModal({ message: "No bootstrap here" }), false);
-        assert.deepEqual(seen, ["No bootstrap here"]);
+        assert.match(findByClass(body, "fx-toast__message").textContent, /unavailable/);
     } finally {
         globalThis.bootstrap = savedBootstrap;
-        globalThis.window.confirm = savedConfirm;
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.window.setTimeout;
     }
+});
+
+test("hide releases modal focus before aria-hidden and restores the trigger afterwards", async () => {
+    const trigger = new (Object.getPrototypeOf(body).constructor)("button");
+    body.appendChild(trigger);
+    trigger.focus();
+    const pending = confirmModal("Close safely?");
+    const { root, acceptBtn } = modalParts();
+    acceptBtn.blur = () => { activeElement.current = body; };
+    root.dispatchEvent("hide.bs.modal");
+    assert.equal(root.contains(activeElement.current), false);
+    root.setAttribute("aria-hidden", "true");
+    root.dispatchEvent("hidden.bs.modal");
+    assert.equal(await pending, false);
+    assert.equal(activeElement.current, trigger);
 });

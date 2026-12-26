@@ -14,21 +14,22 @@ Templates here render the entire UI. There is no client-side framework and no co
 | `index.html` | Dashboard: job submission form, URL input, format selection, job list; bootstrap data in `jobsBootstrapData` (history page) and `activeJobsBootstrapData` (running jobs, restored after a reload) |
 | `login.html` | Login page: credentials form, invisible honeypot anti-bot field, error messages |
 | `settings.html` | Settings: authentication, download tuning, watermark, cookies, Lalal.ai integration, System tiles (version/update, host resources) |
-| `job.html` | Job detail: metadata, download controls, trim editor, stem separation |
+| `job.html` | Job detail: metadata and download controls |
 | `share_error.html` | Shown when a share link is expired, invalid, or over its use limit |
 | `macros/navbar.html` | Navigation bar macro |
-| `macros/stats.html` | Host/statistics display macro |
+| `macros/stats.html` | Job statistics display macro |
 
 ## For AI Agents
 
 ### Working on Templates
 - **Editing:** change the HTML; Jinja2 picks up template changes without a code restart
 - **Styles:** classes resolve against `/static/style.css` (and `/static/login.css`); Bootstrap 5 utilities are available from the vendored bundle
+- **Settings layout:** Processing uses one column (Output format, Watermark). Integrations puts Lalal.ai and Cookies first, then Platforms spanning both columns. Below 768px both layouts use one column in the same DOM order; cookie tiles stay one column inside their group. Keep this contract covered in `tests/js/ui-lint-source-contracts.test.mjs`.
 - **Asset URLs:** reference stylesheets, scripts and the vendored bundle through `{{ asset_url('/static/…') }}` — it appends the file's content hash. Never write a `?v=` token by hand; `npm run lint:contracts` fails on one. The font `<link rel="preload">` tags in `base.html` are the documented exception (see `app/utils/assets.py`).
 - **Interactivity:** add `data-*` hooks and handle them from an ES module under `/static/js/` — no inline `<script>` blocks, and no framework components
 - **Syntax:** `{{ value }}`, `{% if %}`, `{% for %}`, `{% macro %}`
 - **Inheritance:** pages extend `base.html`
-- **Macros:** `macros/` holds the `{% from … import … %}`-able macros (`navbar.html`, `stats.html`); there are currently no `_`-prefixed partials
+- **Macros:** `macros/` holds the `{% from … import … %}`-able macros (`navbar.html`, `stats.html`)
 
 ### Common Jinja2 Patterns
 - **Variables:** `<h1>{{ page_title }}</h1>`
@@ -45,7 +46,7 @@ Templates here render the entire UI. There is no client-side framework and no co
 5. Add coverage under `tests/js/` for behavior, or a Python test for the rendered contract
 
 ### Working with Forms
-- **CSRF:** state-changing requests under `/login`, `/logout` and `/api` are checked by `CSRFMiddleware`. Forms carry the token in a hidden `csrf_token` field; fetch calls send it as the `X-CSRF-Token` header. The header is set **per call site**, not centrally — `submitJob()` in `static/js/api.js` takes the token as an argument, and `settings.js`, `trim.js`, `main.js` and `login.js` each set the header on their own `fetch()` calls. A new mutating request must set it itself.
+- **CSRF:** state-changing requests under `/login`, `/logout` and `/api` are checked by `CSRFMiddleware`. Forms carry the token in a hidden `csrf_token` field; fetch calls send it as the `X-CSRF-Token` header. The header is set **per call site**, not centrally — `submitJob()` in `static/js/api.js` takes the token as an argument, and `settings.js`, `speedtest.js`, `trim.js`, `main.js` and `login.js` each set the header on their own `fetch()` calls. A new mutating request must set it itself.
 - **Validation:** use HTML5 input types for client-side hints; the server validates regardless
 - **Error display:** render the error from the template context
 - **Dialogs:** destructive confirmations use `confirmModal()` from `static/js/confirm.js`, never `window.confirm`
@@ -106,7 +107,7 @@ Check the specific handler in `app/routes/` for the exact context rather than as
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-25\
 **Template Engine:** Jinja2  
 **CSS Framework:** Bootstrap 5 (vendored)  
 **Live Updates:** Server-Sent Events

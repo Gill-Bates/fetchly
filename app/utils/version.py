@@ -2,6 +2,7 @@
 #
 # app/utils/version.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Version and build information for fetchly."""
@@ -12,11 +13,12 @@ import logging
 import os
 import re
 import subprocess
-import tomllib
 from functools import lru_cache
 from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from gillbates_github_release_checker import project_version
 
 logger = logging.getLogger(__name__)
 
@@ -33,45 +35,13 @@ def _read_file(name: str) -> str | None:
         return None
 
 
-def _version_from_pyproject() -> str | None:
-    """Return ``[project] version`` from pyproject.toml, or None.
-
-    pyproject.toml is the single source of truth: the release workflow checks
-    the git tag against it, and the image bundles it.
-    """
-    path = _PROJECT_ROOT / "pyproject.toml"
-    try:
-        with path.open("rb") as handle:
-            data = tomllib.load(handle)
-    except OSError as exc:
-        logger.debug("Unable to read %s: %s", path, exc)
-        return None
-    except tomllib.TOMLDecodeError as exc:
-        logger.warning("pyproject.toml is not valid TOML (%s); version falls back", exc)
-        return None
-
-    version = data.get("project", {}).get("version")
-    if isinstance(version, str) and version.strip():
-        return version.strip()
-
-    logger.warning("pyproject.toml has no [project] version entry")
-    return None
-
-
 @lru_cache(maxsize=1)
 def get_version() -> str:
-    """Application version from pyproject.toml, then installed distribution
-    metadata, then 'dev'.
+    """Application version from pyproject.toml (the single source of truth: the
+    release workflow checks the git tag against it, and the image bundles it),
+    then installed distribution metadata, then 'dev'.
     """
-    version = _version_from_pyproject()
-    if version:
-        return version
-
-    try:
-        return metadata.version(_DIST_NAME)
-    except metadata.PackageNotFoundError:
-        logger.debug("%s is not installed as a distribution; version is 'dev'", _DIST_NAME)
-        return "dev"
+    return project_version(_PROJECT_ROOT / "pyproject.toml", distribution=_DIST_NAME) or "dev"
 
 
 @lru_cache(maxsize=1)
@@ -82,6 +52,7 @@ def get_build_info() -> str:
 
 _FFMPEG_VERSION_RE = re.compile(r"ffmpeg version (\S+)")
 _DENO_VERSION_RE = re.compile(r"deno (\S+)")
+_LIBRESPEED_VERSION_RE = re.compile(r"^librespeed-cli v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:\s|$)")
 
 
 def _tool_version(cmd: list[str], *, label: str, timeout: float, pattern: re.Pattern[str] | None) -> str:
@@ -125,6 +96,14 @@ def get_ffmpeg_version() -> str:
 
 
 @lru_cache(maxsize=1)
+def get_librespeed_version() -> str:
+    """Installed LibreSpeed CLI version, or 'unavailable'."""
+    return _tool_version(
+        ["librespeed-cli", "--version"], label="librespeed-cli", timeout=3, pattern=_LIBRESPEED_VERSION_RE
+    )
+
+
+@lru_cache(maxsize=1)
 def get_ytdlp_ejs_version() -> str:
     """Installed yt-dlp-ejs version, or 'unavailable' (needed for full YouTube
     support, alongside a JS runtime).
@@ -144,8 +123,6 @@ def get_js_runtime_version() -> str:
     return _tool_version(["deno", "--version"], label="deno", timeout=5, pattern=_DENO_VERSION_RE)
 
 
-# The image build writes the version it fetched to /app/.wavesurfer_version.
-_WAVESURFER_VERSION_FILES = (".wavesurfer_version",)
 _WAVESURFER_VERSION_RE = re.compile(r"^\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?$")
 
 
@@ -161,10 +138,10 @@ def get_wavesurfer_version() -> str:
     env_value = (os.environ.get("WAVESURFER_VERSION") or "").strip()
     if env_value:
         return env_value
-    for name in _WAVESURFER_VERSION_FILES:
-        value = _read_file(name)
-        if value and _WAVESURFER_VERSION_RE.fullmatch(value):
-            return value
+    # The image build writes the version it fetched to /app/.wavesurfer_version.
+    value = _read_file(".wavesurfer_version")
+    if value and _WAVESURFER_VERSION_RE.fullmatch(value):
+        return value
     return "unavailable"
 
 

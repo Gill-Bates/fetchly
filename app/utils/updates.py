@@ -2,6 +2,7 @@
 #
 # app/utils/updates.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Upstream release checks for the tools shown on the settings page.
@@ -23,13 +24,13 @@ import os
 import re
 import tempfile
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
-import httpx
+import httpx2
+from gillbates_github_release_checker import highest_stable_tag, is_newer, parse_version
 
 from .fs import get_data_dir
 
@@ -46,7 +47,7 @@ RETRY_TTL_SECONDS = 15 * 60
 # round costs ~10 of GitHub's 60 unauthenticated requests per hour and IP, so
 # 15 minutes keeps repeated clicks (across tabs, reloads, users) under it.
 REFRESH_COOLDOWN_SECONDS = 15 * 60
-# Hard ceiling on the whole concurrent fetch-all round. httpx's per-phase
+# Hard ceiling on the whole concurrent fetch-all round. httpx2's per-phase
 # timeout does not bound a redirect chain, so this is the real deadline every
 # /api/updates request can wait on via _lock.
 _TOTAL_FETCH_TIMEOUT = 20.0
@@ -77,8 +78,6 @@ _FFMPEG_ASSET_RE = re.compile(
 # "9.0.2", commits since the tag "12". The trailing date is ignored.
 _FFMPEG_BUILD_RE = re.compile(r"^[nN]?(\d+(?:\.\d+)*)(?:-(\d+)-g[0-9a-f]+)?")
 _MAX_FFMPEG_AUTOBUILDS = 3
-# Leading numeric run of a version string ("n9.0.1-4-gabc" -> "9.0.1").
-_VERSION_RE = re.compile(r"\d+(?:\.\d+)*")
 
 UNAVAILABLE = "unavailable"
 
@@ -130,49 +129,6 @@ def _refresh_retry_after(cache: dict[str, Any] | None, now: float) -> int:
     return max(0, math.ceil(last_attempt_at + REFRESH_COOLDOWN_SECONDS - now))
 
 
-def _parse_version(value: str | None) -> tuple[int, ...] | None:
-    """Return the leading numeric components of *value* as a comparable tuple."""
-    if not value:
-        return None
-    match = _VERSION_RE.search(value.strip().lstrip("vVnN"))
-    if not match:
-        return None
-    return tuple(int(part) for part in match.group(0).split("."))
-
-
-def _is_prerelease_tag(tag: str) -> bool:
-    """True for a prerelease marker like '8.0.0-beta.3'.
-
-    Narrow on purpose: build metadata ("n9.0-4-gabc1234", "7.1.5-0+deb13u1")
-    is not a prerelease. Only "-"/"_"/"." + an alpha/beta/rc/... token count.
-    """
-    return bool(
-        re.search(
-            r"[-_.](?:alpha|beta|rc|dev|pre|preview|nightly|canary|a|b)\d*(?:[-+_.]|$)",
-            tag,
-            re.IGNORECASE,
-        )
-    )
-
-
-def _is_newer(latest: str | None, current: str | None) -> bool:
-    """True when *latest* is a strictly higher version than *current*."""
-    latest_parts = _parse_version(latest)
-    current_parts = _parse_version(current)
-    if not latest_parts or not current_parts:
-        return False
-
-    length = max(len(latest_parts), len(current_parts))
-    padded_latest = latest_parts + (0,) * (length - len(latest_parts))
-    padded_current = current_parts + (0,) * (length - len(current_parts))
-    if padded_latest != padded_current:
-        return padded_latest > padded_current
-
-    # Same numbers: a stable release beats a prerelease of itself, but build
-    # metadata does not ("n9.0" must not beat "n9.0-4-gabc1234").
-    return _is_prerelease_tag(current or "") and not _is_prerelease_tag(latest or "")
-
-
 # Cap pages per component so a release-happy repo cannot blow the fetch
 # budget: 2 x 20 releases / 3 x 100 tags is more than any configured repo needs.
 _MAX_RELEASE_PAGES = 2
@@ -184,7 +140,9 @@ _MAX_API_RESPONSE_BYTES = 4 * 1024 * 1024
 _MAX_FFMPEG_CHECKSUM_BYTES = 1024 * 1024
 
 
-async def _read_response_bytes(client: httpx.AsyncClient, url: str, *, max_bytes: int) -> tuple[httpx.Response, bytes]:
+async def _read_response_bytes(
+    client: httpx2.AsyncClient, url: str, *, max_bytes: int
+) -> tuple[httpx2.Response, bytes]:
     """Stream one response, rejecting it before it can exceed *max_bytes*."""
     async with client.stream("GET", url) as response:
         response.raise_for_status()
@@ -206,18 +164,14 @@ async def _read_response_bytes(client: httpx.AsyncClient, url: str, *, max_bytes
 
 
 async def _highest_stable_tag(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
     url: str,
     *,
     max_pages: int,
-    tag_of: Callable[[dict[str, Any]], str | None],
+    name_key: str,
 ) -> str | None:
-    """Return the highest non-prerelease tag across up to *max_pages* list pages.
-
-    *tag_of* extracts an entry's tag, or returns None to skip the entry.
-    """
-    best_tag: str | None = None
-    best_parts: tuple[int, ...] = ()
+    """Return the highest stable tag across up to *max_pages* list pages."""
+    entries: list[Any] = []
     next_url: str | None = url
 
     for _ in range(max_pages):
@@ -227,50 +181,28 @@ async def _highest_stable_tag(
         payload = json.loads(body)
         if not isinstance(payload, list):
             break
-
-        for entry in payload:
-            if not isinstance(entry, dict):
-                continue
-            tag = tag_of(entry)
-            if not tag or _is_prerelease_tag(tag):
-                continue
-            parts = _parse_version(tag)
-            if parts and parts > best_parts:
-                best_tag, best_parts = tag, parts
-
+        entries.extend(payload)
         next_url = response.links.get("next", {}).get("url")
 
-    return best_tag
+    return highest_stable_tag(entries, name_key=name_key)
 
 
-def _release_tag(release: dict[str, Any]) -> str | None:
-    """Tag of a published release; None for drafts and flagged prereleases."""
-    if release.get("draft") or release.get("prerelease"):
-        return None
-    return str(release.get("tag_name") or "").strip()
-
-
-def _git_tag(entry: dict[str, Any]) -> str | None:
-    """Name of a Git tag entry."""
-    return str(entry.get("name") or "").strip()
-
-
-async def _fetch_latest_release(client: httpx.AsyncClient, repo: str) -> str | None:
+async def _fetch_latest_release(client: httpx2.AsyncClient, repo: str) -> str | None:
     """Return the highest published, non-prerelease release tag of *repo*.
 
     Not ``/releases/latest``: that honours only the prerelease flag, which
-    some repos leave unset on betas. Filters on flag *and* tag name, takes the
+    some repos leave unset on betas. Skips drafts, flagged and tag-named prereleases, takes the
     highest version (not the most recent), bounded to _MAX_RELEASE_PAGES.
     """
     return await _highest_stable_tag(
         client,
         f"https://api.github.com/repos/{repo}/releases?per_page={_RELEASES_PER_PAGE}",
         max_pages=_MAX_RELEASE_PAGES,
-        tag_of=_release_tag,
+        name_key="tag_name",
     )
 
 
-async def _fetch_latest_tag(client: httpx.AsyncClient, repo: str) -> str | None:
+async def _fetch_latest_tag(client: httpx2.AsyncClient, repo: str) -> str | None:
     """Return the highest stable version tag of a repo.
 
     fetchly ships from Git tags (a GitHub Release may lag or never appear), so
@@ -280,7 +212,7 @@ async def _fetch_latest_tag(client: httpx.AsyncClient, repo: str) -> str | None:
         client,
         f"https://api.github.com/repos/{repo}/tags?per_page=100",
         max_pages=_MAX_TAG_PAGES,
-        tag_of=_git_tag,
+        name_key="name",
     )
 
 
@@ -319,7 +251,7 @@ def _parse_ffmpeg_builds(checksums: str) -> dict[str, str]:
 
 
 async def _fetch_latest_ffmpeg_build(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
 ) -> tuple[str | None, dict[str, str]]:
     """Return ``(newest build, {series: build})`` of the newest usable autobuild.
 
@@ -348,13 +280,13 @@ async def _fetch_latest_ffmpeg_build(
         )
         builds = _parse_ffmpeg_builds(checksums.decode("utf-8"))
         if builds:
-            newest = max(builds, key=lambda series: _parse_version(series) or ())
+            newest = max(builds, key=lambda series: parse_version(series) or ())
             return builds[newest], builds
     return None, {}
 
 
 async def _fetch_component(
-    client: httpx.AsyncClient, key: str, component: _Component
+    client: httpx2.AsyncClient, key: str, component: _Component
 ) -> tuple[str, str | None, bool, dict[str, str]]:
     """Fetch the newest upstream version of one component.
 
@@ -378,7 +310,7 @@ async def _fetch_component(
             _COMPONENT_TIMEOUT,
         )
         return key, None, True, {}
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         # 404 = not reachable (private/renamed/removed); anything else (403, 5xx)
         # is transient and worth a sooner retry.
         retry = exc.response.status_code != 404
@@ -389,7 +321,7 @@ async def _fetch_component(
             exc,
         )
         return key, None, retry, {}
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx2.HTTPError, ValueError) as exc:
         logger.warning("Update check for %s failed: %s", component.repo, exc)
         return key, None, True, {}
     return key, tag, False, series
@@ -409,7 +341,7 @@ async def _fetch_all(
     older ``checked_at``) and marks the round incomplete. A 404 drops any
     stale entry without holding back the round. Unknown components are dropped.
     """
-    async with httpx.AsyncClient(
+    async with httpx2.AsyncClient(
         timeout=_REQUEST_TIMEOUT,
         follow_redirects=True,
         max_redirects=3,
@@ -694,9 +626,9 @@ async def get_update_status(current: dict[str, str], *, refresh: bool = False) -
             installed_ok = _ffmpeg_build_key(installed) is not None
             comparable = _ffmpeg_build_key(latest) is not None and installed_ok
         else:
-            update_available = _is_newer(latest, installed)
-            installed_ok = _parse_version(installed) is not None
-            comparable = _parse_version(latest) is not None and installed_ok
+            update_available = is_newer(installed, latest)
+            installed_ok = parse_version(installed) is not None
+            comparable = parse_version(latest) is not None and installed_ok
         if update_available or comparable:
             reason = ""
         elif not installed_ok:

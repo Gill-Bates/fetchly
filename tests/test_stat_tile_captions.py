@@ -2,6 +2,7 @@
 #
 # tests/test_stat_tile_captions.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The phone caption on the stat tiles.

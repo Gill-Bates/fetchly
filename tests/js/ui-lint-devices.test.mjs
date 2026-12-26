@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-devices.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The ui-lint runner separates form factor from touch input. Compact layout

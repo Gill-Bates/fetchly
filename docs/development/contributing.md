@@ -73,7 +73,6 @@ and expensive once shipped:
 - `middleware/csrf.py`
 - `app/auth/session.py`
 - `app/routes/auth.py`
-- `app/utils/hidden_captcha.py`
 - `app/auth/rate_limit.py`
 - `app/utils/public_url.py` (host validation)
 
@@ -97,15 +96,14 @@ request.
 
 ```bash
 pip install $(python tools/pyproject-deps.py docs)
+cp CHANGELOG.md docs/changelog.md   # git-ignored copies the navigation expects
+cp LICENSE docs/license.md
 zensical serve -f zensical.toml
 ```
-
-The docs toolchain lives in the `docs` extra of `pyproject.toml`, which replaced
-`docs/requirements-docs.txt`.
 
 Then open `http://127.0.0.1:8000`. Pages rebuild on save.
 
 ## License
 
 By contributing, you agree that your contribution is licensed under the project's
-[MIT license](https://github.com/Gill-Bates/fetchly/blob/main/LICENSE).
+[Mozilla Public License 2.0](https://github.com/Gill-Bates/fetchly/blob/main/LICENSE).

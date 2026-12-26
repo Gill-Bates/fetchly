@@ -2,13 +2,14 @@
 #
 # tests/test_updates.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import json
 import unittest
 from unittest import mock
 
-import httpx
+import httpx2
 
 from app.utils import updates
 
@@ -118,6 +119,14 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ffmpeg["latest"], "")
         self.assertEqual(ffmpeg["reason"], "latest_unknown")
 
+    async def test_four_part_nightly_versions_compare_numerically(self):
+        components = await self._status({"ytdlp": "2026.03.17.232904"}, {"ytdlp": "2026.03.17.1000000"})
+        self.assertEqual(components["ytdlp"]["status"], "available")
+        components = await self._status({"ytdlp": "2026.03.17.232904"}, {"ytdlp": "2026.03.17.232904"})
+        self.assertEqual(components["ytdlp"]["status"], "current")
+        components = await self._status({"ytdlp": "2026.03.17.1000000"}, {"ytdlp": "2026.03.17.232904"})
+        self.assertEqual(components["ytdlp"]["status"], "current")
+
     async def test_unparseable_installed_version_is_unknown_not_available(self):
         components = await self._status(
             {"ffmpeg": "N-128100-gceb466cbcd", "ytdlp": "unavailable"},
@@ -129,8 +138,8 @@ class UpdateStatusTests(unittest.IsolatedAsyncioTestCase):
 
 class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
-    def _client(handler) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    def _client(handler) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
 
     async def test_reads_newest_stable_build_from_newest_autobuild(self):
         tags = [
@@ -139,11 +148,11 @@ class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
             {"name": "autobuild-2026-10-25-13-00"},
         ]
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/tags"):
-                return httpx.Response(200, content=json.dumps(tags))
+                return httpx2.Response(200, content=json.dumps(tags))
             self.assertIn("autobuild-2026-10-26-14-25", str(request.url))
-            return httpx.Response(200, content=CHECKSUMS)
+            return httpx2.Response(200, content=CHECKSUMS)
 
         async with self._client(handler) as client:
             newest, series = await updates._fetch_latest_ffmpeg_build(client)
@@ -152,10 +161,10 @@ class FfmpegBuildLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(series["8.1"], "n8.1.3-24-g92611900bb")
 
     async def test_failure_yields_unknown_without_affecting_other_components(self):
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             if "BtbN" in str(request.url) or "FFmpeg-Builds" in str(request.url):
-                return httpx.Response(503)
-            return httpx.Response(200, content=json.dumps([{"tag_name": "v1.2.3"}]))
+                return httpx2.Response(503)
+            return httpx2.Response(200, content=json.dumps([{"tag_name": "v1.2.3"}]))
 
         async with self._client(handler) as client:
             results = await updates.asyncio.gather(
@@ -175,25 +184,25 @@ def _release_page(tags: list[str], body_bytes: int = 0) -> str:
 
 class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
-    def _client(handler) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler), headers=updates._HEADERS)
+    def _client(handler) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handler), headers=updates._HEADERS)
 
     async def test_large_release_notes_do_not_make_the_check_fail(self):
         # yt-dlp / deno ship ~50 KB of changelog per release; 20 of them were
         # ~1-1.6 MB and tripped the old 1 MiB response cap on every check.
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, content=_release_page(["2026.08.19", "2026.10.21"], 1_500_000))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(200, content=_release_page(["2026.08.19", "2026.10.21"], 1_500_000))
 
         async with self._client(handler) as client:
             key, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
         self.assertEqual((key, tag, retry), ("ytdlp", "2026.10.21", False))
 
     async def test_requests_stay_small_and_carry_user_agent_and_accept(self):
-        seen: list[httpx.Request] = []
+        seen: list[httpx2.Request] = []
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: httpx2.Request) -> httpx2.Response:
             seen.append(request)
-            return httpx.Response(200, content=_release_page(["v2.9.8"]))
+            return httpx2.Response(200, content=_release_page(["v2.9.8"]))
 
         async with self._client(handler) as client:
             await updates._fetch_latest_release(client, "denoland/deno")
@@ -202,8 +211,8 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("github", seen[0].headers["accept"])
 
     async def test_response_over_the_cap_is_still_rejected_as_transient(self):
-        def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, content=_release_page(["1.0.0"], updates._MAX_API_RESPONSE_BYTES))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(200, content=_release_page(["1.0.0"], updates._MAX_API_RESPONSE_BYTES))
 
         async with self._client(handler) as client:
             _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
@@ -213,7 +222,7 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
     async def test_rate_limit_is_transient_and_not_found_is_not(self):
         for status, expected_retry in ((403, True), (429, True), (404, False)):
             with self.subTest(status=status):
-                async with self._client(lambda _request, code=status: httpx.Response(code)) as client:
+                async with self._client(lambda _request, code=status: httpx2.Response(code)) as client:
                     _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
                 self.assertIsNone(tag)
                 self.assertEqual(retry, expected_retry)
@@ -226,7 +235,7 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(updates, "_COMPONENT_TIMEOUT", 0.05),
             mock.patch.object(updates, "_fetch_latest_release", slow),
         ):
-            async with self._client(lambda _request: httpx.Response(200, content="[]")) as client:
+            async with self._client(lambda _request: httpx2.Response(200, content="[]")) as client:
                 _, tag, retry, _ = await updates._fetch_component(client, "ytdlp", updates.COMPONENTS["ytdlp"])
         self.assertIsNone(tag)
         self.assertTrue(retry)
@@ -247,29 +256,35 @@ class ReleaseLookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(versions["wavesurfer"]["version"], "1.0.0")
 
 
-class VersionComparisonTests(unittest.TestCase):
-    def test_calendar_versions_compare_numerically_whatever_the_padding(self):
-        self.assertTrue(updates._is_newer("2026.10.21", "2026.08.19"))
-        self.assertTrue(updates._is_newer("2026.8.20", "2026.08.19"))
-        self.assertFalse(updates._is_newer("2026.08.19", "2026.8.19"))
+class VersionComparisonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_highest_stable_tag_is_picked_across_pages_and_prereleases_are_skipped(self):
+        pages = {
+            "https://api.github.com/repos/o/r/tags?per_page=100": (
+                [{"name": "v2.1.0-rc1"}, {"name": "v2.0.0"}],
+                '<https://api.github.com/repos/o/r/tags?page=2>; rel="next"',
+            ),
+            "https://api.github.com/repos/o/r/tags?page=2": ([{"name": "v2.0.1"}, {"name": "v1.9.0"}], None),
+        }
 
-    def test_v_prefixed_tags_match_plain_installed_versions(self):
-        self.assertFalse(updates._is_newer("v2.7.13", "2.7.13"))
-        self.assertTrue(updates._is_newer("v2.9.8", "2.7.13"))
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            entries, link = pages[str(request.url)]
+            return httpx2.Response(200, json=entries, headers={"link": link} if link else {})
 
-    def test_prerelease_markers_are_not_treated_as_stable(self):
-        for tag in (
-            "v8.0.0-preview.1",
-            "v8.0.0-nightly",
-            "v8.0.0-canary",
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            self.assertEqual(await updates._fetch_latest_tag(client, "o/r"), "v2.0.1")
+
+    async def test_calendar_versions_compare_numerically_whatever_the_padding(self):
+        for latest, installed, expected in (
+            ("2026.10.21", "2026.08.19", "available"),
+            ("2026.08.19", "2026.8.19", "current"),
+            ("v2.9.8", "2.7.13", "available"),
+            ("v2.7.13", "2.7.13", "current"),
         ):
-            with self.subTest(tag=tag):
-                self.assertTrue(updates._is_prerelease_tag(tag))
-
-    def test_stable_tags_and_ffmpeg_build_metadata_are_not_prereleases(self):
-        for tag in ("v8.0.0", "n9.0-4-gabc1234", "7.1.5-0+deb13u1"):
-            with self.subTest(tag=tag):
-                self.assertFalse(updates._is_prerelease_tag(tag))
+            with self.subTest(latest=latest, installed=installed):
+                entry = _entry({"ytdlp": latest})
+                with mock.patch.object(updates, "_get_latest_versions", mock.AsyncMock(return_value=entry)):
+                    status = await updates.get_update_status({"ytdlp": installed})
+                self.assertEqual(status["components"]["ytdlp"]["status"], expected)
 
 
 class NegativeCacheTests(unittest.IsolatedAsyncioTestCase):

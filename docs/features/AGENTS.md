@@ -10,8 +10,8 @@ Pages here explain how to use each major feature, with screenshots, examples, an
 
 | File | Purpose |
 | --- | --- |
-| `downloads.md` | Media download feature: supported platforms (YouTube, TikTok, Instagram, Facebook), format selection, quality options, MP3 ID3 tags (cover, comment), download progress, errors |
-| `video-codecs.md` | Video output format trade-off: H.264 vs Source vs AV1 across resolution, file size, compatibility and CPU cost; when re-encoding happens |
+| `downloads.md` | Media download feature: supported platforms (video and audio-only), format selection, quality options, MP3 ID3 tags (cover, comment), download progress, errors |
+| `video-codecs.md` | Source, H.264, H.265 and AV1 across resolution, file size, compatibility and CPU cost |
 | `jobs.md` | Job management: submitting jobs, monitoring progress, canceling jobs, retrying failed jobs, viewing job history |
 | `bpm.md` | BPM detection: the two-detector cascade, preprocessing, octave normalization, the `_94bpm` tag on the download filename, the `TBPM` ID3 tag, cached results, performance impact |
 | `trimming.md` | Audio trimming: waveform editor, setting trim points, listening to clips, saving trimmed audio |
@@ -109,8 +109,8 @@ The dashboard will show video title and available formats.
 ## Troubleshooting
 
 ### Job stays in "Queued" state
-- Check if another job is running (YouTube limit: 2 concurrent)
-- Wait for first job to complete
+- Check if other jobs are running; queued jobs wait for a free worker or for memory headroom
+- Wait for them to complete
 - If stuck >5 minutes, refresh page or restart fetchly
 
 ### Download fails with "403 Forbidden"
@@ -125,7 +125,7 @@ The dashboard will show video title and available formats.
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23\
 **Audience:** End users (non-technical to intermediate)  
 **Scope:** Feature usage and troubleshooting  
 **Screenshots:** From actual fetchly instance  

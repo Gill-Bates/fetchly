@@ -1,6 +1,7 @@
 //
 // app/static/js/cookie-paste.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -11,20 +12,8 @@
  * failure would discard hard-to-reproduce text, so the error shows in place.
  */
 
-/** Where the user must be signed in for the copied header to be worth anything. */
-const PLATFORM_SITES = {
-    youtube: "https://www.youtube.com",
-    tiktok: "https://www.tiktok.com",
-    instagram: "https://www.instagram.com",
-    facebook: "https://www.facebook.com",
-};
-
-const PLATFORM_PLACEHOLDERS = {
-    youtube: "curl 'https://www.youtube.com/' -H 'cookie: SID=…; __Secure-3PSID=…'",
-    tiktok: "curl 'https://www.tiktok.com/' -H 'cookie: sessionid=…; tt_csrf_token=…'",
-    instagram: "curl 'https://www.instagram.com/' -H 'cookie: sessionid=…; csrftoken=…'",
-    facebook: "curl 'https://www.facebook.com/' -H 'cookie: c_user=…; xs=…'",
-};
+import { PLATFORMS } from "./platforms.js";
+import { showToast } from "./toast.js";
 
 /**
  * @typedef {{
@@ -53,11 +42,16 @@ let pendingResolve = null;
 let submitHandler = null;
 /** @type {HTMLElement | null} */
 let lastFocused = null;
+/** @type {Promise<void> | null} */
+let focusRestoreReady = null;
 let busy = false;
 // Bumped on every open. An in-flight submit checks it still matches before
 // resolving, so dismissing mid-request and reopening cannot let the first
 // response close the second dialog.
 let openGeneration = 0;
+// Bootstrap ignores show() while hiding, so a reopen is replayed afterwards.
+let closing = false;
+let reopen = false;
 
 function settle(saved) {
     const resolve = pendingResolve;
@@ -69,10 +63,20 @@ function settle(saved) {
 
 function restoreFocus() {
     const target = lastFocused;
+    const ready = focusRestoreReady;
+    const generation = openGeneration;
     lastFocused = null;
-    if (target && document.body.contains(target)) {
+    focusRestoreReady = null;
+    const restore = (deferred) => {
+        if (generation !== openGeneration || pendingResolve || closing || reopen) return;
+        if (!target || !document.body.contains(target) || target.disabled) return;
+        const active = document.activeElement;
+        if (active !== document.body && (deferred || !els.root.contains(active))) return;
         target.focus();
-    }
+    };
+    // The caller may still own a cookie write and keep the invoker disabled after hidden.
+    if (target?.disabled && ready) void ready.then(() => restore(true), () => {});
+    else restore(false);
 }
 
 function setBusy(next) {
@@ -90,6 +94,7 @@ function showError(message) {
     if (!els) return;
     els.error.textContent = message || "";
     els.error.classList.toggle("d-none", !message);
+    els.textarea.setAttribute("aria-invalid", message ? "true" : "false");
 }
 
 /** @returns {PasteElements} */
@@ -235,8 +240,10 @@ function buildModal() {
         "Use one of the Fetch/XHR requests instead.";
 
     const error = document.createElement("p");
+    error.id = "cookiePasteError";
     error.className = "cookie-paste-error d-none";
     error.setAttribute("role", "alert");
+    textarea.setAttribute("aria-describedby", error.id);
 
     pastePanel.append(pasteHeader, textarea, formatList, formats, error);
     layout.append(guide, pastePanel);
@@ -300,11 +307,25 @@ function buildModal() {
 
     root.addEventListener("shown.bs.modal", () => {
         textarea.focus();
+        if (!pendingResolve) modalInstance?.hide();
     });
 
+    root.addEventListener("hide.bs.modal", () => {
+        if (root.contains(document.activeElement)) document.activeElement?.blur();
+        closing = true;
+    });
     // Escape / backdrop / close / Cancel all land here; resolve "not saved" so
     // the caller's promise never dangles.
     root.addEventListener("hidden.bs.modal", () => {
+        closing = false;
+        if (reopen) {
+            reopen = false;
+            modalInstance?.show();
+            return;
+        }
+        // The paste holds session cookies; do not keep it in the hidden DOM.
+        textarea.value = "";
+        submitHandler = null;
         settle(false);
         restoreFocus();
     });
@@ -335,6 +356,7 @@ async function submit() {
     if (!handler) return;
 
     const generation = openGeneration;
+    const title = els.title.textContent;
     setBusy(true);
     showError("");
     try {
@@ -343,8 +365,13 @@ async function submit() {
         settle(true);
         modalInstance?.hide();
     } catch (err) {
-        if (generation !== openGeneration) return;
-        showError(err?.message || "Could not save these cookies");
+        const message = err?.message || "Could not save these cookies";
+        // A dismissed or reused dialog cannot show it, and the caller has already been answered.
+        if (generation !== openGeneration || !pendingResolve) {
+            showToast(`${title}: ${message}`, "danger");
+            return;
+        }
+        showError(message);
     } finally {
         if (generation === openGeneration) {
             setBusy(false);
@@ -355,14 +382,13 @@ async function submit() {
 function renderSteps(list, label, siteUrl) {
     list.textContent = "";
     const site = siteUrl.replace(/^https:\/\//, "");
-    // The page request is the wrong target: served from a SW/cache, its dev
-    // tools headers are "provisional" with no cookies. A Fetch/XHR request
-    // always crosses the network.
+    // Only a request sent with a Cookie header is usable; one served by a
+    // service worker or cache shows "provisional" headers without it.
     const steps = [
         `Open ${site} in a tab where you are signed in.`,
         "Press F12, open the Network tab and click the Fetch/XHR filter.",
         "Reload the page and wait for the list to fill.",
-        `Right-click any entry from ${site} and choose Copy \u203a Copy as cURL.`,
+        `Right-click an entry from ${site} that sends a Cookie header and choose Copy \u203a Copy as cURL.`,
         "Paste it below - the cookies are taken out of it.",
     ];
     for (const step of steps) {
@@ -376,10 +402,10 @@ function renderSteps(list, label, siteUrl) {
 /**
  * Open the paste dialog for one platform. ``onSubmit`` should reject with a
  * readable Error; the dialog then stays open and shows it.
- * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void> }} options
+ * @param {{ platform: string, label: string, onSubmit: (text: string) => Promise<void>, invoker?: HTMLElement, readinessPromise?: Promise<void> }} options
  * @returns {Promise<boolean>} true once the handler succeeded
  */
-export function openCookiePasteDialog({ platform, label, onSubmit }) {
+export function openCookiePasteDialog({ platform, label, onSubmit, invoker, readinessPromise }) {
     // No Bootstrap = no modal; the caller surfaces this as a toast.
     if (typeof bootstrap === "undefined" || !bootstrap?.Modal) {
         return Promise.reject(new Error("Dialog unavailable - reload the page and try again"));
@@ -392,8 +418,10 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
 
     settle(false);  // dismiss any prior dialog before reusing the node
     openGeneration += 1;
+    focusRestoreReady = readinessPromise || null;
 
     submitHandler = onSubmit;
+    const cookies = PLATFORMS.find((entry) => entry.id === platform)?.cookies;
     els.root.setAttribute("data-cookie-platform", platform);
     els.platformBadge.className = `platform-pill platform-pill--${platform} cookie-connect-platform`;
     els.platformIcon.className =
@@ -402,16 +430,18 @@ export function openCookiePasteDialog({ platform, label, onSubmit }) {
     els.subtitle.textContent =
         `Import your signed-in ${label} session for restricted or private downloads.`;
     els.textarea.value = "";
-    els.textarea.placeholder = PLATFORM_PLACEHOLDERS[platform]
+    els.textarea.placeholder = cookies?.pasteExample
         || `curl 'https://${platform}.com/' -H 'cookie: session=…'`;
-    renderSteps(els.steps, label, PLATFORM_SITES[platform] || `https://${platform}.com`);
+    renderSteps(els.steps, label, cookies?.siteUrl || `https://${platform}.com`);
     showError("");
     setBusy(false);
 
-    lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = invoker || document.activeElement;
+    if (active instanceof HTMLElement && !els.root.contains(active)) lastFocused = active;
 
     return new Promise((resolve) => {
         pendingResolve = resolve;
-        modalInstance.show();
+        if (closing) reopen = true;
+        else modalInstance.show();
     });
 }

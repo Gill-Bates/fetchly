@@ -11,6 +11,9 @@ These run in plain Node.js with no browser. Two groups live here: tests of `app/
 | File                                | Purpose                                                                                                                                                                                                                                                                             |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `update-status.test.mjs`            | Settings → System update cells: checking / up to date / update available / check unavailable per component, one shared icon+label table, identical badge markup per component and the shared badge CSS contract                                                                                                                                                                          |
+| `speedtest.test.mjs` | Speedtest card: progress and server texts, and the SSE stream's reaction to shutdown, an expired session and a back/forward-cache restore |
+| `media-types.test.mjs` | Format/Quality selects limited to what a source offers |
+| `ui-lint-browser-contracts.test.mjs` | Unit tests for the pure parts of the browser contract checks |
 | `toast.test.mjs`                    | Toast notifications: creation, deduplication, timer scheduling, and the auto-dismiss callback through to removal (both the `transitionend` path and the fallback timer)                                                                                                             |
 | `confirm-modal.test.mjs`            | Confirmation dialog: buttons, callbacks, focus handling, and the `data-bs-dismiss` wiring that makes close/cancel resolve as cancelled                                                                                                                                              |
 | `csrf-token.test.mjs`               | Client-side CSRF contract: `getCsrfToken()` cookie/form/meta precedence, plus `submitJob()` sending the token as the `X-CSRF-Token` header                                                                                                                                          |
@@ -68,7 +71,7 @@ test("shows an error toast", () => {
 No browser is launched. Accessibility, layout shift, console severity and device rendering are *exercised* against real pages only by the Playwright audit in `tools/ui-lint/` (`npm run ui-lint`). The `ui-lint-*.test.mjs` files here test that library's pure functions — its tag lists, thresholds, profile resolution and scoring — so a logic regression is caught without spinning up browsers.
 
 ### Testing the frontend/backend status contract
-`config-contract.test.mjs` reads `app/static/js/config.js` as source text and re-imports it as a data URL per case, so each test supplies its own `document.documentElement.dataset`. A case for a *missing* bootstrap attribute must leave the key off the dataset entirely — `String(undefined)` produces the string `"undefined"`, which tests an unparseable value a second time instead of an absent one. Its Python counterpart is `tests/test_status_mapping_parity.py`, and `npm run lint:contracts` performs the same class of check over the sources. Change a status in `app/utils/db.py` and all three must be updated together.
+`config-contract.test.mjs` reads `app/static/js/config.js` as source text and re-imports it as a data URL per case, so each test supplies its own `document.documentElement.dataset`. A case for a *missing* bootstrap attribute must leave the key off the dataset entirely — `String(undefined)` produces the string `"undefined"`, which tests an unparseable value a second time instead of an absent one. Its Python counterpart is `tests/test_status_mapping_parity.py`. Change a status in `app/utils/db.py` and update the status contract and these two test owners together. `npm run lint:contracts` checks jobs/settings source invariants, hand-written static-version queries and element-ID wiring, not backend status parity or universal `asset_url()` use.
 
 ### Adding a New Test File
 1. Create `feature-name.test.mjs` here
@@ -85,7 +88,7 @@ No browser is launched. Accessibility, layout shift, console severity and device
 - `helpers/fake-dom.mjs` — the shared DOM stub
 
 ### External
-Node.js built-ins only. This directory pulls in no npm packages: axe-core and Playwright are dependencies of `tools/ui-lint/`, installed separately under that prefix.
+Tests run in Node.js without launching browsers. Imports of the UI-audit runner require the separately installed `tools/ui-lint/` dependencies, including Playwright's device descriptors; the root install alone does not provide them. CI installs that package with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` before running the frontend tests.
 
 ## Manual
 
@@ -117,7 +120,7 @@ node --test tests/js/confirm-modal.test.mjs     # full output for one file
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-23\
 **Framework:** `node:test` + `node:assert/strict`  
 **Runtime:** Node.js, no browser  
-**Files:** 23 test suites + `helpers/fake-dom.mjs`
+**Files:** `*.test.mjs` suites + `helpers/fake-dom.mjs`

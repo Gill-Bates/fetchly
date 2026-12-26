@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/lib/source-contracts.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // Source-level contract checks for the jobs list and the settings page.
@@ -247,7 +248,7 @@ export function pagingOffsetContractBroken(jobsJsSource) {
     const tracksMonotonicOffset = /nextOffset:\s*0/.test(jobsJsSource)
         && /const currentOffset = state\.nextOffset/.test(jobsJsSource)
         && /await fetchFn\(currentOffset\)/.test(jobsJsSource)
-        && /state\.nextOffset\s*=\s*currentOffset\s*\+\s*jobs\.length/.test(jobsJsSource);
+        && /state\.nextOffset\s*\+=\s*jobs\.length/.test(jobsJsSource);
     const usesRenderedCountAsFetchOffset = /fetchFn\(\s*(?:getRenderedJobCount\(|tbody\s*\.\s*querySelectorAll\(|document\s*\.\s*querySelectorAll\()[\s\S]*?\)/.test(jobsJsSource);
 
     return !tracksMonotonicOffset || usesRenderedCountAsFetchOffset || usesLegacyDomSyncHelper || !seedsOnceInOrder;

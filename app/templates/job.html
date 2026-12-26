@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}fetchly - next-gen Video Downloader{% endblock %}
+{% block title %}Job status - fetchly{% endblock %}
 
 {% block navbar %}
 {% from "macros/navbar.html" import navbar %}
@@ -136,10 +136,13 @@ sitting under a hidden one. Only the tag changes; .h2 keeps the type scale. #}
         </div>
     </div>
 
-    <script id="jobStatusScript" type="module" src="{{ asset_url('/static/js/job.js') }}"
-        data-job-id="{{ job['id'] | e }}" data-initial-status="{{ job['status'] | e }}"></script>
     {% endif %}
 </div>
 {% endblock %}
 
-{% block page_scripts %}{% endblock %}
+{% block page_scripts %}
+{% if job %}
+<script id="jobStatusScript" type="module" src="{{ asset_url('/static/js/job.js') }}"
+    data-job-id="{{ job['id'] | e }}" data-initial-status="{{ job['status'] | e }}"></script>
+{% endif %}
+{% endblock %}

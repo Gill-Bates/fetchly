@@ -2,6 +2,7 @@
 #
 # middleware/csrf.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """CSRF middleware and helpers for fetchly login/session routes."""
@@ -113,13 +114,16 @@ class CSRFMiddleware:
             value = request.headers.get(header_name)
             if not value:
                 continue
-            parsed = urlparse(value)
+            try:
+                parsed = urlparse(value)
+                origin_port = _effective_port(parsed.scheme, parsed.port)
+            except ValueError:
+                return True
             if not parsed.hostname:
                 # e.g. "Origin: null" from a sandboxed/redirected context -
                 # not distinguishable from same-origin, but not verifiable
                 # either, so it cannot be trusted as a pass.
                 return True
-            origin_port = _effective_port(parsed.scheme, parsed.port)
             return parsed.hostname.lower() != request_host or origin_port != request_port
 
         return False

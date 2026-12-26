@@ -2,6 +2,7 @@
 #
 # app/utils/cookie_args.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The one gate deciding whether a platform's cookie jar is handed to yt-dlp."""

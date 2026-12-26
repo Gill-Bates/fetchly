@@ -2,7 +2,7 @@
 
 # docs/security/ — Security Configuration and Best Practices
 
-**Purpose:** Security-focused documentation: CSRF protection, rate limiting, authentication, CAPTCHA setup, HTTPS/TLS, and firewall rules.
+**Purpose:** Security-focused documentation: CSRF protection, rate limiting, authentication, anti-bot protection, HTTPS/TLS, and firewall rules.
 
 Pages here guide administrators through securing fetchly deployments against common attacks and protecting user data.
 
@@ -10,17 +10,17 @@ Pages here guide administrators through securing fetchly deployments against com
 
 | File                | Purpose                                                                                                                                                                                                                                                  |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `overview.md`       | Security overview: threat model, built-in protections, assumptions (single-user app by default), security by design                                                                                                                                      |
-| `authentication.md` | Authentication security: password requirements, brute-force protection, session management, timeout settings, CAPTCHA configuration                                                                                                                      |
+| `overview.md`       | Security overview: what an operator must know, built-in protections, security headers                                                                                                                                      |
+| `authentication.md` | Authentication security: password requirements, brute-force protection, session management and lifetime                                                                                                                      |
 | `best-practices.md` | Deployment best practices: HTTPS/TLS enforcement, firewall rules, network isolation, reverse proxy hardening, monitoring                                                                                                                                 |
 | `rate-limiting.md`  | Rate limiting: per-endpoint sliding-window limits, trusted proxies via `FORWARDED_ALLOW_IPS`, client-IP resolution behind a reverse proxy, DDoS mitigation at the proxy layer. Counters are in-process memory only — there is no Redis or other shared backend. |
-| `anti-bot.md`       | Anti-bot protection: CAPTCHA setup (honeypot + token), bot scoring, false-positive handling                                                                                                                                                              |
+| `anti-bot.md`       | Anti-bot protection: invisible honeypot field and signed token, false-positive handling                                                                                                                                                              |
 
 ## For AI Agents
 
 ### Writing Security Documentation
 - **Audience:** System administrators, security engineers, intermediate to advanced
-- **Scope:** Security configuration and hardening; threat model and design rationale
+- **Scope:** Security configuration and hardening from the operator's view; no internal algorithms or design rationale
 - **Format:** Clear guidance with examples, trade-offs, monitoring/validation
 - **Testing:** Test security measures (attempt attacks, verify protection)
 
@@ -112,20 +112,19 @@ curl -I https://fetchly.example.com | grep -i "Strict-Transport-Security"
 # Test CSRF protection
 # Try POST without token - should fail with 403
 
-# Check rate limiting — the login route is /login, not /api/login
-for i in {1..20}; do curl -X POST https://fetchly.example.com/login; done
-# After the limit is exceeded: 429 with {"detail": "Rate limit exceeded"}
 ```
 
+For login rate-limit verification, use `RateLimitedRoutesTests.test_spoofed_header_attacker_cannot_lock_out_the_victim_at_login` in `tests/test_rate_limiter.py`. It obtains the CSRF cookie with `GET /login`, sends the matching `X-CSRF-Token` with a valid JSON login body, and checks that repeated requests reach `429` without locking out the victim. A tokenless POST loop tests middleware rejection (`403`), not the login limiter.
+
 ### Testing the Anti-Bot Check
-`app/utils/hidden_captcha.py` is an **invisible, no-interaction** check on the
+The `gillbates-auth-toolkit` honeypot, used in `app/routes/auth.py`, is an **invisible, no-interaction** check on the
 login form — not a visible challenge. There is nothing for a human to solve, and
 it is not triggered after N failed attempts; it is present on every login form.
 
 Two signals must both pass:
 1. A CSS-hidden honeypot input must be left empty. A form-filler that populates
    every field trips `HONEYPOT_FILLED`.
-2. A signed, timestamped token minted by `issue_captcha_token()` must come back
+2. A signed, timestamped token minted by `issue_honeypot_challenge()` must come back
    present, correctly signed and unexpired.
 
 To test it: submit the login form with the honeypot field filled (expect
@@ -184,7 +183,7 @@ the pattern if it has been customized.
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23\
 **Audience:** System administrators, security engineers  
 **Scope:** Security configuration, threat model, best practices  
 **Threat Model:** Single-user app by default; assumes trusted network for bare-metal deployments  

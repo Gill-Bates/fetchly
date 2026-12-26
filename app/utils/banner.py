@@ -2,6 +2,7 @@
 #
 # app/utils/banner.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Startup banner for fetchly."""
@@ -17,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from gillbates_logging import print_banner as render_and_print
+from gillbates_logging import print_app_banner
 
 from .version import BUILD_INFO, VERSION
 
@@ -37,11 +38,13 @@ _BANNER_LOCK_FILE = Path(tempfile.gettempdir()) / "fetchly_banner.lock"
 
 
 def print_banner() -> None:
-    build_short = BUILD_INFO[:7] if BUILD_INFO else "dev"
-    render_and_print(
+    print_app_banner(
         _LOGO,
-        f"Multi-platform video downloader v{VERSION} ({build_short})",
-        ["(C) 2026 by Gill-Bates (https://github.com/Gill-Bates/fetchly)"],
+        "Multi-platform video downloader",
+        version=VERSION,
+        git_sha=BUILD_INFO,
+        notes=["(C) 2026 by Gill-Bates (https://github.com/Gill-Bates/fetchly)"],
+        release_repo="Gill-Bates/fetchly",
     )
 
 

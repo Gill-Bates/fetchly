@@ -10,7 +10,9 @@
 | --- | --- |
 | `eslint.config.mjs` | ESLint flat config: builds on `js.configs.recommended` plus repo-local rules |
 | `stylelint.config.mjs` | Stylelint config, based on `stylelint-config-standard` |
-| `pyproject-deps.py` | Prints one dependency group from `pyproject.toml` as a flat pip requirements list |
+| `private_wheels.py` | Ties the private `gillbates-*` wheels to `uv.lock` (`requirements`, `expected`, `seal`, `verify`, `wheels`, `imports`); copied byte for byte from the reference repository, never edited here. The only `tools/` file in the image build context |
+| `docker-build.sh` | Local image build: resolves the build arguments, builds the private wheels, runs `docker build` |
+| `pyproject-deps.py` | Prints the `dev` and `docs` extras of `pyproject.toml` as a flat pip requirements list (`uv export` has no extras-only mode); the runtime set comes from `uv.lock` |
 
 ## Subdirectories
 
@@ -23,14 +25,14 @@
 | File | Purpose |
 | --- | --- |
 | `run-ui-lint.mjs` | The audit runner. Holds the `DEVICE_PROFILES` object, drives Playwright across browsers and viewports, and aggregates results. |
-| `check-source-contracts.mjs` | Static source check, browser-free: job pagination, scrolling, download actions, settings UI behavior, `asset_url()` versioning of `/static` URLs and DOM element references (run by `npm run lint:contracts`) |
+| `check-source-contracts.mjs` | Static source check, browser-free: jobs/settings source invariants, hand-written static-version queries and element-ID wiring. It does not establish that all asset URLs use `asset_url()` (run by `npm run lint:contracts`). |
 | `lib/axe.mjs` | axe-core integration and tag selection |
 | `lib/layout-shift.mjs` | Layout-shift measurement |
 | `lib/console-severity.mjs` | Console message capture and severity classification |
 | `lib/browser-utils.mjs` | Browser/page helpers |
 | `lib/ui-health.mjs` | UI health metrics |
 | `lib/source-contracts.mjs` | The contract rules `check-source-contracts.mjs` applies |
-| `package.json` | Its own dependency set: `playwright`, `@axe-core/playwright`, `pixelmatch`, `pngjs`. Scripts: `audit` and `install:browsers` — there is no `test` script. |
+| `package.json` | Its own dependency set: `playwright`, `@axe-core/playwright`, `pixelmatch`, `pngjs`. Scripts: `audit`, `contracts` and `install:browsers` — there is no `test` script. |
 
 ## For AI Agents
 
@@ -48,7 +50,7 @@
 - **Run it:** `npm run ui-lint` (first time: `npm run ui-lint:install` to fetch the browsers)
 
 ### Working on the Source-Contract Check
-`npm run lint:contracts` runs browser-independent checks for job pagination, scrolling, download actions, settings UI behavior, static asset URLs and DOM element references; the rules live in `ui-lint/lib/source-contracts.mjs`.
+`npm run lint:contracts` runs browser-independent checks for jobs/settings source invariants, hand-written static-version queries and element-ID wiring; the rules live in `ui-lint/lib/source-contracts.mjs`. It does not establish that all asset URLs use `asset_url()` or check backend status parity.
 
 The job-status vocabulary is owned by the backend (`status_contract()` in `app/utils/template_filters.py`) and serialized into the page bootstrap data; `app/static/js/config.js` consumes that contract and keeps no mirror. When changing job statuses, review `tests/test_status_mapping_parity.py` and `tests/js/config-contract.test.mjs`.
 
@@ -59,12 +61,16 @@ It is a **requirements exporter**, not a validator:
 python tools/pyproject-deps.py                    # [project] dependencies
 python tools/pyproject-deps.py dev                # the dev extra
 python tools/pyproject-deps.py docs               # the docs extra
-python tools/pyproject-deps.py --profile web     # runtime without the audio toolchain (UI audit)
-python tools/pyproject-deps.py --profile ci      # the web profile plus the dev extra (CI tests)
+python tools/pyproject-deps.py --profile web     # runtime without the audio toolchain
+python tools/pyproject-deps.py --profile ci      # the web profile plus the dev extra
+python tools/pyproject-deps.py --profile ci --without-private   # drop the gillbates-* git requirements
 python tools/pyproject-deps.py --exclude NAME   # ad-hoc; the profiles above already drop the audio toolchain
 ```
 
-Its consumers are pip's `-r` and Trivy's filesystem scanner. The Docker builder reads `[project].dependencies` directly from `pyproject.toml`; `tools/` is excluded from its build context. The rule that every direct dependency is pinned exactly is enforced elsewhere — `tests/test_version_source.py`; the exporter keeps the pins in its output.
+The pipeline uses only the `dev` extra (ruff job in `ci.yml`) and the `docs` extra (`docs-build.yml`). Tests, the UI audit and the image install the `uv.lock` export, so no workflow uses the profiles. The rule that every direct dependency is pinned exactly is enforced elsewhere — `tests/test_version_source.py`; the exporter keeps the pins in its output.
+
+### Shared Private-Wheel Helper
+`private_wheels.py` stays byte-identical to the shared source; never edit it here. Its `native_modules()` discovers compiled modules, and its `imports` command checks all of them without Fetchly-specific exclusions. Fetchly's consumer smoke lives in `docker/check_private_imports.py` (see `docker/AGENTS.md`); its unused-extra exclusions do not change the producer's wheel/tree allowlist or artifact verification. `tests/test_private_wheels.py` owns both helper and consumer contracts.
 
 ## Dependencies
 
@@ -117,7 +123,7 @@ Use `playwrightDevice` for a named Playwright descriptor, or `viewport` for an e
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-25\
 **Browser Automation:** Playwright (chromium, webkit, firefox)  
 **Accessibility:** axe-core via `@axe-core/playwright`  
 **Key Tools:** ESLint, Stylelint, ruff, Playwright

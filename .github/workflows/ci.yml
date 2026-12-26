@@ -6,7 +6,8 @@
 # and docker-build.yml calls it (workflow_call) so a release tag is gated by
 # exactly the same checks. Gates on linting, the source-level UI contracts,
 # pytest, npm test, the container entrypoint and Dockerfile, the workflow files
-# themselves, and the single-manifest invariant.
+# themselves, and the single-manifest invariant. The private gillbates-* wheels are built once
+# per run and architecture (wheels.yml); pytest installs them and docker-build.yml ships them.
 #
 
 name: CI
@@ -28,28 +29,59 @@ on:
 permissions:
   contents: read
 
-# Branch and PR runs replace their stale predecessors per ref. Tag runs (the release gate, which
-# runs as a called workflow) and main pushes get their own group, so each keeps its result.
+# Only PRs and non-main source pushes supersede; protected and manual evidence stays run-specific.
 concurrency:
-  group: ci-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref_type != 'tag')) && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref_type != 'tag') }}
 
 jobs:
+  admission:
+    name: Source event admission
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      state: ${{ steps.admit.outputs.state }}
+    steps:
+      - name: Bootstrap agent
+        uses: $/.github
+        with:
+          tools: git,bash,gh
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Admit distinct source checks
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci-admission.py admit
+
   ruff:
     name: Ruff
-    # Named image instead of ubuntu-latest, so two runs of one commit never disagree about the OS.
+    needs: admission
+    if: needs.admission.outputs.state == 'run'
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    # Named image instead of a moving label, so two runs of one commit never disagree about the OS.
     # Python comes from setup-python and Node from setup-node, not from the runner image.
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
+      - &configure-temp
+        name: Bootstrap agent
+        uses: $/.github
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           # Matches ARG PYTHON_BASE=python:3.14-slim in docker/Dockerfile and
           # requires-python in pyproject.toml.
@@ -59,12 +91,7 @@ jobs:
 
       # Lint needs no private dependency, so it also runs for fork pull requests.
       - name: Install dev tooling
-        run: |
-          set -euo pipefail
-          python -m pip install --upgrade pip
-          python tools/pyproject-deps.py dev > requirements-ci.txt
-          cat requirements-ci.txt
-          pip install --only-binary=:all: -r requirements-ci.txt
+        run: bash .github/scripts/ci-install-tooling.sh
 
       - name: Ruff lint
         run: ruff check --output-format=github .
@@ -74,52 +101,72 @@ jobs:
       - name: Ruff format
         run: ruff format --check --diff .
 
+  # Built once here; the tests below and, in a release, the images use exactly these wheels.
+  wheels:
+    name: Wheels
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
+    # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
+    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    uses: $/.github/workflows/wheels.yml
+    with:
+      platforms: '[{"arch":"amd64"}]'
+    permissions:
+      contents: read
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
   python:
     name: pytest
-    # Fork pull requests get no repository secrets, so the private git dependencies cannot be installed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    needs: wheels
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      # The tests import the app, so the web stack has to be present, but not the
-      # gigabytes of audio toolchain: the ci profile of pyproject-deps.py drops it.
-      # The gillbates-* packages are private git dependencies: the token reaches git only through
-      # a credential helper reading this step's environment, never a URL or a file.
+      # The wheel artifact of this run's native amd64 leg, the build the image takes; the other
+      # architecture is covered by the arm64 build and the image smoke test.
+      - name: Download wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-amd64
+          path: ${{ runner.temp }}/wheel-artifact
+
+      # uv is pinned and used only to read uv.lock; the packages are installed by pip.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      # The suite never imports the audio toolchain, so it and the packages only it needs are left out
+      # of the export; `pip check` fails when that list no longer matches uv.lock. The public
+      # dependencies come from uv.lock with hashes, wheels only. The gillbates-* wheels are verified
+      # (locked set, versions, SHA256SUMS) and installed as files.
       - name: Install dependencies
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${RELEASE_TOKEN:?Missing RELEASE_TOKEN secret}"
-          # The empty first helper resets any runner helper; the token helper is scoped to the
-          # python-libraries URL (useHttpPath makes git match the path, as in docker/Dockerfile).
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
-          export GIT_CONFIG_KEY_1=credential.https://github.com/Gill-Bates/python-libraries.git.helper
-          # shellcheck disable=SC2016 # expanded by git's helper shell at call time, not here
-          export GIT_CONFIG_VALUE_1='!f() { echo username=x-access-token; echo "password=${RELEASE_TOKEN}"; }; f'
-          export GIT_CONFIG_KEY_2=credential.useHttpPath GIT_CONFIG_VALUE_2=true
-          python -m pip install --upgrade pip
-          python tools/pyproject-deps.py --profile ci > requirements-ci.txt
-          cat requirements-ci.txt
-          pip install --only-binary=:all: -r requirements-ci.txt
-          pip check
+          ARTIFACT_DIR: ${{ runner.temp }}/wheel-artifact
+          INSTALL_PROFILE: ci
+        run: bash .github/scripts/ci-install-dependencies.sh
 
       # The real-ffmpeg tests in test_mp3_tags.py need ffmpeg and ffprobe on PATH.
       - name: Install ffmpeg
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
 
@@ -130,17 +177,20 @@ jobs:
 
   frontend:
     name: ESLint + Stylelint + contracts + node --test
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -199,10 +249,15 @@ jobs:
 
   container:
     name: Dockerfile + entrypoint
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,46 +275,36 @@ jobs:
         run: bash -n docker/entrypoint.sh
       - name: Essentia build script syntax
         run: bash -n docker/build-essentia.sh
-      # Parse only: the check imports essentia, which this job does not install.
-      # ast.parse writes no .pyc into the checkout.
-      - name: Essentia verifier syntax
-        run: python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' docker/essentia_check.py
       # Essentia follows upstream master. CI resolves one SHA per release and
       # passes it as a build arg; a committed pin would silently override that.
       - name: Essentia is not pinned in the repository
-        run: |
-          test ! -e docker/essentia.ref
-          ! grep -nE "ESSENTIA_REF=[\"']?[0-9a-f]{40}" docker/build-essentia.sh docker/Dockerfile tools/docker-build.sh setup.conf
+        run: python3 .github/scripts/ci-check-essentia.py
 
-      # Static analysis of the same two scripts: quoting and expansion bugs
+      # Static analysis of the image build and startup scripts: quoting and expansion bugs
       # that `bash -n` cannot see. shellcheck ships on the runner image.
       - name: shellcheck
-        run: shellcheck docker/entrypoint.sh docker/build-essentia.sh tools/docker-build.sh
+        run: shellcheck -x docker/entrypoint.sh docker/build-essentia.sh tools/docker-build.sh .github/scripts/release-*.sh .github/scripts/ci-*.sh .github/scripts/docs-*.sh .github/scripts/ui-*.sh
 
-      # BuildKit's own linter: resolves the stages, ARG/ENV references and
-      # COPY --from targets and reports on them without running a single
-      # build step. Non-zero on any finding.
-      - name: Dockerfile check
-        # The required FFmpeg URL only has to exist for the linter; nothing is fetched.
-        run: docker build --check --build-arg FFMPEG_RELEASE_URL=https://example.invalid/ffmpeg -f docker/Dockerfile .
-
-      # The compose file requires a secret key; a placeholder is enough to resolve the config.
-      - name: Compose file check
-        run: FETCHLY_SECRET_KEY=ci-placeholder docker compose -f docker/docker-compose.yml config --quiet
+      - name: Dockerfile and Compose checks
+        run: bash .github/scripts/ci-check-container.sh
 
   actionlint:
     name: Workflow lint
+    needs: admission
+    if: needs.admission.outputs.state == 'run'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
 
@@ -268,21 +313,114 @@ jobs:
       - name: shellcheck is available
         run: command -v shellcheck && shellcheck --version
 
-      # actionlint-py wraps the actionlint binary and picks up .github/actionlint.yaml (the
-      # ubuntu-26.04 labels) on its own. PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
+      # actionlint-py wraps the actionlint binary; PyPI ships only an sdist, so --only-binary cannot apply; bump the pin by hand.
       - name: actionlint
+        run: bash .github/scripts/ci-workflow-lint.sh
+
+  workflow-security:
+    name: zizmor workflow security
+    needs: admission
+    if: needs.admission.outputs.state == 'run'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - *configure-temp
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit workflows without write permissions or release secrets
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: '1.33.1'
+          inputs: .github/workflows
+          strict-collection: true
+          advanced-security: false
+          annotations: true
+          online-audits: false
+
+  source-scan:
+    name: Trivy source secrets and misconfigurations
+    needs: admission
+    if: needs.admission.outputs.state == 'run'
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    runs-on: ubuntu-26.04
+    # Two sequential bounded scanners now retain separate dependency and source evidence.
+    timeout-minutes: 30
+    steps:
+      - *configure-temp
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install verified Trivy
+        run: python3 .github/scripts/install-trivy.py
+      # This lock scan owns runtime/dev dependency CVEs; source secrets/misconfigurations remain separate below.
+      - name: Scan Python lock including development dependencies
+        id: dependencies
+        run: python .github/scripts/ci_dependency_scan.py --lock uv.lock --output "$RUNNER_TEMP/dependency-scan"
+      - name: Evaluate complete dependency report and locked identities
+        if: always() && steps.dependencies.outcome != 'skipped'
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          pip install actionlint-py==1.7.12.25
-          actionlint
+          python .github/scripts/trivy_report.py status "$RUNNER_TEMP/dependency-scan/report.json" \
+            --expect-class lang-pkgs --expect-target uv.lock --lock-input uv.lock \
+            --log-file "$RUNNER_TEMP/dependency-scan/scanner.log" --ignorefile .trivyignore \
+            --fail-on-findings --verdict-file "$RUNNER_TEMP/dependency-scan/verdict.txt" \
+            --summary-title 'Trivy Python dependencies' --list 20 >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain dependency scan evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-security
+          path: |
+            ${{ runner.temp }}/dependency-scan/report.json
+            ${{ runner.temp }}/dependency-scan/scanner.log
+            ${{ runner.temp }}/dependency-scan/verdict.txt
+          if-no-files-found: warn
+          retention-days: 30
+      # Image vulnerabilities belong to docker-build.yml. No shipped source path is excluded here.
+      - name: Scan source without release credentials
+        id: scan
+        run: python .github/scripts/source_scan.py --source "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/source-scan"
+      - name: Evaluate complete source report and scanner coverage
+        if: always() && steps.scan.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          python .github/scripts/trivy_report.py status "$RUNNER_TEMP/source-scan/report.json" \
+            --expect-class secret --expect-class config --input "$GITHUB_WORKSPACE" \
+            --log-file "$RUNNER_TEMP/source-scan/scanner.log" --ignorefile .trivyignore \
+            --fail-on-findings --verdict-file "$RUNNER_TEMP/source-scan/verdict.txt" \
+            --summary-title 'Trivy source security' --list 20 >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain source scan evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-security
+          path: |
+            ${{ runner.temp }}/source-scan/report.json
+            ${{ runner.temp }}/source-scan/scanner.log
+            ${{ runner.temp }}/source-scan/verdict.txt
+          if-no-files-found: warn
+          retention-days: 30
 
   manifest:
     name: pyproject.toml is the only manifest
+    needs: admission
+    if: needs.admission.outputs.state == 'run'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
     steps:
+      - *configure-temp
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -292,24 +430,37 @@ jobs:
       # into pyproject.toml. Reintroducing any of them would give the release
       # workflow and the running container two versions to disagree about.
       #
-      # constraints.txt belongs to the same rule from the other direction: the
-      # release workflow resolves it per release and hands it to the builds, so
-      # a committed copy would pin the images to a stale resolution.
+      # constraints.txt belongs to the same rule: uv.lock is the only resolution,
+      # and a second one could pin the images to stale versions.
       - name: Reject reintroduced manifests
-        run: |
-          set -euo pipefail
-          failed=0
-          for stale in VERSION requirements.txt docs/requirements-docs.txt constraints.txt; do
-            if [ -e "$stale" ]; then
-              echo "ERROR: $stale is back - pyproject.toml is the single manifest"
-              failed=1
-            fi
-          done
-          [ "$failed" -eq 0 ]
+        run: python3 .github/scripts/ci_gate.py manifest
 
-      - name: Version is release-shaped
-        run: |
-          set -euo pipefail
-          VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
-          echo "pyproject.toml version: ${VERSION}"
-          echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+  required:
+    name: Required CI
+    if: always()
+    needs: [admission, ruff, actionlint, manifest, source-scan, workflow-security, wheels, python, frontend, container]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - *configure-temp
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Download current-run toolkit wheels
+        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-amd64
+          path: ${{ runner.temp }}/wheel-artifact
+      - name: Install verified CI toolkit
+        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run'
+        run: python .github/scripts/install-ci-toolkit.py --artifact "$RUNNER_TEMP/wheel-artifact"
+      - name: Evaluate complete required coverage
+        env:
+          CI_RESULTS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/ci-admission.py aggregate

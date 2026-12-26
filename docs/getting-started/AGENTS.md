@@ -81,19 +81,20 @@ docker run --rm -it ubuntu:latest bash
 ### Docker container won't start
 - Check logs: `docker-compose logs`
 - Verify port not in use: `lsof -i :8000`
-- Rebuild image: `docker-compose build --no-cache`
+- For a local rebuild, use `tools/docker-build.sh -t fetchly:local` from the repository root. It builds the private wheel context before the image.
 ```
 
 ### Testing Docker Instructions
+Follow [Quick Start](quick-start.md#1-generate-a-secret-key) for a stable exported `FETCHLY_SECRET_KEY` and [Docker Setup](docker.md#file-permissions) for data permissions. The shipped Compose file resolves its bind source to `docker/data`; that directory must be writable by UID 1000.
+
 ```bash
 # Fresh checkout
 git clone https://github.com/Gill-Bates/fetchly.git
 cd fetchly
-# Follow docker.md instructions exactly
-docker-compose up
-# Wait for "Uvicorn running" message
-# Open http://localhost:8000
+docker compose -f docker/docker-compose.yml up -d
 ```
+
+Wait for `GET /health` to return `{"status":"ok"}`, then open `http://127.0.0.1:8000` (or the configured bind address and port). The container runs Gunicorn; a development-server log line is not its readiness signal.
 
 ### Updating for New Version
 1. Update version numbers in examples

@@ -2,6 +2,7 @@
 #
 # app/routes/lalal.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Lalal.ai integration routes."""
@@ -19,12 +20,12 @@ from pathlib import Path
 from time import time
 from typing import Annotated, Any, Literal
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from ..audio.tags import stop_ffmpeg_process
+from ..audio.tags import read_ffmpeg_stderr_tail, stop_ffmpeg_process
 from ..auth.rate_limit import rate_limit
 from ..integrations.lalal.policy import (
     LALAL_MAX_DURATION_MINUTES,
@@ -65,18 +66,9 @@ _EMAIL_RE = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
 # the separation. Lossless keeps the source intact; stems become MP3 afterwards.
 _UPLOAD_READY_SUFFIXES: frozenset[str] = frozenset({".wav", ".flac"})
 _FFMPEG_TIMEOUT_SECONDS = 900
-_FFMPEG_STDERR_TAIL_BYTES = 4096
 _LALAL_MAX_CONCURRENT_PROCESSES = 2
 _LALAL_CAPACITY_WAIT_SECONDS = 1.0
 _LALAL_CAPACITY_EXHAUSTED_DETAIL = "Lalal.ai processing capacity exhausted"
-
-
-async def _read_stderr_tail(stream: asyncio.StreamReader, tail: bytearray) -> None:
-    """Consume stderr without retaining unbounded ffmpeg output in memory."""
-    while chunk := await stream.read(8192):
-        tail.extend(chunk)
-        if len(tail) > _FFMPEG_STDERR_TAIL_BYTES:
-            del tail[:-_FFMPEG_STDERR_TAIL_BYTES]
 
 
 async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
@@ -88,7 +80,7 @@ async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
     )
     assert proc.stderr is not None  # noqa: S101  # stderr=PIPE above guarantees it; narrows the type
     stderr_tail = bytearray()
-    stderr_reader = asyncio.create_task(_read_stderr_tail(proc.stderr, stderr_tail))
+    stderr_reader = asyncio.create_task(read_ffmpeg_stderr_tail(proc.stderr, stderr_tail))
     try:
         await asyncio.wait_for(proc.wait(), timeout=_FFMPEG_TIMEOUT_SECONDS)
         await stderr_reader
@@ -100,11 +92,11 @@ async def _run_ffmpeg(cmd: list[str], *, description: str) -> None:
     except BaseException:
         # BaseException catches the CancelledError from the caller's shorter
         # asyncio.timeout, which would else orphan ffmpeg.
-        await asyncio.shield(stop_ffmpeg_process(proc))
-        stderr_reader.cancel()
-        with suppress(asyncio.CancelledError):
-            await stderr_reader
+        await stop_ffmpeg_process(proc)
         raise
+    finally:
+        stderr_reader.cancel()
+        await asyncio.gather(stderr_reader, return_exceptions=True)
     if proc.returncode != 0:
         detail = stderr_tail.decode("utf-8", "replace").strip()[-400:]
         raise RuntimeError(f"{description} failed: {detail}")
@@ -527,7 +519,7 @@ async def api_lalal_status(force_refresh: bool = False, _user: str = Depends(req
     should_validate = force_refresh or checked_at <= 0 or (now_ts - checked_at) >= _LALAL_AUTH_VALIDATION_CACHE_SECONDS
 
     if should_validate:
-        from gillbates_lalal import (
+        from gillbates_lalal_ai import (
             LalalClient,
             LalalError,
             LalalUnavailableError,
@@ -544,7 +536,7 @@ async def api_lalal_status(force_refresh: bool = False, _user: str = Depends(req
         try:
             async with client:
                 quota = await asyncio.wait_for(client.check_quota(), timeout=20.0)
-        except (LalalUnavailableError, TimeoutError, httpx.HTTPError, OSError) as exc:
+        except (LalalUnavailableError, TimeoutError, httpx2.HTTPError, OSError) as exc:
             logger.warning("Lalal.ai validation unavailable: %s", exc)
             token_valid = last_known_valid
             minutes_left = last_known_minutes
@@ -605,15 +597,15 @@ async def api_lalal_auth_activation_key(
 
     _validate_email(email)
 
-    from gillbates_lalal import LalalClient, LalalError, LalalUnavailableError, parse_minutes_left
+    from gillbates_lalal_ai import LalalClient, LalalError, LalalUnavailableError, parse_minutes_left
 
     client = LalalClient(activation_key)
     try:
         async with client:
             quota = await asyncio.wait_for(client.check_quota(), timeout=20.0)
-    except (TimeoutError, httpx.TimeoutException) as exc:
+    except (TimeoutError, httpx2.TimeoutException) as exc:
         raise HTTPException(status_code=504, detail="Lalal.ai validation timed out") from exc
-    except (LalalUnavailableError, httpx.RequestError, OSError) as exc:
+    except (LalalUnavailableError, httpx2.RequestError, OSError) as exc:
         logger.warning("Lalal activation-key validation unavailable: %s", exc)
         raise HTTPException(status_code=503, detail="Lalal.ai is temporarily unavailable") from exc
     except LalalError as exc:
@@ -733,7 +725,7 @@ async def lalal_split(
     )
     lock_file = output_dir / f".lalal_{base_name}.lock"
 
-    from gillbates_lalal import LalalClient, LalalError, StemType
+    from gillbates_lalal_ai import LalalClient, LalalError, StemType
 
     settings = await asyncio.to_thread(get_settings, include_secrets=True)
     auth_key = settings.get("lalalaai_auth_key")

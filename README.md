@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Self-hosted media downloader for YouTube, TikTok, Instagram &amp; Facebook.</b><br>
+  <b>Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud, Bandcamp &amp; Apple Podcasts.</b><br>
   Paste a link, preview it, pick a format — with a live job dashboard, waveform audio trimming, BPM analysis, and Lalal.ai stem separation.
 </p>
 
@@ -58,30 +58,44 @@
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/tiktok_white.svg"><img src=".github/img/social/tiktok_black.svg" alt="TikTok" width="24"></picture> | **TikTok** | ✅ | ✅ |
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/instagram_white.svg"><img src=".github/img/social/instagram_black.svg" alt="Instagram" width="24"></picture> | **Instagram** | ✅ | ✅ |
 | <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/facebook_white.svg"><img src=".github/img/social/facebook_black.svg" alt="Facebook" width="24"></picture> | **Facebook** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/soundcloud_white.svg"><img src=".github/img/social/soundcloud_black.svg" alt="SoundCloud" width="24"></picture> | **SoundCloud** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/mixcloud_white.svg"><img src=".github/img/social/mixcloud_black.svg" alt="Mixcloud" width="24"></picture> | **Mixcloud** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/bandcamp_white.svg"><img src=".github/img/social/bandcamp_black.svg" alt="Bandcamp" width="24"></picture> | **Bandcamp** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/applepodcasts_white.svg"><img src=".github/img/social/applepodcasts_black.svg" alt="Apple Podcasts" width="24"></picture> | **Apple Podcasts** | — | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/vimeo_white.svg"><img src=".github/img/social/vimeo_black.svg" alt="Vimeo" width="24"></picture> | **Vimeo** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/dailymotion_white.svg"><img src=".github/img/social/dailymotion_black.svg" alt="Dailymotion" width="24"></picture> | **Dailymotion** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/reddit_white.svg"><img src=".github/img/social/reddit_black.svg" alt="Reddit" width="24"></picture> | **Reddit** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitter_white.svg"><img src=".github/img/social/twitter_black.svg" alt="X" width="24"></picture> | **X** | ✅ | ✅ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset=".github/img/social/twitch_white.svg"><img src=".github/img/social/twitch_black.svg" alt="Twitch" width="24"></picture> | **Twitch** | ✅ | ✅ |
 
+<img src=".github/img/dlp-logo.svg" alt="yt-dlp" width="60"> fetchly is based on and depends on [yt-dlp](https://github.com/yt-dlp/yt-dlp). Therefore, it only supports the platforms that yt-dlp supports.
 
 ## Download, shape, share
 
 fetchly turns `yt-dlp` into a self-hosted media workspace. Pick formats in a web UI,
 follow every job live, trim audio visually, find its tempo, create stems, and share
-finished downloads without handing your media to another service.
+finished downloads from your own server. Only the optional stem separation sends audio
+to another service, Lalal.ai.
 
 ## Features
 
 | Feature | What you get |
 | --- | --- |
-| **Download everywhere** | Save video or audio from YouTube, TikTok, Instagram, and Facebook in one place. |
-| **Stay in control** | Follow every job from a live dashboard, from queued through downloading and analysis to finished, cancelled, or failed. |
-| **Choose your quality** | Pick the quality you want, then decide what the highest tier produces: H.264 for files that play everywhere, AV1 for the smallest files, or the untouched source for the best resolution. |
-| **Brand every video** | Burn the fetchly logo — or your own uploaded SVG or PNG — and your hostname, once set, into the corner of every downloaded video, or switch it off. |
-| **Trim with precision** | Cut audio visually with an interactive waveform before you download or process it further. |
-| **Find the tempo** | Analyze BPM and beat confidence, use the result to guide audio trimming, and write the detected tempo to the downloaded MP3's `TBPM` ID3 tag. |
-| **Create clean stems** | Connect Lalal.ai to separate vocals and instrumentals when you need production-ready tracks. Tracks over 10 minutes are refused up front, and Lalal.ai errors are reported in plain words. |
-| **Share what you made** | Send friends and family a share link to a finished download — no account needed on their side, with an optional limit on how many times it can be used. |
-| **Keep it private** | Run everything yourself with persistent storage, authentication, CSRF protection, anti-bot checks, and built-in rate limiting. |
-| **Sign-in-only videos, handled** | Pasting a private or login-required link without cookies shows a warning right away. Import cookies by pasting a cURL, fetch, or PowerShell request, request headers, or JSON; cookies for other domains are rejected. |
-| **Gentle on small hosts** | Memory backpressure follows the container's cgroup limit, so queued jobs wait instead of exhausting RAM. |
-| **Ready to run** | Get the complete application and its required dependencies in one Docker image. |
+| **Download everywhere** | Video or audio from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, and Twitch. SoundCloud, Mixcloud, Bandcamp, and Apple Podcasts download as audio. |
+| **Live dashboard** | Follow every job from queued through downloading and analysis to finished, cancelled, or failed. |
+| **Quality choice** | Pick a quality, then Source, H.264, H.265, or AV1 for the highest tier. AV1 needs an AV1-capable device (iPhone 15 Pro and newer). |
+| **Metadata** | Video metadata and chapters are embedded by default. |
+| **Watermark** | Burn the fetchly logo or your own SVG/PNG, plus your hostname, into every video. Optional. |
+| **Visual trimming** | Cut audio on an interactive waveform before you download. |
+| **BPM detection** | Tempo and beat confidence guide trimming and land in the MP3's `TBPM` ID3 tag. |
+| **Stem separation** | Split vocals and instrumentals with Lalal.ai. Tracks over 10 minutes are refused up front unless you switch the limit off. |
+| **Share links** | Send a finished download to anyone, no account needed, with an optional use limit. |
+| **Self-hosted and private** | Persistent storage, authentication, CSRF protection, anti-bot checks, and rate limiting. |
+| **Login-only videos** | Warns right away when cookies are missing. Import them from a cURL, fetch, or PowerShell request, headers, or JSON. Cookies for other domains are rejected. |
+| **Platform control** | Switch individual platforms off; their queued jobs and retries are blocked too. |
+| **Speedtest** | Measures bandwidth at startup and once a day, which shows your public IP to the test server. Turn the schedule off in **Settings → System** or set `SPEEDTEST_ENABLED=false`. |
+| **Small-host friendly** | Memory backpressure follows the container's cgroup limit, so queued jobs wait instead of exhausting RAM. |
+| **One Docker image** | The complete application and all dependencies in a single image. |
 
 ## Quickstart
 
@@ -102,13 +116,14 @@ services:
       # host address is reachable from the whole network.
       - "127.0.0.1:8000:8000"
     environment:
-      FETCHLY_SECRET_KEY: ${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}
+      FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}"
     volumes:
       - ./data:/app/data
 ```
 
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
+mkdir -p data && sudo chown 1000:1000 data  # the container runs as UID 1000
 docker compose up -d
 ```
 

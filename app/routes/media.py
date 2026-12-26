@@ -2,6 +2,7 @@
 #
 # app/routes/media.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Media routes for downloads, thumbnails, and job pages.
@@ -33,6 +34,7 @@ from ..audio.tags import (
     ensure_bpm_tag_async,
     find_cover,
     mp3_path_for_source,
+    read_ffmpeg_stderr_tail,
     stop_ffmpeg_process,
 )
 from ..auth.rate_limit import rate_limit
@@ -137,14 +139,14 @@ async def _mp3_cache_is_valid(cache_path: Path, source_path: Path) -> bool:
         return False
 
     try:
-        cache_mtime = (await asyncio.to_thread(cache_path.stat)).st_mtime
+        cache_stat = await asyncio.to_thread(cache_path.stat)
         source_mtime = (await asyncio.to_thread(source_path.stat)).st_mtime
     except OSError:
         return False
 
     # Read-only on purpose: a stale file is replaced atomically by the transcode,
     # so no caller outside the per-file lock may delete a file another request just wrote.
-    return cache_mtime >= source_mtime
+    return cache_stat.st_size > 0 and cache_stat.st_mtime >= source_mtime
 
 
 async def _get_ready_job(job_id: uuid.UUID) -> dict[str, object]:
@@ -233,14 +235,21 @@ async def _run_mp3_ffmpeg(cmd: list[str]) -> tuple[int, bytes]:
     except FileNotFoundError as exc:
         raise RuntimeError("ffmpeg not found") from exc
 
+    assert proc.stderr is not None  # noqa: S101 - stderr=PIPE above guarantees the stream
+    stderr = bytearray()
+    stderr_reader = asyncio.create_task(read_ffmpeg_stderr_tail(proc.stderr, stderr))
     try:
-        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=600)
+        await asyncio.wait_for(proc.wait(), timeout=600)
+        await stderr_reader
     except BaseException:
         # BaseException catches CancelledError (client
         # disconnect / shutdown), which would else orphan ffmpeg.
         await stop_ffmpeg_process(proc)
         raise
-    return proc.returncode or 0, stderr or b""
+    finally:
+        stderr_reader.cancel()
+        await asyncio.gather(stderr_reader, return_exceptions=True)
+    return proc.returncode if proc.returncode is not None else -1, bytes(stderr)
 
 
 async def transcode_to_mp3(
@@ -275,7 +284,8 @@ async def transcode_to_mp3(
             if await _mp3_cache_is_valid(output_path, source_path):
                 return output_path
 
-            temp_path = output_path.with_name(f"{output_path.name}.tmp.{uuid.uuid4().hex[:8]}")
+            # Independent of the target name, which may already be near the 255-byte limit.
+            temp_path = output_path.with_name(f".mp3-{uuid.uuid4().hex}.tmp")
             cover = await asyncio.to_thread(find_cover, source_path.parent) if fetchly_tags else None
             try:
                 async with governor.transcode_semaphore:
@@ -319,6 +329,8 @@ async def transcode_to_mp3(
                         )
                         raise RuntimeError("Audio transcoding failed")
 
+                    if (await asyncio.to_thread(temp_path.stat)).st_size == 0:
+                        raise RuntimeError("Audio transcoding produced an empty file")
                     await asyncio.to_thread(temp_path.replace, output_path)
                 logger.info("Transcoded audio to MP3: %s", output_path.name)
                 return output_path
@@ -326,8 +338,7 @@ async def transcode_to_mp3(
             except TimeoutError as exc:
                 raise RuntimeError("Audio transcoding timed out") from exc
             finally:
-                if await path_is_file(temp_path):
-                    await asyncio.to_thread(temp_path.unlink, missing_ok=True)
+                await asyncio.to_thread(temp_path.unlink, missing_ok=True)
     finally:
         with _transcode_locks_guard:
             next_ref_count = _transcode_lock_refs.get(output_path, 0) - 1

@@ -1,6 +1,7 @@
 //
 // app/static/js/confirm.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -8,6 +9,8 @@
  * In-app confirmation dialog replacing window.confirm() with a styled Bootstrap
  * modal.
  */
+
+import { showToast } from "./toast.js";
 
 const ACCEPT_VARIANTS = new Set(["primary", "danger", "warning", "success"]);
 const SAFE_ACCEPT_VARIANTS = new Set(["primary", "success"]);
@@ -32,6 +35,9 @@ let pendingResolve = null;
 let lastFocused = null;
 /** @type {HTMLButtonElement | null} */
 let focusTarget = null;
+// Bootstrap ignores show() and hide() mid-transition, so both are replayed afterwards.
+let closing = false;
+let reopen = false;
 
 function settle(confirmed) {
     const resolve = pendingResolve;
@@ -113,11 +119,22 @@ function buildModal() {
 
     root.addEventListener("shown.bs.modal", () => {
         focusTarget?.focus();  // set per call - see confirmModal()
+        if (!pendingResolve) modalInstance?.hide();
     });
 
+    root.addEventListener("hide.bs.modal", () => {
+        if (root.contains(document.activeElement)) document.activeElement?.blur();
+        closing = true;
+    });
     // Covers the cancel button, the close icon, Escape and backdrop clicks -
     // every path that is not an explicit confirm resolves to false.
     root.addEventListener("hidden.bs.modal", () => {
+        closing = false;
+        if (reopen) {
+            reopen = false;
+            modalInstance?.show();
+            return;
+        }
         settle(false);
         restoreFocus();
     });
@@ -142,16 +159,14 @@ export function confirmModal(options) {
     const {
         message = "",
         title = "Please confirm",
-        confirmText = "OK",
+        confirmText = "Confirm",
         cancelText = "Cancel",
         variant = "primary",
     } = config;
 
-    // If Bootstrap failed to load, a native prompt beats a dead button. This is
-    // the codebase's one sanctioned window.confirm().
     if (typeof bootstrap === "undefined" || !bootstrap?.Modal) {
-        // eslint-disable-next-line no-alert
-        return Promise.resolve(window.confirm(message));
+        showToast("Confirmation dialog unavailable - reload the page and try again", "danger");
+        return Promise.resolve(false);
     }
 
     if (!els) {
@@ -173,10 +188,12 @@ export function confirmModal(options) {
     // A destructive action opens with the cancel button focused so a stray
     // Enter cannot trigger it; a safe action lets the confirm button lead.
     focusTarget = SAFE_ACCEPT_VARIANTS.has(acceptVariant) ? els.acceptBtn : els.cancelBtn;
-    lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !els.root.contains(active)) lastFocused = active;
 
     return new Promise((resolve) => {
         pendingResolve = resolve;
-        modalInstance.show();
+        if (closing) reopen = true;
+        else modalInstance.show();
     });
 }

@@ -1,6 +1,7 @@
 //
 // app/static/js/api.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { CONFIG } from "./config.js";
@@ -161,8 +162,6 @@ function _extractMessages(obj) {
     for (const key of ["detail", "error"]) {
         const val = obj[key];
         if (typeof val === "string") return val;
-        // Array.isArray must precede typeof-object to avoid treating arrays as plain objects.
-        if (Array.isArray(val)) return val.map(toErrorMessage).filter(Boolean).join("; ") || "";
         if (val != null && typeof val === "object") return toErrorMessage(val);
     }
     const values = Object.values(obj).map(toErrorMessage).filter(Boolean);
@@ -178,7 +177,7 @@ export function toErrorMessage(value) {
     if (value == null) return "";
     if (typeof value === "string") return value;
     if (Array.isArray(value)) {
-        return value.map(toErrorMessage).filter(Boolean).join("; ") || "";
+        return value.map(toErrorMessage).filter(Boolean).join("; ");
     }
     if (typeof value === "object") {
         return _extractMessages(value);
@@ -422,6 +421,9 @@ async function _raceWithAbort(promise, signal) {
  */
 async function _apiCallDeduped(url, options = {}, timeoutMs = TIMEOUT_DEFAULT_MS) {
     const { signal: callerSignal, ...sharedOptions } = options;
+    if (callerSignal?.aborted) {
+        throw new DOMException("Request already aborted", "AbortError");
+    }
     const key = _requestKey(url, sharedOptions, timeoutMs);
     const cachedPromise = _inFlightRequests.get(key);
     if (cachedPromise) {

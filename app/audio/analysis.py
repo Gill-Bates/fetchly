@@ -2,11 +2,11 @@
 #
 # app/audio/analysis.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 from __future__ import annotations
 
-import logging
 import math
 from dataclasses import dataclass
 from numbers import Real
@@ -14,8 +14,6 @@ from pathlib import Path
 
 from .bpm import BPMResult, extract_bpm_cascade
 from .naming import bpm_to_int
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -48,7 +46,7 @@ def extract_analysis(path: Path) -> AudioAnalysisResult:
     bpm_result: BPMResult = extract_bpm_cascade(path)
 
     bpm = bpm_to_int(bpm_result.bpm)
-    confidence = _to_confidence(bpm_result.confidence)
+    confidence = _to_confidence(bpm_result.confidence) if bpm is not None else None
 
     return AudioAnalysisResult(
         bpm=bpm,

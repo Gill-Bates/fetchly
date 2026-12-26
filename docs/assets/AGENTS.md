@@ -4,7 +4,7 @@
 
 **Purpose:** Static assets for documentation: logos, icons, screenshots, diagrams, and social media images used in documentation pages.
 
-Assets here are referenced by documentation files via relative paths (e.g., `![alt](../assets/img/screenshot.png)`). They include both fetchly branding and platform integration graphics (YouTube, TikTok, Instagram, Facebook logos).
+Assets here are referenced relative to the documentation page: `docs/index.md` uses `![Dashboard](assets/img/screen_2.jpeg)`, while a page one directory below `docs/` uses `![Dashboard](../assets/img/screen_2.jpeg)`. They include both fetchly branding and platform integration graphics (YouTube, TikTok, Instagram, Facebook logos).
 
 ## Key Files and Directories
 
@@ -12,18 +12,18 @@ Assets here are referenced by documentation files via relative paths (e.g., `![a
 | --- | --- |
 | `favicon.svg` | Browser favicon: displayed in browser tabs and bookmarks |
 | `img/` | Main images directory: screenshots, logos, diagrams |
-| `img/fetchly_black.svg` | Fetchly logo (black variant): used in dark mode or neutral backgrounds |
+| `img/fetchly_black.svg` | Fetchly logo (black variant): used on light backgrounds |
 | `img/fetchly_white.svg` | Fetchly logo (white variant): used on dark backgrounds |
-| `img/screen_1.jpeg`, `screen_2.jpeg` | Screenshots of fetchly dashboard and features: used in getting-started docs |
+| `img/screen_1.jpeg`, `img/screen_2.jpeg` | Login and Dashboard screenshots, respectively: used on `docs/index.md` |
 | `img/lalal_ai.svg` | Lalal.ai service logo: used in stem separation documentation |
-| `img/social/` | Social media icons: YouTube, TikTok, Instagram, Facebook (plain, `_black` and `_white` variants) |
+| `img/social/` | Platform icons for the Supported Platforms table: YouTube, TikTok, Instagram, Facebook (plain, `_black` and `_white` variants); SoundCloud, Mixcloud, Bandcamp, Apple Podcasts, Vimeo, Dailymotion, Reddit, X (`twitter`), Twitch (`_black` only, inverted in dark mode by `extra.css`) |
 | `img/social/*_black.svg`, `*_white.svg` | Platform logos in different color schemes for theme compatibility |
 
 ## For AI Agents
 
 ### Adding Images to Documentation
 1. Place image file in `assets/img/` (organized by feature if many files)
-2. Reference in markdown: `![description](../assets/img/filename.png)`
+2. Reference relative to the page: for example, `![Dashboard](../assets/img/screen_2.jpeg)` from a page one directory below `docs/`
 3. Use descriptive alt text for accessibility
 4. Optimize file size before adding (compress PNG/JPEG, minify SVG)
 
@@ -41,10 +41,9 @@ Assets here are referenced by documentation files via relative paths (e.g., `![a
 - **Colors:** Use CSS variables for theme support if embedded in docs
 
 ### Adding Social Media Icons
-1. Create logo pair: `platform_black.svg` and `platform_white.svg`
-2. Place in `img/social/`
-3. Reference in docs based on theme
-4. Test in light and dark modes
+1. Create `platform_black.svg`; the `fy-platform-icon` class inverts it in the dark scheme
+2. Place it in `img/social/`
+3. Test in light and dark modes
 
 ## Dependencies
 
@@ -63,7 +62,8 @@ Assets here are referenced by documentation files via relative paths (e.g., `![a
 # Take screenshot, crop to relevant area
 # Optimize: convert screenshot.png -quality 85 screenshot-optimized.png
 # Place in docs/assets/img/
-# Reference in markdown: ![Dashboard](../assets/img/screenshot.png)
+# Existing Dashboard image from a page one directory below docs/:
+# ![Dashboard](../assets/img/screen_2.jpeg)
 ```
 
 ### Optimizing SVG Logos
@@ -84,13 +84,12 @@ zensical serve -f zensical.toml   # Preview at http://127.0.0.1:8000
 ### Adding Platform Logo
 1. Create or source logo in SVG format
 2. Optimize with `svgo`
-3. Save as `platform_black.svg` and `platform_white.svg` in `img/social/`
+3. Save as `platform_black.svg` in `img/social/`
 4. Test in docs with both themes active
-5. Commit both variants
 
 ---
 
-**Last Updated:** 2026-10-26  
+**Last Updated:** 2026-12-23\
 **Formats:** SVG (logos), PNG (screenshots), JPEG (photos)  
 **Color Schemes:** Light/dark variants for theme support  
 **Optimization:** svgo for SVG, imagemin for raster formats

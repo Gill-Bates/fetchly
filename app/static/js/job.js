@@ -1,9 +1,10 @@
 //
 // app/static/js/job.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
-import { DOWNLOADABLE_STATUSES, TERMINAL_STATUSES } from "./config.js";
+import { CONFIG, DOWNLOADABLE_STATUSES, TERMINAL_STATUSES } from "./config.js";
 import { getStatusPillClass, getStatusText, toProgressPercent } from "./ui.js";
 import { fetchJob } from "./api.js";
 import { formatNumber, localizeValues } from "./utils.js";
@@ -35,6 +36,14 @@ let stream = null;
 // Bumped for every live payload applied; a snapshot requested earlier is stale.
 let liveRevision = 0;
 let terminalShown = TERMINAL_STATUSES.has(initialStatus);
+let pageActive = true;
+let reconnectTimer = null;
+let recoveringStream = null;
+
+function clearReconnectTimer() {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+}
 
 function updateStatus(payload) {
     statusText.textContent = getStatusText(payload.status, payload.progress);
@@ -94,16 +103,17 @@ function applyPayload(payload) {
     if (payload.status && TERMINAL_STATUSES.has(payload.status)) {
         terminalShown = true;
         shouldReconnect = false;
+        clearReconnectTimer();
         stream?.close();
     }
 }
 
-async function reconcileJob() {
+async function reconcileJob(owner = stream) {
     const revision = liveRevision;
     // no-store: never reuse a response (or in-flight request) older than this call.
     const payload = await fetchJob(jobId, { cache: "no-store" });
     // A live update (or a terminal state shown from one) is newer than this snapshot.
-    if (revision !== liveRevision || terminalShown) {
+    if (!pageActive || owner !== stream || revision !== liveRevision || terminalShown) {
         return;
     }
     applyPayload(payload);
@@ -123,6 +133,7 @@ function handleMessage(event) {
         // Session gone server-side: stop reconnecting and close before
         // navigating so a late event cannot reopen the stream.
         shouldReconnect = false;
+        clearReconnectTimer();
         stream?.close();
         window.location.replace("/login");
         return;
@@ -146,26 +157,62 @@ function handleMessage(event) {
     applyPayload(payload);
 }
 
+// A non-200 answer closes the EventSource for good, so the browser never retries it.
+async function recoverClosedStream(owner) {
+    if (recoveringStream === owner) return;
+    recoveringStream = owner;
+    try {
+        await reconcileJob(owner);
+    } catch (error) {
+        if (!pageActive || owner !== stream || !shouldReconnect) return;
+        if (error?.status === 401 || error?.status === 403) {
+            shouldReconnect = false;
+            window.location.replace("/login");
+            return;
+        }
+        if (error?.status === 404) {
+            shouldReconnect = false;
+            return;
+        }
+    } finally {
+        if (recoveringStream === owner) recoveringStream = null;
+    }
+    if (!pageActive || owner !== stream || !shouldReconnect) return;
+    clearReconnectTimer();
+    reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+    }, CONFIG.SSE_RECONNECT_MS);
+}
+
 function connect() {
-    if (!shouldReconnect || (stream && stream.readyState !== EventSource.CLOSED)) {
+    if (!pageActive || !shouldReconnect || (stream && stream.readyState !== EventSource.CLOSED)) {
         return;
     }
 
-    stream = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`, { withCredentials: true });
-    stream.onopen = () => {
-        void reconcileJob().catch(() => {
+    clearReconnectTimer();
+    const owner = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/events`, { withCredentials: true });
+    stream = owner;
+    owner.onopen = () => {
+        if (!pageActive || owner !== stream) return;
+        void reconcileJob(owner).catch(() => {
             // The SSE stream remains the primary update path.
         });
     };
-    stream.onmessage = handleMessage;
-    stream.onerror = () => {
-        if (!shouldReconnect) {
+    owner.onmessage = (event) => {
+        if (pageActive && owner === stream) handleMessage(event);
+    };
+    owner.onerror = () => {
+        if (!pageActive || owner !== stream || !shouldReconnect) {
             return;
         }
 
         const reconnectSuffix = " · RECONNECTING";
         if (!statusText.textContent.endsWith(reconnectSuffix)) {
             statusText.textContent = `${statusText.textContent}${reconnectSuffix}`;
+        }
+        if (owner.readyState === EventSource.CLOSED) {
+            void recoverClosedStream(owner);
         }
     };
 }
@@ -174,8 +221,13 @@ if (shouldReconnect) {
     connect();
 }
 
-window.addEventListener("pagehide", () => stream?.close());
+window.addEventListener("pagehide", () => {
+    pageActive = false;
+    clearReconnectTimer();
+    stream?.close();
+});
 window.addEventListener("pageshow", (event) => {
+    pageActive = true;
     if (event.persisted && shouldReconnect) {
         connect();
     }

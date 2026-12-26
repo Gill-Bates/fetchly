@@ -10,26 +10,31 @@ Utilities here are imported across the app and provide a single source of truth 
 
 | File | Purpose |
 | --- | --- |
-| `version.py` | Reads the version from `pyproject.toml` and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the committed pin file |
-| `updates.py` | Checks GitHub releases (and BtbN ffmpeg autobuilds) for newer versions, reporting `status` and a `reason` per component; a failed lookup is cached for 15 min and retried for the failed components only; backs `/api/updates` and the Settings → System update tile |
+| `version.py` | Reads the version (`gillbates-github-release-checker`: `pyproject.toml`, then installed metadata) and the build revision from the `BUILD_INFO` file (`dev` when absent; the Dockerfile writes it from `VCS_REF`); exposes both to the UI and `/api/info`; the WaveSurfer version comes from `WAVESURFER_VERSION`, else the image's `.wavesurfer_version` file |
+| `updates.py` | Checks GitHub releases (ordering and stable-tag selection from `gillbates-github-release-checker`; and BtbN ffmpeg autobuilds) for newer versions, reporting `status` and a `reason` per component; a failed lookup is cached for 15 min and retried for the failed components only; backs `/api/updates` and the Settings → System update tile |
+| `boolean.py` | The accepted spellings of a textual boolean (settings, API payloads, environment) |
 | `changelog.py` | Renders `CHANGELOG.md` for display (markdown → sanitized HTML) |
 | `host_stats.py` | Host metrics for the Settings → System tiles: CPU, memory, uptime, storage. Reads `/proc` and the filesystem directly. |
 | `watermark.py` | Watermark compositing onto video via FFmpeg |
 | `watermark_logo.py` | Validates and stores server-received PNG watermark logos; SVG is rasterized client-side before upload |
 | `cookie_import.py` | `convert_to_netscape()` turns pasted cookies into a Netscape jar: bare `Cookie` header, whole cURL/fetch/PowerShell request, JSON extension export, or a Netscape file (cURL is tokenized with `shlex`, including bash `$'...'` bodies; unquoted, `--url` and bare-host targets are all checked against the platform, and an undeterminable target raises "Could not determine which site this request went to..."); filtered to the platform's domains; `missing_session_cookie_hint()` explains absent login cookies |
 | `cookies.py` | Per-platform cookie file locations and storage under `DATA_DIR` |
+| `cookie_args.py` | yt-dlp cookie arguments for a platform's stored jar |
 | `cookie_status.py` | Per-platform cookie domains and required login cookies; `analyze_cookie_file()` returns a `CookieAnalysis` (`valid`/`expired`/`invalid`/`missing`, expiry, missing login cookies); `cookie_file_is_usable()` is the yes/no used by the worker; the reported mtime is the last file modification |
 | `db.py` | Raw `sqlite3` access: schema creation, connection configuration, job/settings/share-link queries (including `list_active_jobs()`), status validation |
 | `duration.py` | Media duration parsing and rounding (`round_seconds`) |
 | `fs.py` | Filesystem helpers: `get_data_dir()` (the `DATA_DIR` env var, else `data/` under the project root, resolved from the file location rather than the working directory), `job_dir()`/`jobs_dir()`, `resolve_within_root()`, and `exclusive_file_lock()`, a non-blocking async `flock` context manager that acquires and releases on the event-loop thread (cancellation-safe; raises `BlockingIOError` when held; used by `routes/trim.py` and `routes/lalal.py`) |
-| `platform.py` | Platform quirks: YouTube, Instagram, TikTok, Facebook (format filters, cookie requirements) |
-| `youtube.py` | yt-dlp metadata lookup with a 16 MiB stdout byte cap, URL normalization and validation; raises `AuthRequiredError` for login-gated or private sources (`worker.auth_required_message()` turns it into the user text) |
+| `platform_registry.py` | The one definition of supported platforms (hosts, labels, thumbnail CDNs, yt-dlp extractors, optional cookie support); regenerates `static/js/platforms.js` |
+| `platform.py` | URL detection and one path validator per registered platform |
+| `platform_state.py` | Which registered platforms the administrator has switched off |
+| `ytdlp.py` | Closing arguments of every yt-dlp call on a user URL: platform-only extractors, livestream rejection, rewriting or resolving links only the generic extractor understood |
+| `media_info.py` | Platform-neutral yt-dlp metadata lookup with a 16 MiB stdout byte cap; derives `media_types` from the formats; raises `AuthRequiredError` for login-gated or private sources (`worker.auth_required_message()` turns it into the user text) |
+| `youtube.py` | YouTube URL validation and normalization |
 | `public_url.py` | `normalize_public_hostname()` and `build_public_base_url(request, public_hostname)` for share links |
 | `geoip.py` | Resolves a job's stored `client_ip` into country/city/ASN for the job detail page's "requester" tile; download and lookups come from `gillbates-geoip`, with the databases cached under `DATA_DIR/geolite2` from a third-party mirror; display-only (no auth decision), and the download has no authenticated integrity check — only a parse check (the mmdb check is a sanity check) |
 | `template_filters.py` | Custom Jinja2 filters registered in `main.py` |
 | `assets.py` | `asset_url()` (the Jinja global that content-hashes `/static` URLs) and `VersionedStaticFiles` (the matching `Cache-Control` policy) |
-| `hidden_captcha.py` | Invisible anti-bot signal: honeypot field and signed time-trap token. Not a brute-force control — tokens are reusable; the `POST /login` rate limit (5/minute per IP, `routes/auth.py`) is that boundary |
-| `banner.py` | Startup ASCII banner (rendered by `gillbates-logging`; `print_banner_once` deduplicates it) |
+| `banner.py` | Startup ASCII banner rendered by `gillbates-logging` with `release_repo="Gill-Bates/fetchly"`, enabling its bounded release notice after the banner; `print_banner_once` deduplicates it. The settings checker keeps its separate tag-based contract. |
 | `housekeeping.py` | Retention and orphan sweeps plus thumbnail and watermark caches (7-day TTL; cache cleanup ages entries with `lstat`, so dangling symlinks are removed). For each expired candidate, `cleanup_expired_jobs()` rechecks terminal status and age under `BEGIN IMMEDIATE`, atomically stages its directory, and deletes the row/share links. Recursive deletion follows commit; the next sweep recovers staged directories after a crash or failed removal. A failed staging rename leaves the row for a later sweep. |
 | `__init__.py` | Package init |
 
@@ -44,15 +49,19 @@ Utilities here are imported across the app and provide a single source of truth 
 
 ### Working with External Services
 - **yt-dlp / FFmpeg:** subprocesses. Ruff's `S603`/`S607` are deliberately ignored because binaries are resolved from `PATH` with no shell; keep it that way.
-- **Lalal.ai:** credentials come from the `settings` table; the HTTP calls live in the `gillbates-lalal` package
+- **Lalal.ai:** credentials come from the `settings` table; the HTTP calls live in the `gillbates-lalal-ai` package
 - **GitHub API:** `updates.py` for the release check
+- **GeoIP:** `auto_update_geoip_databases()` closes the cached `GeoIPDatabases` readers in `finally` when the updater exits, including cancellation. Preserve that lifecycle cleanup; `tests/test_client_ip_geoip.py` owns the regression.
+
+### Database Path Safety
+`db.py::_prepare_database_path()` uses `gillbates_sqlite_toolkit.prepare_private_path(repair=True)` for the database and existing `-wal`/`-shm` sidecars. Sidecars use `create=False`, with only missing files ignored. Keep validated owner-only repair instead of pathname `chmod` on database files: symlinks must be rejected without changing their targets. `tests/test_db_schema.py` owns symlink rejection and permission-repair coverage.
 
 ### Common Patterns
 - **Error handling:** raise or return `None` explicitly; no silent fallbacks (ruff's `TRY`/`SIM` rules are on)
 - **Paths:** use `pathlib` — `PTH` rules are enabled
 - **Timestamps:** timezone-aware UTC; `DTZ` rules reject naive datetimes
 - **Subprocesses:** always handle failure and a missing binary
-- **Async:** most modules are synchronous; `host_stats.py`, `updates.py`, and `youtube.py` are async or provide async wrappers. Call modules via `asyncio.to_thread()` from async code if they do blocking I/O
+- **Async:** most modules are synchronous; `host_stats.py`, `updates.py`, and `media_info.py` are async or provide async wrappers. Call modules via `asyncio.to_thread()` from async code if they do blocking I/O
 - **Configuration:** read from the `settings` table or the documented environment variables
 
 ### Public URLs
@@ -86,7 +95,7 @@ Utilities here are imported across the app and provide a single source of truth 
 ### External
 - **FFmpeg:** watermark rendering (subprocess)
 - **yt-dlp:** platform handling (subprocess)
-- **httpx:** update check and outbound HTTP
+- **httpx2:** update check and outbound HTTP
 - **markdown, nh3:** changelog rendering and sanitizing
 - **Jinja2:** filter registration
 - **Standard library:** `pathlib`, `hmac`, `secrets`, `subprocess`
@@ -105,7 +114,7 @@ pytest tests/test_watermark.py tests/test_watermark_logo.py -v
 pytest tests/test_cookie_import.py tests/test_cookie_files.py tests/test_cookie_status.py -v
 ```
 
-Tests are unittest-style classes; subclass the helpers in `tests/_support.py` rather than writing pytest fixtures.
+Most tests are unittest-style classes; use the helpers in `tests/_support.py` for database/API setup. Follow an existing pytest-function owner's fixture pattern where needed, as in `tests/test_private_wheels.py`.
 
 ### Debugging Watermark Issues
 1. `ffmpeg -version` — confirm the binary is on `PATH`
@@ -122,11 +131,11 @@ Tests are unittest-style classes; subclass the helpers in `tests/_support.py` ra
 1. `version.py` reads the version from `pyproject.toml` — the single source of truth
 2. `updates.py` queries GitHub releases and compares
 3. `/api/updates` serves the result to the Settings → System tile
-4. `tests/test_version_source.py` guards the arrangement, including rejecting `==` pins that creep into runtime dependencies
+4. `tests/test_version_source.py` guards the arrangement, including that every direct dependency is pinned with `==`
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-25\
 **Language:** Python 3.14  
-**Key Dependencies:** yt-dlp, FFmpeg, httpx, markdown/nh3  
-**Design:** Stateless helpers; configuration comes from the settings table or the environment; `db.py` is the stateful exception
+**Key Dependencies:** yt-dlp, FFmpeg, httpx2, markdown/nh3\
+**Design:** Helpers with module-owned state where needed: `db.py` owns persistence, `assets.py` caches file digests, `version.py` caches version/build lookups, and `geoip.py` owns cached database readers and their updater-exit cleanup; configuration comes from the settings table or the environment

@@ -2,6 +2,7 @@
 #
 # tests/test_session_lifetime.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Cover for the absolute session lifetime (session_max_days).
@@ -10,7 +11,16 @@ The setting is the only session deadline: it is counted from login, is never
 extended (there is no renewal), and the cookie's Max-Age has to expire with it.
 """
 
+import base64
+import hashlib
+import hmac
+import json
+import os
+import sqlite3
 from unittest.mock import patch
+
+from fastapi import Request, Response
+from itsdangerous import URLSafeSerializer
 
 from app.auth import session
 from app.utils import db
@@ -84,12 +94,8 @@ class SessionLifetimeRouteTests(WebAppTestCase):
 
     def _cookie_for_age(self, age_seconds: int) -> str:
         """A session token that looks like it was issued ``age_seconds`` ago."""
-        token = session.create_session("alice")
-        parsed = session.parse_session(token)
-        assert parsed is not None
-        backdated_issued_at = parsed.issued_at - age_seconds
-        payload = f"{parsed.username}:{backdated_issued_at}:{parsed.nonce}:{parsed.session_version}"
-        return session._encode_token(payload, session._sign_payload(payload))
+        with patch.object(session, "time", return_value=session.time() - age_seconds):
+            return session.create_session("alice")
 
     def test_html_page_redirects_to_login_once_the_session_expired(self):
         db.set_settings({"session_max_days": 1})
@@ -175,6 +181,117 @@ class SessionLifetimeRouteTests(WebAppTestCase):
         self.assertEqual(session.validate_session(real_token), "alice")
 
 
+class SessionSerializationTests(IsolatedDbTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.serializer = URLSafeSerializer(
+            os.environ["FETCHLY_SECRET_KEY"],
+            salt="fetchly-session",
+            serializer=json,
+            signer_kwargs={"digest_method": hashlib.sha256},
+        )
+        self.payload = {"username": "alice", "issued_at": 1000, "nonce": "random-nonce", "session_version": 0}
+
+    def test_public_serializer_roundtrip_preserves_exact_username_and_issue_time(self):
+        for username in ("alice", " Alice ", "colon:name", "bäcker", "アリス"):
+            with self.subTest(username=username), patch.object(session, "time", return_value=1000):
+                token = session.create_session(username)
+                payload = self.serializer.loads(token)
+                self.assertEqual(payload["username"], username)
+                self.assertEqual(payload["issued_at"], 1000)
+                self.assertEqual(payload["session_version"], 0)
+                self.assertTrue(payload["nonce"])
+                self.assertEqual(session.validate_session(token), username)
+                self.assertNotEqual(token, session.create_session(username))
+
+    def test_invalid_creation_arguments_are_not_coerced(self):
+        for username in (None, "", 123):
+            with self.subTest(username=username), self.assertRaises(ValueError):
+                session.create_session(username)
+        for version in (-1, "0", True, 1.0):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                session.create_session("alice", session_version=version)
+
+    def test_tampering_cannot_change_any_signed_field(self):
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+            original = self.serializer.loads(token)
+            for key, value in (("username", "mallory"), ("issued_at", 999), ("nonce", "other"), ("session_version", 1)):
+                with self.subTest(field=key):
+                    changed = self.serializer.dumps({**original, key: value})
+                    forged = changed.rsplit(".", 1)[0] + "." + token.rsplit(".", 1)[1]
+                    self.assertIsNone(session.validate_session(forged))
+            self.assertIsNone(session.validate_session(token[:-1] + "!"))
+
+    def test_wrong_key_or_signing_context_is_rejected(self):
+        for key, salt in (("a-different-secret-key", "fetchly-session"), (os.environ["FETCHLY_SECRET_KEY"], "other")):
+            with self.subTest(salt=salt):
+                serializer = URLSafeSerializer(
+                    key, salt=salt, serializer=json, signer_kwargs={"digest_method": hashlib.sha256}
+                )
+                self.assertIsNone(session.parse_session(serializer.dumps(self.payload)))
+        default_digest = URLSafeSerializer(os.environ["FETCHLY_SECRET_KEY"], salt="fetchly-session", serializer=json)
+        self.assertIsNone(session.parse_session(default_digest.dumps(self.payload)))
+
+    def test_legacy_colon_token_is_rejected_even_with_a_valid_old_signature(self):
+        payload = "alice:1000:random-nonce:0"
+        signature = hmac.digest(os.environ["FETCHLY_SECRET_KEY"].encode(), payload.encode(), "sha256").hex()
+        token = base64.urlsafe_b64encode(f"{payload}:{signature}".encode()).decode().rstrip("=")
+        with patch.object(session, "time", return_value=1000):
+            self.assertIsNone(session.parse_session(token))
+            self.assertIsNone(session.validate_session(token))
+
+    def test_malformed_signed_payloads_are_rejected_without_coercion(self):
+        invalid = [None, [], "alice", {}, {**self.payload, "extra": 1}]
+        invalid.extend(
+            {key: value for key, value in self.payload.items() if key != omitted} for omitted in self.payload
+        )
+        for key in ("username", "nonce"):
+            invalid.extend({**self.payload, key: value} for value in (None, "", 1, True, []))
+        for key in ("issued_at", "session_version"):
+            invalid.extend(
+                {**self.payload, key: value} for value in (None, -1, "0", True, 1.0, float("nan"), float("inf"))
+            )
+        for payload in invalid:
+            with self.subTest(payload=payload):
+                self.assertIsNone(session.parse_session(self.serializer.dumps(payload)))
+
+    def test_malformed_cookie_inputs_fail_closed(self):
+        for token in (None, "", "garbage", "☃", "a.b", "...", 1, b"token", "\ud800"):
+            with self.subTest(token=repr(token)):
+                self.assertIsNone(session.validate_session(token))
+
+    def test_absolute_expiry_and_future_issuance_use_the_original_issue_time(self):
+        db.set_settings({"session_max_days": 1})
+        session.refresh_session_settings_cache()
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+        deadline = 1000 + 24 * 60 * 60
+        boundaries = ((999, None), (1000, "alice"), (deadline - 1, "alice"), (deadline, None), (deadline + 1, None))
+        for now, expected in boundaries:
+            with self.subTest(now=now), patch.object(session, "time", return_value=now):
+                self.assertEqual(session.validate_session(token), expected)
+
+    def test_setting_a_cookie_cannot_extend_the_absolute_deadline(self):
+        db.set_settings({"session_max_days": 1})
+        session.refresh_session_settings_cache()
+        with patch.object(session, "time", return_value=1000):
+            token = session.create_session("alice")
+        request = Request(
+            {"type": "http", "scheme": "https", "server": ("testserver", 443), "path": "/", "headers": []}
+        )
+        with patch.object(session, "time", return_value=1100):
+            response = Response()
+            session.set_session_cookie(response, token, request)
+            cookie = response.headers["set-cookie"]
+            self.assertIn("Max-Age=86300", cookie)
+            for attribute in ("HttpOnly", "Secure", "SameSite=lax", "Path=/"):
+                self.assertIn(attribute, cookie)
+        for now in (999, 87400):
+            with self.subTest(now=now), patch.object(session, "time", return_value=now), self.assertRaises(ValueError):
+                session.set_session_cookie(Response(), token, request)
+
+
 class SessionRefreshRaceTests(IsolatedDbTestCase):
     def test_stale_refresh_cannot_resurrect_a_revoked_version(self):
         session.refresh_session_settings_cache()
@@ -200,6 +317,90 @@ class SessionRefreshRaceTests(IsolatedDbTestCase):
 
 
 class SessionRefreshOrderingTests(IsolatedDbTestCase):
+    def test_stale_invalid_read_cannot_replace_a_newer_valid_snapshot(self):
+        newer = {"session_version": 3, "session_max_days": 2, "enable_authentication": False}
+        reads = 0
+
+        def invalid_read_finishes_last(**kwargs):
+            nonlocal reads
+            reads += 1
+            if reads == 1:
+                session.refresh_session_settings_cache()
+                raise db.InvalidAuthenticationStateError("invalid authentication mode")
+            return newer
+
+        with patch.object(session, "get_settings", side_effect=invalid_read_finishes_last):
+            session.refresh_session_settings_cache()
+
+        self.assertFalse(session.get_cached_authentication_enabled())
+        self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+        self.assertEqual(session._get_session_version(), 3)
+        self.assertEqual(session.validate_session(session.create_session("alice")), "alice")
+        self.assertIsNone(session.validate_session(session.create_session("alice", session_version=2)))
+        self.assertEqual(reads, 3)
+
+    def test_exhausted_invalid_reads_preserve_newer_state_and_apply_the_version_floor(self):
+        newer = {"session_version": 3, "session_max_days": 2, "enable_authentication": False}
+
+        for floor in (None, 7):
+            with (
+                self.subTest(floor=floor),
+                patch.object(session, "_SESSION_SETTINGS_CACHE", dict(session._SESSION_SETTINGS_DEFAULTS)),
+            ):
+
+                def always_overtaken(**kwargs):
+                    with patch.object(session, "get_settings", return_value=newer):
+                        session.refresh_session_settings_cache()
+                    raise db.InvalidAuthenticationStateError("invalid authentication mode")
+
+                with patch.object(session, "get_settings", side_effect=always_overtaken) as read:
+                    session.refresh_session_settings_cache(session_version_floor=floor)
+
+                self.assertFalse(session.get_cached_authentication_enabled())
+                self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+                self.assertEqual(session._get_session_version(), max(3, floor or 0))
+                self.assertEqual(session.validate_session(session.create_session("alice")), "alice")
+                self.assertIsNone(session.validate_session(session.create_session("alice", session_version=2)))
+                self.assertEqual(read.call_count, session._REFRESH_ATTEMPTS)
+
+    def test_current_invalid_read_denies_sessions_until_a_valid_refresh(self):
+        token = session.create_session("alice")
+        with (
+            patch.object(session, "get_settings", side_effect=db.InvalidAuthenticationStateError("invalid mode")),
+            self.assertLogs(session.logger, "ERROR"),
+        ):
+            session.refresh_session_settings_cache()
+
+        self.assertTrue(session.get_cached_authentication_enabled())
+        self.assertIsNone(session.validate_session(token))
+        with patch.object(
+            session,
+            "get_settings",
+            return_value={"session_version": 0, "session_max_days": 2, "enable_authentication": False},
+        ):
+            session.refresh_session_settings_cache()
+        self.assertFalse(session.get_cached_authentication_enabled())
+        self.assertEqual(session.validate_session(token), "alice")
+
+    def test_successful_refresh_preserves_a_floor_after_a_failed_read(self):
+        with (
+            patch.object(session, "_SESSION_SETTINGS_CACHE", dict(session._SESSION_SETTINGS_DEFAULTS)),
+            patch.object(session, "get_settings", side_effect=sqlite3.OperationalError("read failed")),
+            self.assertLogs(session.logger, "WARNING"),
+        ):
+            session.refresh_session_settings_cache(session_version_floor=5)
+            revoked = session.create_session("alice", session_version=4)
+            with patch.object(
+                session,
+                "get_settings",
+                return_value={"session_version": 4, "session_max_days": 2, "enable_authentication": False},
+            ):
+                session.refresh_session_settings_cache()
+            self.assertEqual(session._get_session_version(), 5)
+            self.assertIsNone(session.validate_session(revoked))
+            self.assertEqual(session._get_max_lifetime_seconds(), 2 * 24 * 60 * 60)
+            self.assertFalse(session.get_cached_authentication_enabled())
+
     def test_older_refresh_finishing_last_keeps_the_newer_snapshot(self):
         session.refresh_session_settings_cache()
         real_get_settings = session.get_settings

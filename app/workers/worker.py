@@ -2,6 +2,7 @@
 #
 # app/workers/worker.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import contextlib
@@ -20,12 +21,14 @@ from pathlib import Path
 from typing import IO, Any, Final, NamedTuple
 
 from ..audio.naming import SOURCE_MARKER
+from ..runtime.bandwidth import bandwidth_gate
 from ..runtime.governor import governor
 from ..utils.cookie_args import cookie_args_for_jar
 from ..utils.cookie_status import cookie_file_is_usable
 from ..utils.cookies import default_cookie_file
 from ..utils.db import (
     DOWNLOAD_OUTPUT_MODES,
+    PROGRESS_STATUSES,
     SETTING_INT_BOUNDS,
     WORKER_OWNED_STATUSES,
     get_job,
@@ -37,9 +40,13 @@ from ..utils.db import (
 )
 from ..utils.duration import round_seconds
 from ..utils.fs import AUDIO_SOURCE_EXTENSIONS, jobs_dir
+from ..utils.media_info import is_auth_required_error
 from ..utils.platform import PLATFORM_COOKIE_FILENAMES, detect_platform
+from ..utils.platform_registry import get_platform
+from ..utils.platform_state import disabled_platform_message
 from ..utils.watermark import VideoWatermark, build_watermark, video_filter_args
-from ..utils.youtube import is_auth_required_error, normalize_info_url
+from ..utils.youtube import normalize_info_url
+from ..utils.ytdlp import FILTERED_EXIT_CODE, LivestreamError, is_upcoming_error, source_args
 from .analysis_worker import SubmitResult, submit_analysis
 
 logger = logging.getLogger(__name__)
@@ -206,6 +213,7 @@ _AUTO_CONCURRENT_FRAGMENTS: Final = 0
 _DEFAULT_CONCURRENT_FRAGMENTS: Final = 3
 _OUTPUT_MODE_SOURCE: Final = "source"
 _OUTPUT_MODE_UNIVERSAL: Final = "universal"
+_OUTPUT_MODE_HEVC: Final = "hevc"
 _OUTPUT_MODE_AV1: Final = "av1"
 _DEFAULT_OUTPUT_MODE: Final[str] = setting_default("download_output_mode")
 _DEFAULT_VIDEO_WATERMARK: Final[bool] = setting_default("video_watermark")
@@ -233,6 +241,7 @@ _COMPATIBLE_AAC_BITRATE: Final = "192k"
 # yt-dlp's own "mp4" preset alias minus its format filter, which would fight
 # with the -f expression the caller already passes.
 _COMPATIBLE_FORMAT_SORT: Final = "vcodec:h264,lang,quality,res,fps,hdr:12,acodec:aac"
+_HEVC_FORMAT_SORT: Final = "vcodec:h265,lang,quality,res,fps,hdr:12,acodec:aac"
 # The AV1 target, same idea as above: ffprobe reports the codec as "av1", while
 # yt-dlp and RFC 6381 spell it "av01" - a file can arrive labelled either way,
 # so both count as "already AV1" and neither is re-encoded.
@@ -248,17 +257,18 @@ _AV1_FORMAT_SORT: Final = "vcodec:av01,lang,quality,res,fps,hdr:12"
 # reason - it never re-encodes anything.
 _TARGET_VIDEO_CODECS: Final[dict[str, frozenset[str]]] = {
     _OUTPUT_MODE_UNIVERSAL: _COMPATIBLE_VIDEO_CODECS,
+    _OUTPUT_MODE_HEVC: frozenset({"hevc", "h265"}),
     _OUTPUT_MODE_AV1: _AV1_VIDEO_CODECS,
 }
-# Only "universal" makes an audio promise; AV1 is a video codec, and a mode
-# that re-encoded a perfectly good Opus track alongside it would cost quality
-# for nothing.
+# AAC accompanies the two MP4 compatibility modes. AV1 keeps the original audio.
 _TARGET_AUDIO_CODECS: Final[dict[str, frozenset[str]]] = {
     _OUTPUT_MODE_UNIVERSAL: _COMPATIBLE_AUDIO_CODECS,
+    _OUTPUT_MODE_HEVC: _COMPATIBLE_AUDIO_CODECS,
 }
 # Containers the mode insists on; anything absent keeps the source container.
 _TARGET_CONTAINER_SUFFIX: Final[dict[str, str]] = {
     _OUTPUT_MODE_UNIVERSAL: ".mp4",
+    _OUTPUT_MODE_HEVC: ".mp4",
 }
 # ffprobe's codec_name is the spelling used throughout; yt-dlp and RFC 6381 use
 # "av01", and "h265" turns up in the wild for what ffmpeg calls "hevc".
@@ -340,6 +350,10 @@ class JobCancelledError(Exception):
     """Raised when a job is explicitly cancelled by user request."""
 
 
+class JobStillActiveError(Exception):
+    """A retry cannot replace an attempt that still owns its resources."""
+
+
 class ShutdownError(Exception):
     """Raised when a running command fails because the worker is shutting down."""
 
@@ -373,7 +387,10 @@ def auth_required_message(url: str, raw: str = "") -> str:
     """Actionable text for a login-gated or private source, cookie-aware."""
     platform = detect_platform(url)
     if not platform or not PLATFORM_COOKIE_FILENAMES.get(platform):
-        return f"Platform requires authentication: {raw[:200]}".rstrip(": ")
+        source = get_platform(platform)
+        name = source.name if source else "This platform"
+        reason = "password-protected" if "password" in raw.lower() else "private or restricted by its owner"
+        return f"{name} does not allow this download: the media is {reason}, and fetchly has no {name} sign-in."
     label = platform.capitalize()
     cookie_path = _resolve_cookie_file(platform)
     if cookie_file_is_usable(cookie_path, platform):
@@ -390,7 +407,18 @@ def auth_required_message(url: str, raw: str = "") -> str:
 
 def _user_facing_error(url: str, exc: Exception) -> str:
     """Turn a worker exception into an actionable user-visible message."""
+    if isinstance(exc, LivestreamError):
+        return str(exc)
     raw = str(exc)
+    if "No suitable extractor" in raw:
+        return (
+            "Job failed: this link does not lead to a supported video. "
+            "Open it in a browser and paste the address of the video itself."
+        )
+    if "No video could be found" in raw or "No media found" in raw:
+        return "Job failed: this post has no video."
+    if "Account authentication is required" in raw and detect_platform(url) == "reddit":
+        return "Job failed: Reddit refused anonymous access, and fetchly has no Reddit sign-in."
     if is_auth_required_error(raw):
         return auth_required_message(url, raw)
     return f"Job failed: {raw[:300]}"
@@ -440,15 +468,28 @@ def signal_shutdown() -> None:
     _shutdown_event.set()
 
 
-def cancel_job(job_id: str) -> None:
-    """Mark a job for cancellation."""
-    # Best-effort: terminate currently running subprocess for immediate cancel.
-    with _active_lock:
-        proc = _active_processes.get(job_id)
+def cancel_job(job_id: str, *, expected_statuses: tuple[str, ...] | None = None, **fields: Any) -> bool:
+    """Persist and mark cancellation together; terminate outside the state lock."""
     with _cancel_lock:
+        if expected_statuses is not None and not update_job_if_status(job_id, expected_statuses, **fields):
+            return False
         _cancelled_jobs.add(job_id)
+        with _active_lock:
+            proc = _active_processes.get(job_id)
     if proc is not None:
         _terminate_process(proc, grace_seconds=1.0)
+    return True
+
+
+def requeue_job_if_status(job_id: str, expected_statuses: tuple[str, ...], **fields: Any) -> bool:
+    """Serialize retry eligibility and marker cleanup with cancellation and pickup."""
+    with _cancel_lock:
+        if is_job_active(job_id):
+            raise JobStillActiveError(job_id)
+        if not update_job_if_status(job_id, expected_statuses, **fields):
+            return False
+        _cancelled_jobs.discard(job_id)
+        return True
 
 
 def clear_cancellation(job_id: str) -> None:
@@ -483,14 +524,13 @@ _TRANSIENT_STATUS_FIELDS: Final = frozenset({"progress", "eta_seconds"})
 # Last live progress per job, so a reloaded page or a plain GET can show the
 # percentage without waiting for the next SSE event. Process-local by design:
 # nothing is persisted and a restart drops it with the in-flight jobs.
-_PROGRESS_BEARING_STATUSES: Final = frozenset({"downloading", "transcoding"})
 _progress_snapshots: dict[str, dict[str, Any]] = {}
 _progress_lock = threading.Lock()
 
 
 def _record_progress(job_id: str, status: str, extra: dict[str, Any]) -> None:
     with _progress_lock:
-        if status not in _PROGRESS_BEARING_STATUSES:
+        if status not in PROGRESS_STATUSES:
             _progress_snapshots.pop(job_id, None)
             return
         fields = {k: extra[k] for k in _TRANSIENT_STATUS_FIELDS if k in extra}
@@ -857,6 +897,8 @@ def _raise_for_failed_command(cmd: list[str], returncode: int | None, stderr_tmp
     """
     executable = cmd[0] if cmd else "command"
     stderr_tail = _stderr_tail(stderr_tmp)
+    if executable == "yt-dlp" and (returncode == FILTERED_EXIT_CODE or is_upcoming_error(stderr_tail)):
+        raise LivestreamError
     if stderr_tail:
         logger.warning(
             "%s failed with exit code %s. stderr tail: %s",
@@ -1182,14 +1224,13 @@ def _build_output_stem(job_id: str, url: str, quality: str, media_type: str) -> 
                 *_YTDLP_FAST_FAIL_ARGS,
                 *_cookies_args_for_url(url),
                 "--get-title",
-                "--",
-                url,
+                *source_args(url),
             ],
             timeout=120,
             capture_stdout=True,
             job_id=job_id,
         ).strip()
-    except JobCancelledError, ShutdownError:
+    except JobCancelledError, ShutdownError, LivestreamError:
         raise
     # Title fetch falls back after cancel and shutdown are re-raised.
     except Exception as exc:  # noqa: BLE001
@@ -1273,6 +1314,19 @@ def _download_tuning() -> tuple[int, str]:
 
     fragments = _resolve_concurrent_fragments(settings.get("download_concurrent_fragments", _AUTO_CONCURRENT_FRAGMENTS))
     return fragments, _output_mode(settings)
+
+
+# Explicit, so the tags and chapters yt-dlp embedded survive every re-encode.
+_KEEP_METADATA_ARGS = ("-map_metadata", "0", "-map_chapters", "0")
+
+
+def _embed_video_metadata() -> bool:
+    """Return the ``embed_video_metadata`` setting; a failing read keeps the default (on)."""
+    try:
+        return bool(get_settings().get("embed_video_metadata", True))
+    except Exception:
+        logger.warning("Could not read the metadata setting; falling back to the default", exc_info=True)
+        return True
 
 
 def _watermark_config() -> tuple[bool, str]:
@@ -1395,7 +1449,7 @@ def _watermark_x264_settings(height: int | None) -> tuple[str, str]:
 def _target_video_codec(output_mode: str, source_codec: str) -> str:
     """Which video codec the finished file must carry.
 
-    "universal" and "av1" name their target outright. "source" keeps whatever
+    "universal", "hevc" and "av1" name their target outright. "source" keeps whatever
     arrived - the watermark still forces an encode, but into the source's own
     codec, so the mode's promise survives the overlay. A codec fetchly has no
     encoder for falls back to H.264, which is also why the caller moves such a
@@ -1403,6 +1457,8 @@ def _target_video_codec(output_mode: str, source_codec: str) -> str:
     """
     if output_mode == _OUTPUT_MODE_UNIVERSAL:
         return "h264"
+    if output_mode == _OUTPUT_MODE_HEVC:
+        return "hevc"
     if output_mode == _OUTPUT_MODE_AV1:
         return "av1"
 
@@ -1444,8 +1500,8 @@ def _resolve_watermark(
     return build_watermark(video_width=size[0], video_height=size[1], hostname=hostname)
 
 
-def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
-    """``(video_codec, audio_codec)`` of the first stream of each kind.
+def _stream_format(path: Path, *, job_id: str | None = None) -> tuple[str, str, str]:
+    """Return the video codec, audio codec and video sample-entry tag.
 
     Empty strings where a stream is absent or unreadable; the callers treat
     "unknown" as "not compatible", which costs a re-encode rather than
@@ -1456,7 +1512,7 @@ def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
         "-v",
         "error",
         "-show_entries",
-        "stream=codec_type,codec_name",
+        "stream=codec_type,codec_name,codec_tag_string",
         "-of",
         "json",
         str(path),
@@ -1468,14 +1524,17 @@ def _stream_codecs(path: Path, *, job_id: str | None = None) -> tuple[str, str]:
     # Probe failure degrades to empty codecs after cancel and shutdown are re-raised.
     except Exception as exc:  # noqa: BLE001
         logger.warning("Could not read stream codecs of %s: %s", path, exc)
-        return "", ""
+        return "", "", ""
 
     codecs = {"video": "", "audio": ""}
+    video_tag = ""
     for stream in data.get("streams", []):
         kind = stream.get("codec_type")
         if kind in codecs and not codecs[kind]:
             codecs[kind] = str(stream.get("codec_name") or "")
-    return codecs["video"], codecs["audio"]
+            if kind == "video":
+                video_tag = str(stream.get("codec_tag_string") or "")
+    return codecs["video"], codecs["audio"], video_tag
 
 
 def _finalize_video_download(
@@ -1495,6 +1554,7 @@ def _finalize_video_download(
       case: the target rendition was picked at download time, and always in
       "source" mode),
     * audio only (``-c:v copy``) when just the audio codec is off target,
+    * a stream copy when an H.265 file only needs the ``hvc1`` sample entry,
     * a video encode when the watermark has to be burned in or the video codec
       is off target - never twice, the overlay rides along in that pass.
 
@@ -1505,18 +1565,20 @@ def _finalize_video_download(
     # Probed once here and handed to the badge (which sizes itself in output
     # pixels) and the encoder ladder below.
     watermark = _resolve_watermark(video, job_id=job_id, size=size)
-    video_codec, audio_codec = _stream_codecs(video, job_id=job_id)
+    video_codec, audio_codec, video_tag = _stream_format(video, job_id=job_id)
 
     target_video_codecs = _TARGET_VIDEO_CODECS.get(output_mode, frozenset())
     target_audio_codecs = _TARGET_AUDIO_CODECS.get(output_mode, frozenset())
 
-    needs_video_encode = watermark is not None or (bool(target_video_codecs) and video_codec not in target_video_codecs)
-    # A file with no audio track needs no audio work either. Only "universal"
-    # makes a promise about audio; "av1" targets the picture and leaves the
-    # existing track alone, whatever it is.
+    needs_video_conversion = bool(target_video_codecs) and video_codec not in target_video_codecs
+    needs_video_encode = watermark is not None or needs_video_conversion
     needs_audio_encode = bool(audio_codec) and bool(target_audio_codecs) and (audio_codec not in target_audio_codecs)
-    required_conversion = (bool(target_video_codecs) and video_codec not in target_video_codecs) or needs_audio_encode
-    if not needs_video_encode and not needs_audio_encode:
+    target_suffix = _TARGET_CONTAINER_SUFFIX.get(output_mode)
+    needs_container_change = bool(target_suffix and video.suffix.lower() != target_suffix)
+    hevc_output = output_mode == _OUTPUT_MODE_HEVC
+    needs_hevc_tag = hevc_output and video_tag != "hvc1"
+    required_conversion = needs_video_conversion or needs_audio_encode or needs_container_change or needs_hevc_tag
+    if watermark is None and not required_conversion:
         return video
 
     target_codec = _target_video_codec(output_mode, video_codec)
@@ -1524,8 +1586,9 @@ def _finalize_video_download(
     messages = []
     if watermark is not None:
         messages.append("watermark")
-    if (needs_video_encode and watermark is None) or needs_audio_encode:
-        messages.append("AV1 conversion" if output_mode == _OUTPUT_MODE_AV1 else "compatibility")
+    if required_conversion:
+        conversion_labels = {_OUTPUT_MODE_HEVC: "H.265 output", _OUTPUT_MODE_AV1: "AV1 conversion"}
+        messages.append(conversion_labels.get(output_mode, "compatibility"))
     message = f"Applying {' and '.join(messages)}"
 
     duration_seconds = _probe_media(video, "video", job_id=job_id)[2]
@@ -1541,12 +1604,8 @@ def _finalize_video_download(
     video_args = _ENCODER_RECIPES[target_codec].args(height) if needs_video_encode else ["-c:v", "copy"]
     audio_args = ["-c:a", "aac", "-b:a", _COMPATIBLE_AAC_BITRATE] if needs_audio_encode else ["-c:a", "copy"]
 
-    # "universal" forces MP4, and must do so even when only the audio is
-    # re-encoded: H.264/AAC has no other valid home, and an AAC track cannot
-    # stay in a .webm. "av1" and "source" keep the source container instead -
-    # both targets are valid in the container they arrived in, so keeping it
-    # avoids rewrapping an Opus track into one that barely tolerates it.
-    suffix = _TARGET_CONTAINER_SUFFIX.get(output_mode) or video.suffix
+    # Source and AV1 keep their container so an original Opus track can stay in WebM.
+    suffix = target_suffix or video.suffix
     if output_mode == _OUTPUT_MODE_SOURCE and needs_video_encode and target_codec != _normalize_codec(video_codec):
         # The no-encoder fallback in _target_video_codec fired: this stream is
         # about to become H.264, which the original container may not accept.
@@ -1567,8 +1626,10 @@ def _finalize_video_download(
                     str(video),
                     *(["-i", str(watermark.path)] if watermark else []),
                     *video_filter_args(watermark),
+                    *_KEEP_METADATA_ARGS,
                     *video_args,
                     *audio_args,
+                    *(["-tag:v", "hvc1"] if hevc_output else []),
                     "-progress",
                     "pipe:1",
                     "-nostats",
@@ -1620,14 +1681,18 @@ def _build_ytdlp_cmd(
     lossless_audio: bool = False,
     concurrent_fragments: int | None = None,
     output_mode: str | None = None,
+    embed_metadata: bool | None = None,
 ) -> list[str]:
     """Build a yt-dlp command for the requested media type and quality.
 
     ``quality`` is ``"max"`` for best quality, otherwise a capped transcode
     path. ``lossless_audio`` downloads the source audio without re-encoding.
     ``concurrent_fragments`` and ``output_mode`` come from the caller's single
-    settings read; omitted values are read here.
+    settings read; omitted values are read here. ``embed_metadata`` adds
+    ``--embed-metadata`` to video downloads (audio-only platforms always get it).
     """
+    if embed_metadata is None:
+        embed_metadata = _embed_video_metadata()
     if concurrent_fragments is None or output_mode is None:
         tuned_fragments, tuned_mode = _download_tuning()
         concurrent_fragments = tuned_fragments if concurrent_fragments is None else concurrent_fragments
@@ -1663,6 +1728,10 @@ def _build_ytdlp_cmd(
         if lossless_audio:
             # Best audio, no re-encode - keeps the original codec.
             cmd.extend(["-f", "ba/b", "-x"])
+            source = get_platform(detect_platform(url))
+            if source is not None and source.audio_only:
+                # Artist and title for the served MP3; a stream copy, no re-encode.
+                cmd.append("--embed-metadata")
         else:
             cmd.extend(
                 [
@@ -1677,6 +1746,8 @@ def _build_ytdlp_cmd(
             )
     elif quality == "max":
         cmd.extend(["-f", "bv*+ba/b"])
+        if embed_metadata:
+            cmd.append("--embed-metadata")
         if output_mode == _OUTPUT_MODE_UNIVERSAL:
             # The cheap half of the compatibility promise: sorting vcodec ahead
             # of resolution picks the 1080p H.264 rendition over a 2160p
@@ -1695,6 +1766,8 @@ def _build_ytdlp_cmd(
                     "mp4",
                 ]
             )
+        elif output_mode == _OUTPUT_MODE_HEVC:
+            cmd.extend(["-S", _HEVC_FORMAT_SORT])
         elif output_mode == _OUTPUT_MODE_AV1:
             # Same trick for the AV1 target: an existing AV1 rendition costs
             # nothing, and only a source without one reaches libsvtav1. The
@@ -1707,8 +1780,9 @@ def _build_ytdlp_cmd(
         # remux and the extension does not lie about what is inside.
     else:
         cmd.extend(["-f", "bv*[height<=720]+ba/b", "--merge-output-format", "mp4"])
-    cmd.append("--")
-    cmd.append(url)
+        if embed_metadata:
+            cmd.append("--embed-metadata")
+    cmd.extend(source_args(url))
     return cmd
 
 
@@ -1748,6 +1822,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
     # One settings read per job: the yt-dlp format order and the finalization
     # pass must agree on the output mode even if a setting changes mid-download.
     concurrent_fragments, output_mode = _download_tuning()
+    embed_metadata = _embed_video_metadata()
     if media_type == "audio":
         audio_message = "Downloading original audio"
         _transition_worker_status_or_abort(job_id, "downloading", audio_message)
@@ -1782,6 +1857,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
             quality=quality,
             concurrent_fragments=concurrent_fragments,
             output_mode=output_mode,
+            embed_metadata=embed_metadata,
         )
         _check_cancellation(job_id)
         _run_ytdlp_download(cmd, job_id=job_id, message=max_message)
@@ -1817,6 +1893,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
             quality=quality,
             concurrent_fragments=concurrent_fragments,
             output_mode=output_mode,
+            embed_metadata=embed_metadata,
         ),
         job_id=job_id,
         message=source_message,
@@ -1854,6 +1931,7 @@ def _download_media(job_id: str, url: str, *, quality: str, media_type: str) -> 
                     str(source_video),
                     *(["-i", str(watermark.path)] if watermark else []),
                     *video_filter_args(watermark, scale=scale),
+                    *_KEEP_METADATA_ARGS,
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -1969,6 +2047,11 @@ def process_job(job: Job) -> None:
 
     try:
         _check_job_alive(job_id)
+        # Covers jobs queued, or replayed after a restart, before the platform was switched off.
+        disabled_message = disabled_platform_message(url)
+        if disabled_message:
+            _transition_if_processing(job_id, "error", disabled_message)
+            return
         # _download_media() owns the "downloading" transition for every path.
         out_path = _download_media(job_id, url, quality=quality, media_type=type_)
 
@@ -1981,8 +2064,6 @@ def process_job(job: Job) -> None:
         if duration_seconds is not None:
             measured["duration_seconds"] = duration_seconds
 
-        status = "done"
-        message = "Finished"
         if type_ == "audio":
             _check_job_alive(job_id)
             transitioned = _transition_if_processing(
@@ -2018,8 +2099,8 @@ def process_job(job: Job) -> None:
         _check_job_alive(job_id)
         _transition_if_processing(
             job_id,
-            status,
-            message,
+            "done",
+            "Finished",
             filename=str(out_path),
             filesize_bytes=filesize_bytes,
             codec=codec,
@@ -2071,32 +2152,29 @@ def worker() -> None:
             continue
 
         job_id = job[0]
-        # The slot is free again the moment the job leaves the queue; from here
-        # on its DB status guards against a second pickup.
-        _release_queue_slot(job_id)
+        # Keep the queue slot while a speedtest parks this job, preventing a duplicate refill.
         owns_job = False
+        slot_released = False
+        reserved_bandwidth = False
         try:
+            if not bandwidth_gate.start_download(_shutdown_event):
+                return
+            reserved_bandwidth = True
+            _release_queue_slot(job_id)
+            slot_released = True
             if _shutdown_event.is_set():
                 return
 
-            if is_job_cancelled(job_id):
-                # Only from "queued": the row this entry was enqueued for has
-                # never been worked on, so anything else means it moved on
-                # (a retry re-queues and re-enqueues, and this stale entry must
-                # not cancel that new attempt).
-                _transition_if_status(job_id, ("queued",), "cancelled", "Job was cancelled by user")
-                continue
-            if not update_job_if_status(job_id, ("queued",), status="processing"):
-                logger.info(
-                    "Skipping job %s because its state changed before worker pickup",
-                    job_id,
-                )
-                continue
-            # Claimed: this thread owns job_id until process_job() returns
-            # below, including any time spent blocked on the transcode
-            # semaphore. See is_job_active() and app/routes/api.py::retry_job.
-            _mark_job_active(job_id)
-            owns_job = True
+            with _cancel_lock:
+                if job_id in _cancelled_jobs:
+                    _transition_if_status(job_id, ("queued",), "cancelled", "Job was cancelled by user")
+                    _cancelled_jobs.discard(job_id)
+                    continue
+                if not update_job_if_status(job_id, ("queued",), status="processing"):
+                    logger.info("Skipping job %s because its state changed before worker pickup", job_id)
+                    continue
+                _mark_job_active(job_id)
+                owns_job = True
             _emit(job_id, "processing", "Worker picked up job")
             process_job(job)
         except ShutdownError:
@@ -2109,12 +2187,16 @@ def worker() -> None:
             except Exception:
                 logger.exception("Failed to persist internal error state for job %s", job_id)
         finally:
-            with _cancel_lock:
-                _cancelled_jobs.discard(job_id)
             if owns_job:
+                with _cancel_lock:
+                    _cancelled_jobs.discard(job_id)
                 with _progress_lock:
                     _progress_snapshots.pop(job_id, None)
                 _mark_job_inactive(job_id)
+            if reserved_bandwidth:
+                bandwidth_gate.finish_download()
+            if not slot_released:
+                _release_queue_slot(job_id)
             q.task_done()
 
 

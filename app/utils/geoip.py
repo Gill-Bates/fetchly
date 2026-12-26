@@ -2,6 +2,7 @@
 #
 # app/utils/geoip.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """MaxMind GeoLite2 data for the job detail page's "requester" tile.
@@ -20,7 +21,7 @@ import logging
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Final, Required, TypedDict
+from typing import Any, Final, Required, TypedDict
 
 from gillbates_geoip import GeoIPConfig, GeoIPDatabases, LogSink
 
@@ -28,28 +29,21 @@ from .fs import get_data_dir
 
 __all__ = [
     "REFRESH_INTERVAL_SECONDS",
-    "IPInfo",
     "RequesterInfo",
+    "auto_update_geoip_databases",
     "build_requester_info",
-    "ensure_geoip_databases_async",
-    "lookup_ip",
+    "resolve_server_location",
 ]
 
 # The P3TERX mirror refreshes its GeoLite2 build roughly daily; there is no
 # point checking more often than that.
 REFRESH_INTERVAL_SECONDS: Final = 86_400
 _GEOIP_SUBDIR = "geolite2"
-# Below the daemon's interval, so its next run is never skipped as still fresh.
+# Below the update interval, so the next run is never skipped as still fresh.
 _CHECK_INTERVAL_HOURS = REFRESH_INTERVAL_SECONDS / 3600 - 1
 # Deadline for one whole download; the City database is about 60 MB.
 _DOWNLOAD_TIMEOUT_SECONDS = 600.0
-
-
-class IPInfo(TypedDict, total=False):
-    country: str | None
-    city: str | None
-    asn: int | None
-    as_org: str | None
+_SERVER_DNS_TIMEOUT_SECONDS = 3.0
 
 
 class RequesterInfo(TypedDict, total=False):
@@ -79,22 +73,6 @@ def _databases() -> GeoIPDatabases:
     return _databases_in(get_data_dir() / _GEOIP_SUBDIR)
 
 
-def lookup_ip(ip: str) -> IPInfo | None:
-    """Resolve *ip* to country/city/ASN, or None if unresolvable.
-
-    Returns None for non-global addresses, when neither database is present,
-    or when the address has no record in either one.
-    """
-    info = _databases().lookup(ip)
-    result = IPInfo(
-        country=info.get("country"),
-        city=info.get("city"),
-        asn=info.get("asn"),
-        as_org=info.get("provider"),
-    )
-    return result if any(value is not None for value in result.values()) else None
-
-
 def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
     """Build the "requester" tile data for a job, or None to omit it.
 
@@ -114,26 +92,30 @@ def build_requester_info(client_ip: str | None) -> RequesterInfo | None:
         return None
 
     info: RequesterInfo = {"ip": display_ip}
-    geo = lookup_ip(display_ip)
-    if geo:
-        if geo.get("country"):
-            info["country"] = geo["country"]
-        if geo.get("city"):
-            info["city"] = geo["city"]
-        if geo.get("asn"):
-            info["asn"] = geo["asn"]
-        if geo.get("as_org"):
-            info["as_org"] = geo["as_org"]
+    geo = _databases().lookup(display_ip)
+    if country := geo.get("country"):
+        info["country"] = country
+    if city := geo.get("city"):
+        info["city"] = city
+    if asn := geo.get("asn"):
+        info["asn"] = asn
+    if provider := geo.get("provider"):
+        info["as_org"] = provider
     return info
 
 
-async def ensure_geoip_databases_async() -> dict[str, bool]:
-    """Download or refresh the databases off the event loop.
+def resolve_server_location(url: str) -> dict[str, Any] | None:
+    """Blocking: country, city and network of a speedtest server URL."""
+    server = _databases().lookup_server_from_url(url, timeout=_SERVER_DNS_TIMEOUT_SECONDS)
+    return dict(server) if server else None
 
-    Raises:
-        gillbates_geoip.GeoIPUnavailableError: A database has never been available.
-    """
+
+async def auto_update_geoip_databases() -> None:
+    """Refresh the databases now and then daily until cancelled; failures are logged and retried."""
     databases = _databases()
-    directory = databases.directory()
-    directory.chmod(0o700)
-    return await databases.ensure_async()
+    databases.directory().chmod(0o700)
+    # No jitter: a shortened interval would be skipped as still fresh.
+    try:
+        await databases.auto_update(REFRESH_INTERVAL_SECONDS / 3600, jitter=0.0)
+    finally:
+        databases.close()

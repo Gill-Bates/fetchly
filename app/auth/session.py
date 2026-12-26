@@ -2,28 +2,31 @@
 #
 # app/auth/session.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
-# Session management with an absolute lifetime counted from login.
+"""Session management with an absolute lifetime counted from login."""
 
-import base64
-import binascii
-import hmac
+import hashlib
+import json
 import logging
 import os
 import secrets
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from time import time
 from typing import Any, Final
 
 from fastapi import Request, Response
+from gillbates_sqlite_toolkit import MIN_KEY_BYTES
+from itsdangerous import BadData, URLSafeSerializer
 
 from ..utils.boolean import parse_bool_text
 from ..utils.db import (
     SESSION_MAX_DAYS_MAX,
     SESSION_MAX_DAYS_MIN,
+    InvalidAuthenticationStateError,
     get_settings,
     set_settings_and_bump_session_version,
     setting_default,
@@ -43,15 +46,26 @@ _SECRET_KEY = os.environ.get("FETCHLY_SECRET_KEY", "")
 if not _SECRET_KEY:
     raise RuntimeError("FETCHLY_SECRET_KEY is not set. Cannot start with an empty session signing key.")
 _SECRET_KEY_BYTES = _SECRET_KEY.encode("utf-8")
+if len(_SECRET_KEY_BYTES) < MIN_KEY_BYTES:
+    raise RuntimeError(
+        f"FETCHLY_SECRET_KEY is too short: at least {MIN_KEY_BYTES} bytes are required. "
+        "Generate one with: openssl rand -base64 32"
+    )
 _COOKIE_SECURE_ENV: Final = "FETCHLY_BEHIND_HTTPS"
+# Separate session signatures from other uses of the application key.
+_SESSION_SERIALIZER = URLSafeSerializer(
+    _SECRET_KEY_BYTES,
+    salt="fetchly-session",
+    serializer=json,
+    signer_kwargs={"digest_method": hashlib.sha256},
+)
 _SESSION_SETTINGS_DEFAULTS: Final[dict[str, Any]] = {
     "session_version": 0,
     "session_max_days": _DEFAULT_MAX_DAYS,
-    # Fail closed until the first cache refresh actually runs: a login gate
-    # that briefly reads as "on" is safe, a fresh install briefly reading as
-    # "off" is not. app/main.py:init_auth() refreshes this synchronously
-    # during the lifespan startup, before any request is served.
+    # Fail closed until app/main.py's lifespan refreshes the cache: a login gate
+    # briefly reading as "on" is safe, one briefly reading as "off" is not.
     "enable_authentication": True,
+    "authentication_state_valid": True,
 }
 _SESSION_SETTINGS_CACHE: dict[str, Any] = dict(_SESSION_SETTINGS_DEFAULTS)
 _SESSION_SETTINGS_LOCK = threading.Lock()
@@ -70,16 +84,6 @@ class SessionData:
     issued_at: int  # Unix timestamp of login; the absolute lifetime is measured from here
     nonce: str
     session_version: int
-
-
-def _encode_token(payload: str, signature: str) -> str:
-    """Return an unpadded base64url token encoding ``{payload}:{signature}``.
-
-    The payload itself is colon-delimited and currently stores the username,
-    issued-at timestamp, nonce, and session version.
-    """
-    raw = f"{payload}:{signature}".encode()
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 def _is_session_expired(session: SessionData, now: int) -> bool:
@@ -113,6 +117,25 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
             read_generation = _CACHE_GENERATION
         try:
             settings = get_settings(include_internal=True)
+        except InvalidAuthenticationStateError:
+            with _SESSION_SETTINGS_LOCK:
+                if read_generation != _CACHE_GENERATION:
+                    if not last_attempt:
+                        continue
+                    if session_version_floor is not None:
+                        cached = _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+                        if session_version_floor > cached:
+                            _SESSION_SETTINGS_CACHE["session_version"] = session_version_floor
+                            _CACHE_GENERATION += 1
+                    return
+                logger.error("Invalid stored authentication mode; denying session access")
+                _SESSION_SETTINGS_CACHE["enable_authentication"] = True
+                _SESSION_SETTINGS_CACHE["authentication_state_valid"] = False
+                if session_version_floor is not None:
+                    cached = _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+                    _SESSION_SETTINGS_CACHE["session_version"] = max(cached, session_version_floor)
+                _CACHE_GENERATION += 1
+            return
         except (sqlite3.Error, OSError) as exc:
             logger.warning("Failed to refresh session settings cache: %s", exc)
             if session_version_floor is not None:
@@ -126,6 +149,7 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
             "session_version": _as_version(settings.get("session_version", 0)),
             "session_max_days": settings.get("session_max_days", _DEFAULT_MAX_DAYS),
             "enable_authentication": bool(settings.get("enable_authentication", True)),
+            "authentication_state_valid": True,
         }
         if session_version_floor is not None:
             refreshed["session_version"] = max(refreshed["session_version"], session_version_floor)
@@ -141,6 +165,9 @@ def refresh_session_settings_cache(*, session_version_floor: int | None = None) 
                     _SESSION_SETTINGS_CACHE["session_version"] = refreshed["session_version"]
                     _CACHE_GENERATION += 1
                 return
+            refreshed["session_version"] = max(
+                refreshed["session_version"], _as_version(_SESSION_SETTINGS_CACHE.get("session_version", 0))
+            )
             _SESSION_SETTINGS_CACHE.clear()
             _SESSION_SETTINGS_CACHE.update(refreshed)
             _CACHE_GENERATION += 1
@@ -196,13 +223,11 @@ def get_cached_authentication_enabled() -> bool:
     return bool(_get_cached_session_setting("enable_authentication", True))
 
 
-def _sign_payload(payload: str) -> str:
-    return hmac.digest(_SECRET_KEY_BYTES, payload.encode("utf-8"), "sha256").hex()
-
-
 def _validate_live_session(session: SessionData, now: int) -> bool:
     """Return True when a parsed session is still current and accepted."""
-    if _is_session_expired(session, now):
+    if not _get_cached_session_setting("authentication_state_valid", True):
+        return False
+    if session.issued_at > now or _is_session_expired(session, now):
         return False
     return session.session_version == _get_session_version()
 
@@ -213,54 +238,38 @@ def create_session(username: str, *, session_version: int | None = None) -> str:
     ``session_version`` pins the version read while the credentials were
     verified; a later bump then leaves the token invalid.
 
-    Token format: username:issued_at:nonce:session_version:signature
-    - issued_at: Login time; the absolute lifetime is measured from here
+    The serializer signs JSON containing the login time, nonce and version.
     """
-    if ":" in username:
-        raise ValueError("username must not contain ':'")
+    if not isinstance(username, str) or not username:
+        raise ValueError("username must be a non-empty string")
     now = int(time())
     nonce = secrets.token_urlsafe(12)
     if session_version is None:
         session_version = _get_session_version()
-    payload = f"{username}:{now}:{nonce}:{session_version}"
-    return _encode_token(payload, _sign_payload(payload))
+    if type(session_version) is not int or session_version < 0:
+        raise ValueError("session_version must be a non-negative integer")
+    return _SESSION_SERIALIZER.dumps(asdict(SessionData(username, now, nonce, session_version)))
 
 
 def parse_session(token: str | None) -> SessionData | None:
     """Parse and validate a session token.
 
-    Returns SessionData when the unpadded base64 token has the expected
-    five-part structure and its signature matches. This does not check expiry;
-    use validate_session() for full validation.
+    Verify the serializer signature before validating the JSON fields. This
+    does not check expiry; use validate_session() for full validation.
     """
-    if not token:
+    if not isinstance(token, str) or not token:
         return None
     try:
-        padded = token + "=" * (-len(token) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
-        parts = raw.split(":")
-
-        if len(parts) != 5:
-            return None
-
-        username, issued_at_str, nonce, session_version_str, sig = parts
-        payload = f"{username}:{issued_at_str}:{nonce}:{session_version_str}"
-
-        # Authenticity first: nothing from the token is interpreted before the
-        # signature over the whole payload has been verified.
-        expected = _sign_payload(payload)
-        if not hmac.compare_digest(sig, expected):
-            return None
-
-        return SessionData(
-            username=username,
-            issued_at=int(issued_at_str),
-            nonce=nonce,
-            session_version=max(0, int(session_version_str)),
-        )
-    except ValueError, TypeError, binascii.Error, UnicodeDecodeError:
-        logger.debug("Session parsing failed", exc_info=True)
+        payload = _SESSION_SERIALIZER.loads(token)
+    except BadData, ValueError, TypeError:
         return None
+    if not isinstance(payload, dict) or payload.keys() != {"username", "issued_at", "nonce", "session_version"}:
+        return None
+    if any(not isinstance(payload[key], str) or not payload[key] for key in ("username", "nonce")):
+        return None
+    if any(type(payload[key]) is not int or payload[key] < 0 for key in ("issued_at", "session_version")):
+        return None
+    return SessionData(**payload)
 
 
 def validate_session(token: str | None) -> str | None:

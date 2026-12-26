@@ -2,6 +2,7 @@
 #
 # app/utils/cookie_status.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Structural validity check for one platform's stored cookie jar.
@@ -10,8 +11,7 @@ Shared by the Settings UI and the download path. Structural only: does the
 file parse, does it carry unexpired cookies for the platform's domain. Not a
 live check - that would need a request per file and risk abuse detection.
 
-Must not import app/utils/platform.py (that imports youtube.py, which imports
-this one); the maps below use the same platform identifiers.
+The per-platform data comes from platform_registry.py.
 """
 
 from __future__ import annotations
@@ -23,38 +23,19 @@ from pathlib import Path
 from time import time
 from typing import Final
 
+from .platform_registry import COOKIE_PLATFORMS
+
 logger = logging.getLogger(__name__)
 
-# Domains that mark a jar as belonging to a platform - a sanity check, not an
-# exhaustive list (YouTube auth cookies often live on google.com).
-PLATFORM_COOKIE_DOMAINS: Final[dict[str, tuple[str, ...]]] = {
-    "youtube": (".youtube.com", ".google.com"),
-    "tiktok": (".tiktok.com",),
-    "instagram": (".instagram.com",),
-    "facebook": (".facebook.com",),
-}
+# Domains that mark a jar as belonging to a platform - a sanity check, not an exhaustive list.
+PLATFORM_COOKIE_DOMAINS: Final[dict[str, tuple[str, ...]]] = {p.id: p.cookies.domains for p in COOKIE_PLATFORMS}
 
-# The domain a cookie is filed under when the source format names none (a
-# copied header). A request to youtube.com carries only youtube.com cookies.
-PLATFORM_PRIMARY_DOMAIN: Final[dict[str, str]] = {
-    "youtube": ".youtube.com",
-    "tiktok": ".tiktok.com",
-    "instagram": ".instagram.com",
-    "facebook": ".facebook.com",
-}
+# The domain a cookie is filed under when the source format names none (a copied header).
+PLATFORM_PRIMARY_DOMAIN: Final[dict[str, str]] = {p.id: p.cookies.primary_domain for p in COOKIE_PLATFORMS}
 
-# A signed-in session needs one cookie from every group. All HttpOnly, so
-# their absence also flags a `document.cookie` console import. The YouTube
-# entry mirrors yt-dlp's own _has_auth_cookies test (LOGIN_INFO + a SAPISID).
+# All HttpOnly, so their absence also flags a `document.cookie` console import.
 PLATFORM_REQUIRED_COOKIES: Final[dict[str, tuple[tuple[str, ...], ...]]] = {
-    "youtube": (
-        ("LOGIN_INFO",),
-        ("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"),
-    ),
-    # yt-dlp's TikTok extractor reads sid_tt, not sessionid (set together).
-    "tiktok": (("sid_tt",),),
-    "instagram": (("sessionid",),),
-    "facebook": (("c_user",), ("xs",)),
+    p.id: p.cookies.required for p in COOKIE_PLATFORMS
 }
 
 

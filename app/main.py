@@ -2,6 +2,7 @@
 #
 # app/main.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Fetchly FastAPI Application - Main entry point."""
@@ -18,10 +19,10 @@ from pathlib import Path
 from typing import Any, Final
 
 from fastapi import FastAPI, Request
-from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 from gillbates_shutdown_handler import chain_signal_handlers
+from gillbates_watchdog import ServiceSpec, ServiceSupervisor
 from starlette.datastructures import MutableHeaders
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -60,6 +61,8 @@ from .routes.media import init_media, resolve_job_path
 from .routes.share import init_share
 from .routes.trim import init_trim
 from .runtime.governor import GovernorConfig, governor
+from .runtime.gunicorn_logging import install_access_log_filter
+from .runtime.speedtest import cancel_manual_run, restore_last_result, speedtest_allowed, speedtest_daemon
 from .utils.assets import VersionedStaticFiles, asset_url
 from .utils.cookies import ensure_data_cookies_dir
 from .utils.db import (
@@ -75,8 +78,7 @@ from .utils.db import (
 )
 from .utils.duration import round_seconds
 from .utils.fs import get_data_dir, jobs_dir, thumb_cache_dir
-from .utils.geoip import REFRESH_INTERVAL_SECONDS as GEOIP_REFRESH_INTERVAL_SECONDS
-from .utils.geoip import ensure_geoip_databases_async
+from .utils.geoip import auto_update_geoip_databases
 from .utils.housekeeping import (
     cleanup_expired_jobs,
     cleanup_orphaned_directories,
@@ -103,6 +105,7 @@ from .workers.worker import (
 )
 
 logger = logging.getLogger(__name__)
+install_access_log_filter()
 
 type EventPayload = dict[str, Any]
 type EventQueue = asyncio.Queue[EventPayload]
@@ -200,8 +203,6 @@ async def _event_broadcaster(queue: EventQueue) -> None:
             payload = await queue.get()
             try:
                 publish_payload(payload)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
@@ -241,37 +242,12 @@ async def _housekeeping_daemon() -> None:
             await asyncio.sleep(_HOUSEKEEPING_INTERVAL)
             try:
                 await asyncio.to_thread(_run_housekeeping_once)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
                 log.warning("Housekeeping failed: %s", exc)
     except asyncio.CancelledError:
         log.debug("Housekeeping daemon cancelled")
-
-
-async def _geoip_database_daemon() -> None:
-    """Best-effort startup + daily refresh of the GeoLite2 databases.
-
-    Never blocks or fails application startup: the job page's requester tile
-    (app/utils/geoip.py::build_requester_info) simply omits country/ASN
-    data until a first successful download lands the files under
-    DATA_DIR/geolite2.
-    """
-    log = logging.getLogger("fetchly.geoip")
-    try:
-        while True:
-            try:
-                await ensure_geoip_databases_async()
-            except asyncio.CancelledError:
-                raise
-            # A GeoIP refresh failure must not stop the daemon.
-            except Exception as exc:  # noqa: BLE001
-                log.warning("GeoIP database check failed: %s", exc)
-            await asyncio.sleep(GEOIP_REFRESH_INTERVAL_SECONDS)
-    except asyncio.CancelledError:
-        log.debug("GeoIP database daemon cancelled")
 
 
 async def _fill_download_queue() -> None:
@@ -313,8 +289,6 @@ async def _download_backlog_daemon() -> None:
         while True:
             try:
                 await _fill_download_queue()
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 logger.exception("Download backlog refill failed")
             await asyncio.sleep(_DOWNLOAD_BACKLOG_POLL_INTERVAL)
@@ -335,7 +309,6 @@ async def _fill_analysis_queue() -> None:
             str(row["id"]),
             Path(raw_filename),
             duration_seconds=round_seconds(row["duration_seconds"]),
-            block=False,
         )
         if result is SubmitResult.QUEUE_FULL:
             logger.info(
@@ -355,8 +328,6 @@ async def _analysis_backlog_daemon() -> None:
         while True:
             try:
                 await _fill_analysis_queue()
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 logger.exception("Analysis backlog refill failed")
             await asyncio.sleep(_ANALYSIS_BACKLOG_POLL_INTERVAL)
@@ -371,8 +342,6 @@ async def _session_settings_refresh_daemon() -> None:
             await asyncio.sleep(_SESSION_SETTINGS_REFRESH_INTERVAL)
             try:
                 await asyncio.to_thread(refresh_session_settings_cache)
-            except asyncio.CancelledError:
-                raise
             except Exception as exc:
                 if isinstance(exc, MemoryError):
                     raise
@@ -393,27 +362,6 @@ def _check_dependencies() -> None:
         raise RuntimeError(msg)
 
 
-async def _cancel_background_tasks(tasks: list[asyncio.Task[None]], *, timeout: float = 2.0) -> None:
-    """Cancel long-lived background tasks and wait briefly for them to exit."""
-    if not tasks:
-        return
-
-    for task in tasks:
-        task.cancel()
-
-    try:
-        async with asyncio.timeout(timeout):
-            await asyncio.gather(*tasks, return_exceptions=True)
-    except TimeoutError:
-        for task in tasks:
-            if not task.done():
-                logger.warning(
-                    "Background task %s did not stop within %.1fs",
-                    task.get_name(),
-                    timeout,
-                )
-
-
 def _install_shutdown_signal_hook() -> Callable[[], None]:
     """Close SSE streams as soon as a termination signal arrives.
 
@@ -429,23 +377,14 @@ def _install_shutdown_signal_hook() -> Callable[[], None]:
         with suppress(RuntimeError):
             loop.call_soon_threadsafe(signal_sse_shutdown)
 
-    return chain_signal_handlers(_signal_streams, reraise_default=True)
-
-
-def _log_background_task_completion(task: asyncio.Task[None]) -> None:
-    try:
-        exc = task.exception()
-    except asyncio.CancelledError:
-        return
-
-    if exc is not None:
-        logger.critical("Background task %s crashed", task.get_name(), exc_info=exc)
+    # Uvicorn handles a repeated signal itself; the package's forced exit would skip its cleanup.
+    return chain_signal_handlers(_signal_streams, reraise_default=True, force_exit_on_second_signal=False)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _ = app
-    background_tasks: list[asyncio.Task[None]] = []
+    supervisor: ServiceSupervisor | None = None
     restore_shutdown_signals: Callable[[], None] | None = None
     disable_event_dispatch: Callable[[], None] | None = None
     database_ready = False
@@ -509,15 +448,17 @@ async def lifespan(app: FastAPI):
         background_factories: tuple[tuple[str, Callable[[], Any]], ...] = (
             ("event_broadcaster", lambda: _event_broadcaster(event_queue)),
             ("housekeeping_daemon", _housekeeping_daemon),
-            ("geoip_database_daemon", _geoip_database_daemon),
+            ("geoip_database_daemon", auto_update_geoip_databases),
             ("analysis_backlog_daemon", _analysis_backlog_daemon),
             ("download_backlog_daemon", _download_backlog_daemon),
             ("session_settings_refresh_daemon", _session_settings_refresh_daemon),
         )
+        await asyncio.to_thread(restore_last_result)
+        if speedtest_allowed():
+            background_factories += (("speedtest_daemon", speedtest_daemon),)
+        supervisor = ServiceSupervisor()
         for name, factory in background_factories:
-            task = asyncio.create_task(factory(), name=name)
-            background_tasks.append(task)
-            task.add_done_callback(_log_background_task_completion)
+            supervisor.add(ServiceSpec(name, factory))
 
         yield
     except BaseException as exc:
@@ -559,11 +500,13 @@ async def lifespan(app: FastAPI):
                 logger.exception("Lifespan cleanup failed: %s", label)
 
         if database_ready:
-            if background_tasks:
+            if supervisor is not None:
+                # The loops have no stop request, so they are cancelled without a grace wait.
                 await cleanup_async(
-                    "cancel background tasks",
-                    lambda: _cancel_background_tasks(background_tasks, timeout=2.0),
+                    "stop background services",
+                    lambda: supervisor.stop(timeout=0, cancel_timeout=2.0),
                 )
+            await cleanup_async("cancel manual speedtest", cancel_manual_run)
             if analysis_workers_started:
                 await cleanup_async(
                     "stop analysis workers",
@@ -581,12 +524,8 @@ async def lifespan(app: FastAPI):
         logger.info("Lifespan cleanup complete")
 
 
-# Swagger UI, ReDoc, and the raw schema are disabled at their default paths and
-# re-registered below behind the same session check as every HTML page (see
-# docs/api/overview.md: "these are not public endpoints"). Once authentication
-# is enabled, /docs, /redoc, and /openapi.json redirect to /login exactly like
-# / and /settings do; with authentication off they remain reachable, matching
-# every other route in that mode.
+# Only the raw schema is served, behind the HTML pages' session check; FastAPI's UI
+# pages load CDN scripts that the CSP blocks.
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 # VersionedStaticFiles, not StaticFiles: the templates address these files
 # through asset_url(), and the cache policy has to agree with that token
@@ -600,22 +539,6 @@ async def _openapi_schema(request: Request) -> Response | JSONResponse:
     if redirect:
         return redirect
     return JSONResponse(app.openapi())
-
-
-@app.get("/docs", include_in_schema=False)
-async def _swagger_ui(request: Request) -> Response:
-    redirect = require_html_auth(request)
-    if redirect:
-        return redirect
-    return get_swagger_ui_html(openapi_url="/openapi.json", title=f"{app.title} - Swagger UI")
-
-
-@app.get("/redoc", include_in_schema=False)
-async def _redoc_ui(request: Request) -> Response:
-    redirect = require_html_auth(request)
-    if redirect:
-        return redirect
-    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
 
 
 # ASGI scope key under which the per-request WaveSurfer style nonce is shared
@@ -642,7 +565,7 @@ def build_csp(style_nonce: str) -> str:
             # nonce covers the one <style> the app does not author - WaveSurfer's
             # shadow-root sheet, stamped with the same nonce in trim.js.
             f"style-src 'self' 'nonce-{style_nonce}'",
-            "img-src 'self' data: https://img.youtube.com https://i.ytimg.com",
+            "img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com",
             "font-src 'self'",
             "connect-src 'self'",
             "media-src 'self' blob:",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# tests/test_cookie_import.py  # noqa: ERA001
+# Source file tests/test_cookie_import.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import http.cookiejar
@@ -482,6 +483,10 @@ class RequestTargetTests(unittest.TestCase):
             with self.subTest(command=command), self.assertRaises(CookieImportError) as caught:
                 convert_to_netscape(command, "instagram")
             self.assertIn("Could not determine", str(caught.exception))
+
+    def test_an_unparsable_url_is_refused(self) -> None:
+        with self.assertRaises(CookieImportError):
+            convert_to_netscape(f"curl 'https://[' {self.COOKIE}", "instagram")
 
     def test_fetch_and_powershell_need_a_target_too(self) -> None:
         fetch = 'fetch({"headers": {"cookie": "sessionid=abc"}});'

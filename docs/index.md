@@ -3,20 +3,27 @@ hide:
   - navigation
 ---
 
-<p align="center">
-  <img src="assets/img/fetchly_black.svg#only-light" width="400" alt="fetchly Logo">
-  <img src="assets/img/fetchly_white.svg#only-dark" width="400" alt="fetchly Logo">
-</p>
+# fetchly { .hero-title }
 
-<p align="center">
-  <strong>Self-hosted media downloader for YouTube, TikTok, Instagram &amp; Facebook</strong>
+<div class="hero" markdown>
+
+![fetchly](assets/img/fetchly_black.svg#only-light){ .hero__logo }
+![fetchly](assets/img/fetchly_white.svg#only-dark){ .hero__logo }
+
+<p class="hero__tagline">
+Self-hosted media downloader for YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, Twitch, SoundCloud, Mixcloud, Bandcamp &amp; Apple Podcasts
 </p>
 
 <p align="center">
   <a href="https://github.com/Gill-Bates/fetchly/releases"><img src="https://img.shields.io/github/v/release/Gill-Bates/fetchly?logo=github&logoColor=white" alt="GitHub Release"></a>
   <a href="https://hub.docker.com/r/giiibates/fetchly"><img src="https://img.shields.io/docker/pulls/giiibates/fetchly?logo=docker&logoColor=white" alt="Docker Pulls"></a>
-  <a href="https://github.com/Gill-Bates/fetchly/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License"></a>
+  <a href="https://github.com/Gill-Bates/fetchly/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MPL%202.0-green.svg" alt="License"></a>
 </p>
+
+[Get started](getting-started/quick-start.md){ .md-button .md-button--primary }
+[View on GitHub](https://github.com/Gill-Bates/fetchly){ .md-button }
+
+</div>
 
 ---
 
@@ -28,8 +35,8 @@ job run on a live dashboard — no command-line flags, no one-shot invocations.
 
 Beyond downloading, fetchly trims audio on an interactive waveform, detects tempo with
 two independent beat trackers, and — with an optional Lalal.ai key — separates vocals
-from instrumentals. Everything runs on your own hardware, against a SQLite database on
-a volume you control.
+from instrumentals. Everything runs on your own hardware, and all data stays on a volume
+you control.
 
 ## Key Features
 
@@ -39,7 +46,7 @@ a volume you control.
 
     ---
 
-    Video or audio from YouTube, TikTok, Instagram, and Facebook, with format and
+    Video or audio from the [supported platforms](#supported-platforms), with format and
     quality picked from menus instead of `yt-dlp` flags.
 
     [:octicons-arrow-right-24: Downloads](features/downloads.md)
@@ -67,8 +74,7 @@ a volume you control.
 
     ---
 
-    Tempo and beat confidence from a `beat_this` / Essentia cascade, cached by audio
-    hash and folded into the download filename.
+    Tempo and confidence for every audio job, added to the download name.
 
     [:octicons-arrow-right-24: BPM Analysis](features/bpm.md)
 
@@ -115,6 +121,9 @@ a volume you control.
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
 
+# The container runs as UID 1000 and needs a data directory it can write to
+mkdir -p data && sudo chown 1000:1000 data
+
 docker run --rm \
   -p 127.0.0.1:8000:8000 \
   -e FETCHLY_SECRET_KEY \
@@ -152,6 +161,15 @@ docker run --rm \
 | <img src="assets/img/social/tiktok_black.svg" alt="" class="fy-platform-icon"> | **TikTok** | :material-check: | :material-check: |
 | <img src="assets/img/social/instagram_black.svg" alt="" class="fy-platform-icon"> | **Instagram** | :material-check: | :material-check: |
 | <img src="assets/img/social/facebook_black.svg" alt="" class="fy-platform-icon"> | **Facebook** | :material-check: | :material-check: |
+| <img src="assets/img/social/soundcloud_black.svg" alt="" class="fy-platform-icon"> | **SoundCloud** | — | :material-check: |
+| <img src="assets/img/social/mixcloud_black.svg" alt="" class="fy-platform-icon"> | **Mixcloud** | — | :material-check: |
+| <img src="assets/img/social/bandcamp_black.svg" alt="" class="fy-platform-icon"> | **Bandcamp** | — | :material-check: |
+| <img src="assets/img/social/applepodcasts_black.svg" alt="" class="fy-platform-icon"> | **Apple Podcasts** | — | :material-check: |
+| <img src="assets/img/social/vimeo_black.svg" alt="" class="fy-platform-icon"> | **Vimeo** | :material-check: | :material-check: |
+| <img src="assets/img/social/dailymotion_black.svg" alt="" class="fy-platform-icon"> | **Dailymotion** | :material-check: | :material-check: |
+| <img src="assets/img/social/reddit_black.svg" alt="" class="fy-platform-icon"> | **Reddit** | :material-check: | :material-check: |
+| <img src="assets/img/social/twitter_black.svg" alt="" class="fy-platform-icon"> | **X** | :material-check: | :material-check: |
+| <img src="assets/img/social/twitch_black.svg" alt="" class="fy-platform-icon"> | **Twitch** | :material-check: | :material-check: |
 
 Public URLs work without account cookies. Age- or login-gated content may work after
 importing a current signed-in session under **Settings → Integrations**; platforms can
@@ -196,7 +214,7 @@ are described in the [Security Overview](security/overview.md).
 
 ## License
 
-fetchly is licensed under the [MIT License](license.md).
+fetchly is released under the [Mozilla Public License 2.0](license.md).
 
 ---
 

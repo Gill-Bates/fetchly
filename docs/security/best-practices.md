@@ -10,13 +10,8 @@ A deployment checklist, ordered by how much it matters.
     A fresh instance has no account and no login. Anyone who reaches the port has full
     access — every download, every cookie jar, your Lalal.ai minutes.
 
-```bash
-# Bind to loopback until the account exists
-ports:
-  - "127.0.0.1:8000:8000"
-```
-
-Then create the admin account under **Settings → Security**.
+The shipped Compose file publishes the port on `127.0.0.1` only. Leave `FETCHLY_BIND`
+at that default until the account exists. Then create the admin account under **Settings → Security**.
 
 ### 2. Generate a real secret key
 
@@ -94,8 +89,8 @@ when one is forwarded further than you intended.
 Settings → General → Sharing → Public hostname: fetchly.example.com
 ```
 
-Otherwise share links may carry an internal hostname and leak your topology while not
-working for the recipient.
+Otherwise a share link uses the host name of the request that created it, which may be an
+internal one.
 
 ## Recommended
 
@@ -160,7 +155,6 @@ Things that look like hardening and are not:
 | Idea | Why it does not help |
 |---|---|
 | `FORWARDED_ALLOW_IPS=*` "to make the proxy work" | Disables client-IP integrity; every rate limit becomes bypassable |
-| Raising the share-redeem rate limit | That limit is what makes 48-bit tokens safe |
 | Running more Gunicorn workers "for safety" | Breaks job processing and live updates |
 | Relying on an unguessable port | Port scans are cheap; this is not access control |
 | Turning off the Lalal.ai duration guard to "save a step" | Sends oversized jobs at your own cost |
@@ -174,8 +168,8 @@ curl -fsS https://fetchly.example.com/health
 # Authentication is on: an unauthenticated API call is refused
 curl -si https://fetchly.example.com/api/jobs | head -1
 
-# The session cookie carries Secure and HttpOnly
-curl -sI https://fetchly.example.com/login | grep -i set-cookie
+# FETCHLY_BEHIND_HTTPS is active: the CSRF cookie is __Host-fetchly_csrf with Secure
+curl -s -o /dev/null -D - https://fetchly.example.com/login | grep -i set-cookie
 
 # The port is not reachable around the proxy
 curl -m 3 http://<host>:8000/health   # should fail

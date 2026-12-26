@@ -40,7 +40,7 @@ Two things matter and both differ from a plain static site:
 | `[data-md-color-primary="custom"]`, `[data-md-color-accent="custom"]` | Theme colors and link color for the custom palette |
 | `[data-md-color-scheme="slate"] … .md-button` | Readable outline buttons on the dark background |
 | `[data-md-color-scheme="slate"]` | Dark background/code/footer colors matching the app |
-| `.highlight` | Code block radius and spacing |
+| `.highlight` | Code block radius only; spacing comes from the theme |
 | `.md-typeset .admonition.tip` | Tip accent color from `--fy-accent` |
 | `.grid.cards`, `.grid.cards > *`, `:hover` | Grid card layout and hover state |
 | `.md-typeset .lg`, `.middle` | Icon sizing/alignment helpers |

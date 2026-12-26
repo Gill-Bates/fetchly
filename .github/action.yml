@@ -1,0 +1,26 @@
+# .github/action.yml: shared first-step agent bootstrap; used by all executable workflow jobs.
+name: Agent bootstrap
+description: Print the shared agent banner, check required tools and configure job temporary paths.
+inputs:
+  tools:
+    description: Comma-separated tools required before job setup.
+    default: git,bash
+runs:
+  using: composite
+  steps:
+    - name: Bootstrap agent
+      shell: bash
+      env:
+        CI_SCRIPT_ROOT: ${{ github.action_path }}
+        CI_SCRIPT_REPOSITORY: ${{ github.action_repository }}
+        CI_SCRIPT_SHA: ${{ github.sha }}
+        CI_REQUIRED_TOOLS: ${{ inputs.tools }}
+        CI_TOOLKIT_PHASE: bootstrap
+        TMPDIR: ${{ runner.temp }}
+        TMP: ${{ runner.temp }}
+        TEMP: ${{ runner.temp }}
+        PYTHONDONTWRITEBYTECODE: '1'
+      run: |
+        set -euo pipefail
+        command -v python3 >/dev/null || { printf '%s\n' 'Required interpreter python3 is missing' >&2; exit 1; }
+        python3 "$CI_SCRIPT_ROOT/scripts/ci_output.py" --bootstrap

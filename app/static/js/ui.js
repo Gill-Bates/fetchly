@@ -1,6 +1,7 @@
 //
 // app/static/js/ui.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { CANCELLABLE_STATUSES, DOWNLOADABLE_STATUSES, LALAL_MAX_DURATION_MINUTES, LALAL_MAX_DURATION_SECONDS, PROGRESS_STATUSES, RETRYABLE_STATUSES, STATUS_META } from "./config.js";
@@ -351,9 +352,24 @@ export function getActionButtonCategory(status) {
     return ACTION_CATEGORY.DETAIL;
 }
 
+/**
+ * Write a value and its optional unit into a stat tile.
+ * @param {Element} card
+ * @param {{ value: string, unit?: string }} parts
+ * @returns {void}
+ */
+export function renderStatTile(card, { value, unit = "" }) {
+    const valueNode = card.querySelector("[data-stat-value]");
+    const unitNode = card.querySelector("[data-stat-unit]");
+    if (valueNode) valueNode.textContent = value;
+    if (unitNode) {
+        unitNode.textContent = unit;
+        unitNode.hidden = !unit;
+    }
+}
+
 export function resolveJobAction(job) {
     const category = getActionButtonCategory(job?.status);
-    const jobId = getJobId(job);
     const knownDuration = getKnownDurationSeconds(job);
     const durationBucket = knownDuration === null
         ? "unknown"
@@ -365,18 +381,18 @@ export function resolveJobAction(job) {
     return {
         category,
         actionKey,
-        jobId,
         job,
     };
 }
 
 /**
  * Build the status pill (+ optional size badge, error tooltip). The returned
- * `<div class="status-inline">` is what events.js updates in place.
+ * `<div class="status-inline">` is replaced as a whole on every update.
  * @param {string} status
  * @param {number | null | undefined} sizeBytes
  * @param {number | null | undefined} progress
  * @param {string | null | undefined} message
+ * @param {{ showSize?: boolean }} [options] Whether to include the file-size badge
  * @returns {HTMLDivElement}
  */
 export function createStatusElement(status, sizeBytes, progress = null, message = null, { showSize = true } = {}) {

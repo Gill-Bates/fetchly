@@ -2,6 +2,7 @@
 #
 # tests/test_lalal_route_safety.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import asyncio
@@ -13,15 +14,93 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import httpx
+import httpx2
 from fastapi import HTTPException
-from gillbates_lalal import LalalError, LalalUnavailableError
+from gillbates_lalal_ai import LalalError, LalalUnavailableError
 
 from app.integrations.lalal.policy import max_result_download_bytes
-from app.routes import lalal
+from app.routes import lalal, media
 
 
 class LalalRouteSafetyTests(unittest.TestCase):
+    def test_ffmpeg_runners_retain_only_the_stderr_tail_and_reject_unknown_exit(self) -> None:
+        async def check() -> None:
+            for returncode in (0, None):
+                for runner in (lalal._run_ffmpeg, media._run_mp3_ffmpeg):
+                    stderr = asyncio.StreamReader()
+                    payload = b"start" + b"x" * 20000 + b"end"
+                    stderr.feed_data(payload)
+                    stderr.feed_eof()
+                    proc = AsyncMock(stderr=stderr, returncode=returncode)
+                    with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)):
+                        if runner is lalal._run_ffmpeg:
+                            if returncode is None:
+                                with self.assertRaisesRegex(RuntimeError, "failed"):
+                                    await runner(["ffmpeg"], description="decode")
+                            else:
+                                await runner(["ffmpeg"], description="decode")
+                        else:
+                            code, tail = await runner(["ffmpeg"])
+                            self.assertEqual(code, 0 if returncode == 0 else -1)
+                            self.assertEqual(tail, payload[-4096:])
+
+        asyncio.run(check())
+
+    def test_repeated_cancellation_waits_for_ffmpeg_reaping_and_reader_cleanup(self) -> None:
+        async def check(runner) -> None:
+            running, reaping, release, reader_closed = (asyncio.Event() for _ in range(4))
+
+            class Stderr:
+                async def read(self, _size):
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        reader_closed.set()
+
+            class Process:
+                returncode = None
+                stderr = Stderr()
+                waits = 0
+
+                def kill(self):
+                    pass
+
+                async def wait(self):
+                    self.waits += 1
+                    if self.waits == 1:
+                        running.set()
+                        await asyncio.Future()
+                    reaping.set()
+                    await release.wait()
+                    self.returncode = -9
+                    return -9
+
+            with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=Process())):
+                kwargs = {"description": "decode"} if runner is lalal._run_ffmpeg else {}
+                task = asyncio.create_task(runner(["ffmpeg"], **kwargs))
+                try:
+                    async with asyncio.timeout(2):
+                        await running.wait()
+                        task.cancel()
+                        await reaping.wait()
+                        task.cancel()
+                        barrier = asyncio.get_running_loop().create_future()
+                        asyncio.get_running_loop().call_soon(barrier.set_result, None)
+                        await barrier
+                        self.assertFalse(task.done())
+                        release.set()
+                        with self.assertRaises(asyncio.CancelledError):
+                            await task
+                        self.assertTrue(reader_closed.is_set())
+                finally:
+                    release.set()
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+        for runner in (lalal._run_ffmpeg, media._run_mp3_ffmpeg):
+            with self.subTest(runner=runner.__name__):
+                asyncio.run(check(runner))
+
     def test_capacity_exhaustion_returns_retryable_error(self) -> None:
         async def check() -> HTTPException:
             original_capacity = lalal._processing_capacity
@@ -142,13 +221,13 @@ class LalalTrimSelectionTests(unittest.TestCase):
 class LalalCredentialValidationTests(unittest.TestCase):
     def _activate(self, error: BaseException) -> HTTPException:
         body = lalal.ActivationKeyRequest(email="a@example.com", activation_key="key")
-        with patch("gillbates_lalal.LalalClient.check_quota", AsyncMock(side_effect=error)):
+        with patch("gillbates_lalal_ai.LalalClient.check_quota", AsyncMock(side_effect=error)):
             with self.assertRaises(HTTPException) as raised:
                 asyncio.run(lalal.api_lalal_auth_activation_key(body, _user="admin"))
         return raised.exception
 
     def test_transient_errors_never_report_an_invalid_key(self) -> None:
-        for error in (LalalUnavailableError("HTTP 429"), httpx.ConnectError("down")):
+        for error in (LalalUnavailableError("HTTP 429"), httpx2.ConnectError("down")):
             with self.subTest(error=type(error).__name__):
                 self.assertEqual(self._activate(error).status_code, 503)
 
@@ -172,7 +251,7 @@ class LalalCredentialValidationTests(unittest.TestCase):
                 self.subTest(error=str(error)),
                 patch.object(lalal, "get_settings", return_value=settings),
                 patch.object(lalal, "_commit_auth_settings", AsyncMock(return_value=True)),
-                patch("gillbates_lalal.LalalClient.check_quota", AsyncMock(side_effect=error)),
+                patch("gillbates_lalal_ai.LalalClient.check_quota", AsyncMock(side_effect=error)),
             ):
                 result = asyncio.run(lalal.api_lalal_status(force_refresh=True, _user="admin"))
                 self.assertEqual(result.token_valid, expected_valid)
@@ -200,8 +279,8 @@ class LalalQuotaInvalidationTests(unittest.TestCase):
             with (
                 patch.object(lalal, "get_settings", return_value=settings),
                 patch.object(lalal, "set_settings", side_effect=stored.append),
-                patch("gillbates_lalal.LalalClient.check_quota", slow_quota),
-                patch("gillbates_lalal.parse_minutes_left", return_value=40.0),
+                patch("gillbates_lalal_ai.LalalClient.check_quota", slow_quota),
+                patch("gillbates_lalal_ai.parse_minutes_left", return_value=40.0),
             ):
                 status = asyncio.create_task(lalal.api_lalal_status(force_refresh=True, _user="admin"))
                 await started.wait()
@@ -312,7 +391,7 @@ class LalalFinalizeCleanupTests(unittest.TestCase):
                 patch.object(lalal, "transcode_to_mp3", fake_transcode),
                 patch.object(lalal, "update_job"),
                 patch.object(lalal, "_invalidate_auth_validation_cache", AsyncMock()),
-                patch("gillbates_lalal.LalalClient", FakeClient),
+                patch("gillbates_lalal_ai.LalalClient", FakeClient),
             ):
                 try:
                     asyncio.run(lalal.lalal_split(uuid.uuid4(), _user="admin"))

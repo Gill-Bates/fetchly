@@ -8,10 +8,19 @@
 docker logs fetchly
 ```
 
-**`FETCHLY_SECRET_KEY is not set`** — the app refuses to start without it.
+**`FETCHLY_SECRET_KEY is not set` or `is too short`** — the app refuses to start without a key of at least 16 bytes.
 
 ```bash
 export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
+```
+
+**`not writable by uid 1000, gid 1000`** — the mounted data directory belongs to another
+user, typically `root` when Docker created a missing `./data`. The container runs as UID 1000
+and changes no ownership. Run the command the log prints on the host, for the shipped Compose
+file:
+
+```bash
+sudo chown -R 1000:1000 ./data
 ```
 
 **`Wildcard trusted proxies are not allowed`** — `FORWARDED_ALLOW_IPS=*` was set. Use
@@ -37,14 +46,23 @@ Open the job — the message field usually names the cause. Common ones:
 |---|---|---|
 | "requires authentication" | The platform needs a signed-in session | Import cookies — [Platform Cookies](features/cookies.md) |
 | "rate-limit reached" | The platform throttled this connection or session | Wait, or import cookies for a more trusted session |
-| "Queue is full" | The job queue is saturated | Raise **Download workers** in Runtime limits, then restart, or wait — [Resources & Workers](configuration/resources.md) |
-| "restarted during processing" | The app restarted mid-job | Retry the job |
+| "Queue full at submission time" | The job queue was full | Wait and retry, or raise **Download workers** in Runtime limits and restart — [Resources & Workers](configuration/resources.md) |
+| "restarted during processing" | The app restarted mid-job; the job is `cancelled` | Retry the job |
+| "is disabled" | The platform is switched off | **Settings → Integrations → Platforms** |
+
+### Submitting a link is rejected
+
+| Message | Fix |
+|---|---|
+| "Job queue is full, please try again later" | Wait for running jobs to finish, or raise **Download workers** and restart |
+| "Server is low on memory, please try again later" | Free memory on the host; see `MEMORY_THRESHOLD_MB` in [Resources & Workers](configuration/resources.md) |
+| "... is disabled" | Enable the platform under **Settings → Integrations → Platforms** |
 
 ### A downloaded video will not play on my phone, TV or editor
 
-Check the job for a **Limited playback** marker. It means the file is VP9 or AV1, which
-Safari, iOS, most TVs and many editors cannot open. It comes from **Settings → Processing
-→ Video output format** being set to **Source** or **AV1**.
+Check the job for a **Limited playback** marker. It flags codecs and containers outside
+the H.264 MP4 compatibility target. For example, H.265 and AV1 need a player that supports
+the selected codec and container.
 
 Switch the setting to **H.264 (Recommended)** and download the video again; finished
 files are never converted retroactively. The catch is that YouTube offers H.264 only up
@@ -90,12 +108,13 @@ only collapses or expands the list in the current browser.
 
 ### `413` or a size-related failure on a large file
 
-Raise **Settings → General → Runtime limits → Maximum source download size**. This
-bounds the size of the file yt-dlp downloads from the platform — a long or
+For a large download, raise **Settings → General → Runtime limits → Maximum source
+download size**. It bounds the size of the file yt-dlp downloads from the platform — a long or
 high-resolution source can exceed the default 4 GiB before fetchly ever gets to
 transcode or trim it.
 
-If behind a reverse proxy, also raise its own body-size limit (`client_max_body_size`
+A `413` answers an upload (cookies or watermark logo) that is too large. Behind a
+reverse proxy, also check its own body-size limit (`client_max_body_size`
 in nginx, `request_body { max_size }` in Caddy).
 
 ## Cookies
@@ -181,6 +200,8 @@ The SSE stream is likely being buffered by a reverse proxy. Confirm:
 curl -N https://fetchly.example.com/events
 ```
 
+With authentication enabled, add your session cookie to the request.
+
 If nothing arrives within ~5 seconds, check `proxy_buffering off;` (nginx) or the
 equivalent for your proxy. See [Reverse Proxy](configuration/reverse-proxy.md).
 
@@ -225,7 +246,7 @@ Fetch `/login` first to get the CSRF cookie, then echo it back via the
 
 - Check **Settings → System → Host resources** for CPU/memory pressure
 - Confirm `WORKERS=1` (correctness) and tune **Download workers** in Runtime limits
-  plus the semaphore limits (throughput) — see [Resources & Workers](configuration/resources.md)
+  plus the transcode and analysis limits (throughput) — see [Resources & Workers](configuration/resources.md)
 - A saturated queue returns `503` on submit rather than degrading silently; that is
   the system working as designed, not a bug to chase
 

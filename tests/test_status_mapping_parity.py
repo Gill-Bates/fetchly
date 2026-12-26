@@ -2,6 +2,7 @@
 #
 # tests/test_status_mapping_parity.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Guards the job-status contract (DRY audit finding 2).
@@ -14,8 +15,7 @@ three things:
 
 1. the serialized contract matches the authoritative db.py groups and the
    status_label()/status_class() output for every known status;
-2. the worker's progress-bearing set (which cannot import a new db constant)
-   still agrees with db.PROGRESS_STATUSES;
+2. the worker uses db.PROGRESS_STATUSES instead of re-declaring it;
 3. the JS modules consume the single source instead of re-declaring it, so the
    consolidation cannot silently regress.
 """
@@ -70,7 +70,7 @@ class WorkerProgressParityTests(unittest.TestCase):
     def test_worker_progress_set_matches_db(self) -> None:
         from app.workers import worker
 
-        self.assertEqual(set(worker._PROGRESS_BEARING_STATUSES), set(db.PROGRESS_STATUSES))
+        self.assertIs(worker.PROGRESS_STATUSES, db.PROGRESS_STATUSES)
 
 
 class StatusSubsetTests(unittest.TestCase):

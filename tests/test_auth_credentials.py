@@ -2,6 +2,7 @@
 #
 # tests/test_auth_credentials.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The database-backed admin account.
@@ -153,8 +154,7 @@ class CredentialValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 normalize_admin_username(bad)
 
-    def test_username_never_contains_the_session_delimiter(self):
-        # app/auth/session.py packs the username into a colon-delimited token.
+    def test_admin_username_rejects_punctuation(self):
         with self.assertRaises(ValueError):
             normalize_admin_username("user:name")
 

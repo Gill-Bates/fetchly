@@ -1,21 +1,24 @@
 //
 // app/static/js/main.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { AUDIO_TYPE, CONFIG, DOWNLOADABLE_STATUSES, RETRYABLE_STATUSES, STATUS_META, TERMINAL_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs, fetchResolvedThumbnail, fetchStats, submitJob, fetchVideoInfo, toErrorMessage } from "./api.js";
 import { reportWarning } from "./errors.js";
-import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload } from "./utils.js";
+import { createTimeoutSignal, describeAuthWarning, EMPTY_VALUE, getCsrfToken, humanSize, isValidMediaUrl, parseUtcTimestamp, statParts, detectPlatform, PLATFORM, extractYouTubeVideoId, formatDuration, isPreviewRejection, isSafeRedirect, localizeValues, subscribeToLalalProgress, triggerDownload, platformNamesText, platformMediaTypes } from "./utils.js";
 import { createPlatformPill, prependJob, loadMore, applyJobUpdate, getJobById, applyStoredJobTitleFilter, formatCreatedText, isMobileJobsView, buildDesktopEmptyState, buildMobileEmptyState, hasLimitedPlayback } from "./jobs.js";
 import { refreshCurrentJob, setCurrentJob } from "./current-job.js";
 import { EVENT_NAMES, dispatchJobUpdate, getLiveUpdateEpoch, hasLiveUpdateSince, setEventStreamEnabled } from "./events.js";
-import { buildDownloadUrl, normalizeStatus } from "./ui.js";
+import { buildDownloadUrl, normalizeStatus, renderStatTile } from "./ui.js";
 import { showToast } from "./toast.js";
 import { confirmModal } from "./confirm.js";
 import { initTrim } from "./trim.js";
+import { initMediaTypeControls } from "./media-types.js";
 
 const submitForm = document.getElementById("submitForm");
+const disabledPlatforms = (submitForm?.dataset?.disabledPlatforms || "").split(",");
 const urlInput = document.getElementById("urlInput");
 const typeSelect = document.getElementById("typeSelect");
 const qualitySelect = document.getElementById("qualitySelect");
@@ -52,14 +55,10 @@ const duplicateJobModal = duplicateJobModalEl ? bootstrap.Modal.getOrCreateInsta
 const statCards = new Map(
     [...document.querySelectorAll(".stat-card[data-stat-key]")].map((card) => [card.dataset.statKey, card]),
 );
-const defaultQualityOptions = qualitySelect
-    ? [...qualitySelect.options].map((option) => ({
-        value: option.value,
-        text: option.textContent || "",
-    }))
-    : [];
+const mediaTypeControls = initMediaTypeControls(typeSelect, qualitySelect);
 
 let activeDetailId = null;
+let detailOpening = 0;
 let lastFocusedBeforeModal = null;
 let isLoadingMore = false;
 let isSubmitting = false;
@@ -71,6 +70,8 @@ const autoStartPendingJobIds = new Set();
 let previewDebounceId = null;
 let previewAbortController = null;
 let previewRequestUrl = "";
+let previewBlockedUrl = "";
+let submitBusy = false;
 let filterRafId = null;
 let activeJobStatusFilter = "all";
 let activeTitleCell = null;
@@ -222,18 +223,7 @@ function applyDashboardStats(stats) {
     }
 
     for (const [statKey, card] of statCards.entries()) {
-        const valueNode = card.querySelector("[data-stat-value]");
-        const unitNode = card.querySelector("[data-stat-unit]");
-        if (!(valueNode instanceof HTMLElement)) {
-            continue;
-        }
-
-        const rendered = statParts(statKey, stats[statKey]);
-        valueNode.textContent = rendered.value;
-        if (unitNode instanceof HTMLElement) {
-            unitNode.textContent = rendered.unit;
-            unitNode.hidden = !rendered.unit;
-        }
+        renderStatTile(card, statParts(statKey, stats[statKey]));
     }
 }
 
@@ -269,6 +259,7 @@ function scheduleDashboardStatsRefresh() {
 }
 
 jobsRenderRoot?.addEventListener("mouseover", (event) => {
+    if (!(event.target instanceof Element)) return;
     const cell = event.target.closest(".job-title-popover-target");
     if (!(cell instanceof HTMLElement) || cell === activeTitleCell) return;
     showTitlePopover(cell);
@@ -567,19 +558,6 @@ function setVideoMetaLoading(isLoading) {
     videoMeta.setAttribute("aria-busy", isLoading ? "true" : "false");
 }
 
-function resetQualityOptions() {
-    if (qualitySelect) {
-        qualitySelect.replaceChildren(
-            ...defaultQualityOptions.map(({ value, text }) => {
-                const option = document.createElement("option");
-                option.value = value;
-                option.textContent = text;
-                return option;
-            }),
-        );
-    }
-}
-
 function hideVideoPreview() {
     if (videoPreviewGrid) {
         videoPreviewGrid.classList.add("d-none");
@@ -588,7 +566,7 @@ function hideVideoPreview() {
         thumbnailPreview.replaceChildren();
     }
     resetVideoMeta();
-    resetQualityOptions();
+    mediaTypeControls.apply(platformMediaTypes(urlInput?.value.trim()));
 }
 
 function showVideoPreview() {
@@ -599,10 +577,32 @@ function isPreviewVisible() {
     return Boolean(videoPreviewGrid && !videoPreviewGrid.classList.contains("d-none"));
 }
 
+function isPreviewBlocking() {
+    return previewBlockedUrl !== "" && previewBlockedUrl === (urlInput?.value.trim() || "");
+}
+
+// Busy and preview-error states both disable the button; neither may re-enable it alone.
+function syncSubmitDisabled() {
+    if (!submitBtn) return;
+    const blocked = isPreviewBlocking();
+    submitBtn.disabled = submitBusy || blocked;
+    if (blocked) {
+        submitBtn.setAttribute("aria-describedby", "metaSummary");
+    } else {
+        submitBtn.removeAttribute("aria-describedby");
+    }
+}
+
+function setPreviewBlockedUrl(url) {
+    previewBlockedUrl = url;
+    syncSubmitDisabled();
+}
+
 function setSubmitBusy(isBusy) {
     if (!submitBtn || !btnText) return;
 
-    submitBtn.disabled = isBusy;
+    submitBusy = isBusy;
+    syncSubmitDisabled();
     if (isBusy) {
         btnText.replaceChildren();
         const spinner = document.createElement("span");
@@ -623,8 +623,10 @@ function setSubmitBusy(isBusy) {
 }
 
 function abortPreviewRequest() {
-    previewAbortController?.abort();
+    if (!previewAbortController) return;
+    previewAbortController.abort();
     previewAbortController = null;
+    setVideoMetaLoading(false);
 }
 
 function abortAndResetPreview() {
@@ -746,12 +748,26 @@ function renderPreviewFormats(formats, totalFormats = 0, isTruncated = false) {
     metaFormats.appendChild(fragment);
 }
 
+function showPreviewImage(src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = "Video Thumbnail";
+    image.addEventListener("error", () => {
+        // A late error of a replaced image must not clear its successor.
+        if (thumbnailPreview?.contains(image)) {
+            thumbnailPreview.replaceChildren();
+        }
+    }, { once: true });
+    thumbnailPreview?.replaceChildren(image);
+}
+
 async function updateVideoPreview() {
     const url = urlInput?.value.trim() || "";
     previewRequestUrl = url;
 
     abortPreviewRequest();
     hideVideoPreview();
+    setPreviewBlockedUrl("");
 
     if (!isValidMediaUrl(url)) {
         previewRequestUrl = "";
@@ -762,20 +778,11 @@ async function updateVideoPreview() {
     previewAbortController = controller;
 
     // YouTube: show thumbnail immediately from stable img.youtube.com URL.
-    // TikTok/Instagram: show placeholder until metadata resolves.
+    // Non-YouTube platforms show a placeholder until metadata resolves.
     const platform = detectPlatform(url);
     const videoId = platform === PLATFORM.YOUTUBE ? extractYouTubeVideoId(url) : "";
     if (videoId) {
-        const image = document.createElement("img");
-        image.src = `https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
-        image.alt = "Video Thumbnail";
-        image.addEventListener("error", () => {
-            // A late error of a replaced image must not clear its successor.
-            if (thumbnailPreview?.contains(image)) {
-                thumbnailPreview.replaceChildren();
-            }
-        }, { once: true });
-        thumbnailPreview?.replaceChildren(image);
+        showPreviewImage(`https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`);
     } else {
         thumbnailPreview?.replaceChildren();
     }
@@ -802,14 +809,15 @@ async function updateVideoPreview() {
             }
             metaSummary?.setAttribute("role", "alert");
             setText(metaFormats, EMPTY_VALUE);
+            setPreviewBlockedUrl(url);
             return;
         }
         metaSummary?.removeAttribute("role");
         setText(metaTitle, info.title);
         renderPreviewSummary(info);
         renderPreviewFormats(info.formats, info.formats_total, info.formats_truncated);
-        // Static options: server formats do not narrow them, and audio ignores quality.
-        resetQualityOptions();
+        // Fallback answers carry the platform's types, so only real formats hide video.
+        mediaTypeControls.apply(info.media_types);
 
         // Non-YouTube: resolve and render a server-cached thumbnail.
         if (platform !== PLATFORM.YOUTUBE) {
@@ -837,26 +845,22 @@ async function updateVideoPreview() {
             }
 
             if (thumbnailSrc) {
-                const image = document.createElement("img");
-                image.src = thumbnailSrc;
-                image.alt = "Video Thumbnail";
-                image.addEventListener("error", () => {
-                    if (thumbnailPreview?.contains(image)) {
-                        thumbnailPreview.replaceChildren();
-                    }
-                }, { once: true });
-                thumbnailPreview?.replaceChildren(image);
+                showPreviewImage(thumbnailSrc);
             }
         }
     } catch (error) {
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || (urlInput?.value.trim() || "") !== url) {
             return;
         }
         // Clear stale metadata from the previous video before showing the error.
         resetVideoMeta();
         setText(metaTitle, "Metadata unavailable");
-        setText(metaSummary, "Enter a valid public YouTube, TikTok, Instagram, or Facebook URL to load preview metadata.");
+        const rejectedUrl = isPreviewRejection(error);
+        setText(metaSummary, rejectedUrl
+            ? error.message
+            : "Preview metadata is temporarily unavailable. You can still start the download.");
         setText(metaFormats, EMPTY_VALUE);
+        setPreviewBlockedUrl(rejectedUrl ? url : "");
     } finally {
         if (previewAbortController === controller) {
             previewAbortController = null;
@@ -866,6 +870,10 @@ async function updateVideoPreview() {
 }
 
 function scheduleVideoPreviewUpdate() {
+    syncSubmitDisabled();
+    // At once, so a submit inside the debounce cannot send a type the platform lacks.
+    mediaTypeControls.apply(platformMediaTypes(urlInput?.value.trim()));
+
     if (previewDebounceId) {
         clearTimeout(previewDebounceId);
     }
@@ -1012,7 +1020,10 @@ function resetDetailThumbnail() {
     const image = document.getElementById("mThumb");
     const fallback = document.getElementById("mThumbFallback");
     if (image instanceof HTMLImageElement) {
-        image.src = "";
+        // An empty src would fire another error event and run this handler forever.
+        image.onload = null;
+        image.onerror = null;
+        image.removeAttribute("src");
         image.classList.add("d-none");
     }
     fallback?.classList.remove("d-none");
@@ -1166,7 +1177,7 @@ function updateOpenDetailStatus(job) {
     const retryBtn = document.getElementById("mRetryBtn");
     if (retryBtn instanceof HTMLButtonElement) {
         retryBtn.classList.toggle("d-none", !RETRYABLE_STATUSES.has(job.status || ""));
-        retryBtn.dataset.jobId = getJobById(job.id)?.id || job.id || "";
+        retryBtn.dataset.jobId = job.id || "";
     }
 }
 
@@ -1180,7 +1191,7 @@ function formatDetailCodec(job) {
 }
 
 function populateDetailFromJob(job) {
-    const jobId = getJobById(job.id)?.id || job.id || "";
+    const jobId = job.id || "";
     renderDetailTitle(job, job.video_title || job.url || "Untitled");
 
     setText(document.getElementById("mMetaLine"), job.url ? "Loading metadata…" : "Unknown source");
@@ -1312,6 +1323,7 @@ function openDetail(jobId) {
     if (!job) return;
 
     activeDetailId = jobId;
+    detailOpening++;
     populateDetailFromJob(job);
     detailModal.show();
     void hydrateDetailMedia(job);
@@ -1319,6 +1331,7 @@ function openDetail(jobId) {
 }
 
 async function handleLalalSplit(btn) {
+    if (inflightActions.has(btn)) return;
     const jobId = btn.dataset.jobId;
     const stem = btn.dataset.stem;
 
@@ -1352,11 +1365,8 @@ async function handleLalalSplit(btn) {
             return;
         }
 
-        if (typeof data.download_url === "string") {
-            triggerDownload(data.download_url);
-            showToast("Download started", "success", 2200);
-            return;
-        }
+        triggerDownload(data.download_url);
+        showToast("Download started", "success", 2200);
     } catch (err) {
         if (err?.name !== "AbortError") {
             showToast(`Split failed: ${err.message}`, "danger");
@@ -1365,6 +1375,12 @@ async function handleLalalSplit(btn) {
         ac.abort();  // Removes listener immediately, regardless of outcome
         progressText?.remove();
     }
+}
+
+/** Apply an action response unless a live update that arrived meanwhile is newer. */
+function applyActionResponse(jobId, requestEpoch, payload) {
+    if (hasLiveUpdateSince(jobId, requestEpoch)) return;
+    dispatchJobUpdate(applyJobUpdate(payload) || payload);
 }
 
 async function handleCancelJob(btn) {
@@ -1383,10 +1399,10 @@ async function handleCancelJob(btn) {
     }
 
     try {
+        const requestEpoch = getLiveUpdateEpoch();
         const payload = await handleActionPost(btn, `/api/jobs/${encodeURIComponent(jobId)}/cancel`);
         if (payload && typeof payload === "object") {
-            const updatedJob = applyJobUpdate(payload);
-            dispatchJobUpdate(updatedJob || payload);
+            applyActionResponse(jobId, requestEpoch, payload);
         }
     } catch (err) {
         if (err?.name !== "AbortError") {
@@ -1397,7 +1413,7 @@ async function handleCancelJob(btn) {
 
 async function handleRetryJob(btn) {
     const jobId = btn.dataset.jobId;
-    if (!jobId) return;
+    if (!jobId) return false;
 
     try {
         const requestEpoch = getLiveUpdateEpoch();
@@ -1405,18 +1421,16 @@ async function handleRetryJob(btn) {
         // list entry in place rather than adding a second job.
         const payload = await handleActionPost(btn, `/api/jobs/${encodeURIComponent(jobId)}/retry`);
         if (payload && typeof payload === "object") {
-            // A live update that arrived meanwhile is newer than this response.
-            if (!hasLiveUpdateSince(jobId, requestEpoch)) {
-                const updatedJob = applyJobUpdate(payload);
-                dispatchJobUpdate(updatedJob || payload);
-            }
+            applyActionResponse(jobId, requestEpoch, payload);
             showToast("Retry started", "success", 2200);
+            return true;
         }
     } catch (err) {
         if (err?.name !== "AbortError") {
             showToast(`Retry failed: ${err.message}`, "danger");
         }
     }
+    return false;
 }
 
 /**
@@ -1456,6 +1470,7 @@ async function copyDetailValue(btn) {
 }
 
 async function handleShareJob(btn) {
+    if (inflightActions.has(btn)) return;
     const jobId = String(btn?.dataset.jobId || "");
     if (!jobId) return;
 
@@ -1508,7 +1523,13 @@ const ACTION_HANDLERS = Object.freeze({
     },
     "retry-detail": (btn, event) => {
         event.preventDefault();
-        void handleRetryJob(btn).then(() => detailModal?.hide());
+        const jobId = btn.dataset.jobId;
+        const opening = detailOpening;
+        void handleRetryJob(btn).then((succeeded) => {
+            if (succeeded && activeDetailId === jobId && detailOpening === opening) {
+                detailModal?.hide();
+            }
+        });
     },
     "copy-detail": (btn, event) => {
         event.preventDefault();
@@ -1603,6 +1624,7 @@ if (detailModalEl) {
     });
 
     detailModalEl.addEventListener("hide.bs.modal", () => {
+        detailOpening++;
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && detailModalEl.contains(focused)) {
             focused.blur();
@@ -1674,9 +1696,12 @@ function onSubmitSuccess(job) {
         }
     }
 
+    // Before reset(), which needs the full option list to restore its default.
+    mediaTypeControls.apply(["video", "audio"]);
     submitForm.reset();
     typeSelect?.dispatchEvent(new Event("change"));
     hideVideoPreview();
+    setPreviewBlockedUrl("");
     urlInput?.focus();
 }
 
@@ -1695,7 +1720,15 @@ submitForm?.addEventListener("submit", async (event) => {
     try {
         const urlValue = urlInput?.value.trim() || "";
         if (!isValidMediaUrl(urlValue)) {
-            setError("Unsupported URL. Please enter a valid YouTube, TikTok, Instagram, or Facebook link.");
+            const enabledPlatformNames = platformNamesText(disabledPlatforms);
+            setError(enabledPlatformNames
+                ? `Unsupported URL. Please enter a valid ${enabledPlatformNames} link.`
+                : "Unsupported URL. All platforms are disabled. Enable one under Settings, Integrations.");
+            return;
+        }
+
+        if (isPreviewBlocking()) {
+            setError("The preview for this URL failed, so it cannot be downloaded.");
             return;
         }
 
@@ -1755,24 +1788,6 @@ urlInput?.addEventListener("input", scheduleVideoPreviewUpdate);
 // change as fallback for edge case: autofill without input event (Safari)
 urlInput?.addEventListener("change", scheduleVideoPreviewUpdateFromChange);
 
-typeSelect?.addEventListener("change", () => {
-    if (typeSelect.value === AUDIO_TYPE) {
-        // Audio ignores quality (backend forces max): reset and disable.
-        if (qualitySelect && qualitySelect.options.length > 0) {
-            qualitySelect.selectedIndex = 0;
-        }
-        if (qualitySelect) {
-            qualitySelect.disabled = true;
-            qualitySelect.classList.add("is-disabled");
-        }
-    } else {
-        if (qualitySelect) {
-            qualitySelect.disabled = false;
-            qualitySelect.classList.remove("is-disabled");
-        }
-    }
-});
-
 settingsBtn?.addEventListener("click", (event) => {
     if (isNativeNavigation(event)) {
         return;
@@ -1824,14 +1839,13 @@ window.addEventListener("beforeunload", cleanupDropdownObserver);
  *
  * @param {HTMLElement} btn - triggering button; also the inflight lock key
  * @param {string} url
- * @param {{ timeoutMs?: number, headers?: Record<string, string>, body?: BodyInit }} [options]
+ * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<object>} parsed JSON body
- * @throws {Error} if the button is missing, already busy, or the request fails
+ * @throws {Error} if the button is missing or the request fails; AbortError if busy
  */
-async function handleActionPost(btn, url, options = {}) {
-    if (!btn || inflightActions.has(btn)) {
-        throw new Error("Action already in progress");
-    }
+async function handleActionPost(btn, url, { timeoutMs = 30_000 } = {}) {
+    if (!btn) throw new Error("Missing action button");
+    if (inflightActions.has(btn)) throw new DOMException("Action already in progress", "AbortError");
 
     // Dropdown items (Share, Lalal stem-split) stay inside an open menu after
     // the click, so toggling the native `disabled` attribute triggers
@@ -1858,11 +1872,6 @@ async function handleActionPost(btn, url, options = {}) {
         actionTimers.delete(btn);
     }
     btn.querySelector("[data-action-post-success='1']")?.remove();
-    const {
-        timeoutMs = 30_000,
-        headers = {},
-        body,
-    } = options;
     const { signal, cleanup: cleanupTimeoutSignal } = createTimeoutSignal(timeoutMs);
 
     try {
@@ -1871,9 +1880,7 @@ async function handleActionPost(btn, url, options = {}) {
             credentials: "same-origin",
             headers: {
                 "X-CSRF-Token": getCsrfToken(),
-                ...headers,
             },
-            body,
             signal,
         });
 

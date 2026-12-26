@@ -1,8 +1,21 @@
 # Environment Variables
 
 Bootstrap, networking, storage, and process-level integration are configured with
-environment variables. With Compose, put them in an `.env` file next to the compose
-file.
+environment variables. Compose reads a neighboring `.env` file for interpolation;
+it passes only values declared under the service's `environment:` or `env_file:`
+to the container. The supplied Compose file forwards a selected set of variables.
+
+For another application variable, add an explicit entry to the service:
+
+```yaml
+environment:
+  SPEEDTEST_ENABLED: "${SPEEDTEST_ENABLED:-true}"
+  FETCHLY_BEHIND_HTTPS: "${FETCHLY_BEHIND_HTTPS:-0}"
+```
+
+Merge these entries into the existing `environment:` mapping, then recreate the
+service with `docker compose up -d`. Alternatively, use a dedicated `env_file:`
+containing only the variables intended for the application.
 
 Everything that a *user* changes at runtime — credentials, retention, share limits, the
 runtime limits, the Lalal.ai key — lives in the database instead; see
@@ -17,7 +30,7 @@ runtime limits, the Lalal.ai key — lives in the database instead; see
 
 | Variable | Description |
 |---|---|
-| `FETCHLY_SECRET_KEY` | **Required.** Signs session cookies and the invisible anti-bot token. Generate with `openssl rand -base64 32`. The app refuses to start without it. |
+| `FETCHLY_SECRET_KEY` | **Required.** Signs session cookies and the invisible anti-bot token. Generate with `openssl rand -base64 32`. The app refuses to start without it. It must be at least 16 bytes long; a shorter key stops startup. |
 
 !!! danger "Treat the key as a secret and keep it stable"
     Rotating it invalidates every session and every pending login form. Never commit it
@@ -27,7 +40,7 @@ runtime limits, the Lalal.ai key — lives in the database instead; see
 
 | Variable | Default | Description |
 |---|---|---|
-| `HOST` | `0.0.0.0` | Bind address |
+| `HOST` | `0.0.0.0` in the container, `127.0.0.1` for `python run.py` | Bind address |
 | `PORT` | `8000` | Bind port; also probed by the container health check |
 | `FETCHLY_BEHIND_HTTPS` | `0` | Set to `1` when serving over HTTPS so session cookies are marked `Secure` |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1,::1` | Comma-separated trusted proxy IPs or CIDRs |
@@ -46,26 +59,40 @@ for compatibility with images that set them.
 | Variable | Default | Description |
 |---|---|---|
 | `DATA_DIR` | `data/` locally, `/app/data` in Docker | Database, per-job media directories, cookie jars, caches, model cache. See [Storage](storage.md#layout). Use an absolute path in Docker. |
-| `TORCH_HOME` | `${DATA_DIR}/.cache/torch` | Where the `beat_this` checkpoint is cached. Keep it on the volume so the ~81 MB download survives a container recreate. The entrypoint creates and chowns this directory as root, so — like `DATA_DIR` — it must be an absolute path and the container refuses to start if it resolves to a system directory (`/`, `/etc`, `/usr`, …). Its parent is left untouched. |
+| `TORCH_HOME` | `${DATA_DIR}/.cache/torch` | Where the `beat_this` checkpoint is cached. Keep it on the volume so the ~81 MB download survives a container recreate. Like `DATA_DIR`, it must be an absolute path that UID 1000 can write to; the container refuses to start if it resolves to a system directory (`/`, `/etc`, `/usr`, …). |
 
 ## Runtime
 
 | Variable | Default | Description |
 |---|---|---|
 | `TZ` | `Etc/UTC` | Keep at UTC. Logs are always UTC; the UI shows times in the browser's time zone |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error`. Successful requests for `/static/`, `/events` and `/health` are logged only at `debug` |
 | `WORKERS` | `1` | Gunicorn processes — **must remain `1`** |
 | `TIMEOUT` | `60` | Gunicorn worker timeout (container) |
 | `GRACEFUL_TIMEOUT` | `15` | Shutdown budget before SIGKILL (container) |
 | `ACCESS_LOG_FORMAT` | `[%(t)s] %(h)s "%(r)s" %(s)s %(b)s` | Gunicorn access-log format (container) |
-| `APP_USER` | `appuser` | Unprivileged account the entrypoint drops to (container) |
 | `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` | `10` | Graceful shutdown budget in seconds for `python run.py` |
 
 !!! danger "`WORKERS` must stay at 1"
-    The job queue and the SSE subscriber registry are process-local. A second worker
-    means duplicate job processing and clients subscribed to a process that never sees
-    their events. CPU parallelism comes from worker threads instead — see
-    [Resources & Workers](resources.md).
+    A second process runs jobs twice and breaks live updates. To run more downloads at
+    once, see [Resources & Workers](resources.md).
+
+## Speedtest
+
+fetchly measures the bandwidth of its host at application start and once a day with
+[`librespeed-cli`](https://github.com/librespeed/speedtest-cli) against public LibreSpeed servers.
+Each run uses bandwidth on your line, and the server sees your public IP address. A failed run is
+retried after 15 minutes. Settings → System shows the latest result, which is kept across restarts,
+with live progress and a "Run now" button. Its "Scheduled" switch turns off only the start and daily
+runs. A scheduled test waits until no download worker is active and retries after 15 minutes
+if downloads are still running. Jobs submitted during a test stay queued until it finishes.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SPEEDTEST_ENABLED` | `true` | Set to `false` to disable scheduled and manual measurements |
+
+The container image ships the binary. Outside Docker, install it as `/usr/local/bin/librespeed-cli`
+or `/usr/bin/librespeed-cli`.
 
 ## Jobs and workers
 
@@ -88,7 +115,7 @@ The activation key is entered under **Settings → Integrations**. The maximum r
 size is configured in the same **Settings → Integrations → Lalal.ai** tile. See
 [Stem Separation](../features/stems.md).
 
-## Advanced: the resource governor
+## Advanced: resource limits
 
 Defaults adapt to the detected CPU quota and memory. Change them only with a measured
 reason.
@@ -97,10 +124,10 @@ reason.
 |---|---|
 | `ANALYSIS_SEMAPHORE_LIMIT` | Concurrent BPM analyses |
 | `TRANSCODE_SEMAPHORE_LIMIT` | Concurrent ffmpeg transcodes |
-| `CPU_SEMAPHORE_LIMIT` | Sizes the CPU semaphore. **Reserved:** no code path takes a slot from it today, so setting it changes nothing. |
-| `IO_SEMAPHORE_LIMIT` | Sizes the I/O semaphore. **Reserved:** no code path takes a slot from it today, so setting it changes nothing. |
-| `MEMORY_THRESHOLD_MB` | Memory headroom below which backpressure engages |
-| `ENABLE_BACKPRESSURE` | Whether to shed load under pressure |
+| `CPU_SEMAPHORE_LIMIT` | Reserved; setting it has no effect |
+| `IO_SEMAPHORE_LIMIT` | Reserved; setting it has no effect |
+| `MEMORY_THRESHOLD_MB` | New jobs are rejected below this much available memory (default `256`) |
+| `ENABLE_BACKPRESSURE` | Bounds the job queue (default on) |
 
 See [Resources & Workers](resources.md).
 
@@ -114,9 +141,7 @@ Only `python run.py` reads these; the container ignores them.
 | `UVICORN_RELOAD_DIRS` | `app/`, `middleware/` | Comma-separated directories to watch |
 | `UVICORN_RELOAD_EXCLUDES` | `${DATA_DIR}`, `.git/` | Comma-separated paths to keep off the watcher |
 
-Watching only the source directories is what keeps `data/` off the raw watcher — an
-exclude alone cannot carve a subdirectory back out of a single top-level watch. See
-[Development Setup](../development/setup.md).
+See [Development Setup](../development/setup.md).
 
 The startup banner and the log lines of `python run.py` honour `NO_COLOR` (disables
 colour), `FORCE_COLOR` (forces it on) and `TERM=dumb` (disables it); otherwise colour
@@ -126,7 +151,7 @@ needs a terminal. `CLICOLOR_FORCE` affects only the `run.py` log lines.
 
 | Variable | Description |
 |---|---|
-| `WAVESURFER_VERSION` | Shown in **Settings → System**. The image build resolves whichever WaveSurfer release unpkg served and records it in `/app/.wavesurfer_version`; the entrypoint reads that file and exports this variable, unless it is already set. There is no build argument for it, and the vendored bundle carries no version marker of its own, if the variable is unset, the app falls back to that file and only reads `unavailable` when neither exists, as in a plain checkout. |
+| `WAVESURFER_VERSION` | Shown in **Settings → System**. The container sets it automatically; you do not need to. A plain checkout shows `unavailable`. |
 
 ## Compose-file variables
 
@@ -160,8 +185,9 @@ LOG_LEVEL=info
 1. Environment variables — operator-level, read at startup
 2. Database settings — user-level, changed at runtime in the UI
 
-The two never overlap: no setting is reachable from both sides, so there is nothing to
-resolve between them. In particular, **no environment variable can set or override the
+No setting can be written from both sides, so there is nothing to resolve between them.
+`SPEEDTEST_ENABLED=false` only switches the speedtest off as a whole, whatever its
+**Scheduled** switch says. In particular, **no environment variable can set or override the
 admin credentials** or the runtime limits; those exist only in the database.
 
 !!! note "Variables removed in 1.1.1"

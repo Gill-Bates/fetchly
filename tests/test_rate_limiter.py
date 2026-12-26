@@ -2,12 +2,14 @@
 #
 # tests/test_rate_limiter.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The in-house sliding-window rate limiter and its wiring into the routes."""
 
 import contextlib
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -131,6 +133,40 @@ class RateLimitDependencyTests(unittest.TestCase):
                 dep(_request("198.51.100.4", forwarded_for="203.0.113.7"))
         dep(_request(_TRUSTED_PEER, forwarded_for="203.0.113.7"))
 
+    def test_separate_forwarded_headers_cannot_rotate_the_real_client_bucket(self) -> None:
+        dep = rate_limit("1/minute")
+        dep(_request(_TRUSTED_PEER, "203.0.113.7"))
+        request = _request(_TRUSTED_PEER)
+        request.scope["headers"] = [
+            (b"x-forwarded-for", b"198.51.100.4"),
+            (b"x-forwarded-for", b"203.0.113.7, 127.0.0.1"),
+        ]
+        with self.assertRaises(HTTPException) as ctx:
+            dep(request)
+        self.assertEqual(ctx.exception.status_code, 429)
+
+    def test_junk_left_of_the_real_client_cannot_change_its_bucket(self) -> None:
+        dep = rate_limit("1/minute")
+        dep(_request(_TRUSTED_PEER, "203.0.113.7"))
+        with self.assertRaises(HTTPException) as ctx:
+            dep(_request(_TRUSTED_PEER, "garbage, 203.0.113.7, 127.0.0.1"))
+        self.assertEqual(ctx.exception.status_code, 429)
+
+    def test_malformed_trusted_suffix_falls_back_to_the_socket_peer(self) -> None:
+        for forwarded in ("203.0.113.7, garbage", "203.0.113.7, garbage, 127.0.0.1"):
+            with self.subTest(forwarded=forwarded):
+                request = _request(_TRUSTED_PEER, forwarded)
+                self.assertEqual(rl.get_rate_limit_ip(request), _TRUSTED_PEER)
+
+    def test_ipv4_mapped_socket_peer_uses_the_ipv4_proxy_trust(self) -> None:
+        specs = rl._parse_trusted_proxy_specs("127.0.0.1")
+        with patch.object(rl, "_trusted_proxy_specs", return_value=specs):
+            self.assertEqual(rl.get_rate_limit_ip(_request("::ffff:127.0.0.1", "203.0.113.7")), "203.0.113.7")
+            self.assertEqual(
+                rl.get_rate_limit_ip(_request("::ffff:198.51.100.4", "203.0.113.7")),
+                "::ffff:198.51.100.4",
+            )
+
     def test_unexpected_limiter_failure_fails_closed(self) -> None:
         dep = rate_limit("5/minute")
         original = rl.get_rate_limit_key
@@ -184,6 +220,8 @@ class RateLimitedRoutesTests(WebAppTestCase):
 
 
 _EXPECTED_LIMITED_ROUTES = {
+    ("GET", "/api/speedtest/events", "30/minute"),
+    ("POST", "/api/speedtest/run", "5/minute"),
     ("GET", "/api/cookies", "30/minute"),
     ("DELETE", "/api/cookies/{platform}", "10/minute"),
     ("POST", "/api/cookies/{platform}", "10/minute"),

@@ -2,10 +2,10 @@
 #
 # app/runtime/governor.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
-# Centralized resource governor for CPU detection, semaphore management,
-# backpressure control, and worker scaling. Designed for a small VPS under load.
+"""Resource governance for CPU detection, semaphores, backpressure and worker scaling."""
 
 import asyncio
 import contextlib
@@ -594,10 +594,14 @@ class Governor:
 
             if not self._memory_refreshing:
                 self._memory_refreshing = True
-                threading.Thread(
-                    target=self._refresh_memory_cache_background,
-                    daemon=True,
-                ).start()
+                try:
+                    threading.Thread(
+                        target=self._refresh_memory_cache_background,
+                        daemon=True,
+                    ).start()
+                except BaseException:
+                    self._memory_refreshing = False
+                    raise
 
             # Every caller gets the stale value while a refresh is in flight,
             # not just the one that started it - otherwise the callers arriving

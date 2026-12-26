@@ -2,6 +2,7 @@
 #
 # tests/test_csrf.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """CSRF protection: the double-submit token check, and the additive
@@ -172,6 +173,18 @@ class CrossSiteRejectionTests(WebAppTestCase):
             headers={"X-CSRF-Token": token, "Origin": "null"},
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_an_unparsable_origin_or_referer_is_rejected(self):
+        token = self._csrf()
+        for header in ("Origin", "Referer"):
+            for value in ("http://testserver:99999", "http://["):
+                with self.subTest(header=header, value=value):
+                    response = self.client.post(
+                        "/api/jobs/remove-all",
+                        json={},
+                        headers={"X-CSRF-Token": token, header: value},
+                    )
+                    self.assertEqual(response.status_code, 403)
 
     def test_no_signal_at_all_is_treated_as_same_origin(self):
         # Absence of Sec-Fetch-Site/Origin/Referer (e.g. an older client) is

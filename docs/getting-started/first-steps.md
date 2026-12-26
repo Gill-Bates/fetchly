@@ -12,8 +12,8 @@ enabled before credentials exist.
 
 | Field | Notes |
 |---|---|
-| Admin username | Normalized on save; stored in the `admin_username` setting |
-| Password | Hashed with PBKDF2-HMAC-SHA256; only the hash is stored |
+| Admin username | Letters, hyphens, and underscores |
+| Password | At least 8 characters; only a hash is stored |
 | Enable authentication | Becomes available once credentials are stored |
 
 Once enabled, every page and every API route requires a session. See
@@ -23,7 +23,7 @@ Once enabled, every page and every API route requires a session. See
 
 On the dashboard:
 
-1. **Paste a URL** from YouTube, TikTok, Instagram, or Facebook
+1. **Paste a URL** from YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Reddit, X, or Twitch, or a single track or show from SoundCloud, Mixcloud, or Bandcamp, or an Apple Podcasts episode
 2. fetchly resolves the **title, thumbnail, and duration** as a preview
 3. Choose the **type** and **quality**:
 
@@ -36,8 +36,8 @@ On the dashboard:
 
 4. Press **Download**
 
-The job is inserted as `queued` and picked up by a worker thread. Progress streams to
-the browser over Server-Sent Events — see [Job Dashboard](../features/jobs.md).
+The job starts as `queued` and runs as soon as a download worker is free. Its progress
+updates on its own — see [Job Dashboard](../features/jobs.md).
 
 !!! info "Duplicate detection"
     Submitting a URL that already has an active or completed job with the same type and
@@ -95,7 +95,7 @@ From a finished job you can:
 | Retention | `0` (unlimited) | Days before an expired job is removed entirely — files, history entry and share links; `0` keeps them forever |
 | Enable Job History | On | Whether new jobs appear in the dashboard's job history; applies to new jobs only |
 | Start Download after Processing | On | Whether a finished download starts automatically in the browser instead of waiting for a click; applies to new jobs only |
-| Video output format | H.264 (Recommended) | `H.264` guarantees H.264/AAC MP4; `Source` keeps the source codec and the highest resolution; `AV1` guarantees AV1 video but re-encodes slowly when the source is not already AV1 |
+| Video output format | H.264 (Recommended) | Choose Source, H.264/AAC MP4, H.265/AAC MP4, or AV1. See [Video Codecs & Output Format](../features/video-codecs.md) for compatibility. |
 | Show Watermark | Off | Burns the fetchly logo, plus the public hostname when set, into the bottom-right corner of every video |
 | Parallel fragments per download | `Automatic` | Parallel fragment downloads for DASH/HLS sources, sized from the host's CPU quota and free memory |
 | Share link max uses | `0` (unlimited) | How often a newly created share link may be redeemed |

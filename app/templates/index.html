@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}fetchly - next-gen Video Downloader{% endblock %}
+{% block title %}Dashboard - fetchly{% endblock %}
 
 {% block body_class %} app-root--dashboard{% endblock %}
 
@@ -27,14 +27,15 @@
     <div class="ui-card mb-4" id="submitCard">
         <div>
             <form id="submitForm" method="POST" action="/api/submit"
-                data-download-auto-start="{{ download_auto_start | default(true) | tojson | forceescape }}">
+                data-download-auto-start="{{ download_auto_start | default(true) | tojson | forceescape }}"
+                data-disabled-platforms="{{ disabled_platforms | default([]) | join(',') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token | e }}">
                 <div class="row g-3 align-items-end">
                     <div class="col-12">
-                        <label class="form-label fw-medium" for="urlInput">Paste a YouTube, TikTok, Instagram, or
-                            Facebook link</label>
-                        <input class="form-control form-control-lg ui-input" id="urlInput" name="url"
-                            placeholder="https://www.youtube.com/watch?v=..." required aria-describedby="formError">
+                        <label class="form-label fw-medium" for="urlInput">{% if platform_names_text %}Media URL{% else
+                            %}All platforms are disabled in Settings{% endif %}</label>
+                        <input class="form-control form-control-lg ui-input" id="urlInput" name="url" inputmode="url" autocapitalize="none" spellcheck="false"
+                            placeholder="https://..." required aria-describedby="formError">
 
                         <div class="video-preview-grid d-none" id="videoPreviewGrid">
                             <div id="thumbnailPreview" class="video-thumb"></div>
@@ -65,7 +66,7 @@
                             <option value="small">480p</option>
                         </select>
                     </div>
-                    <div class="col-12 col-md-3 d-flex align-items-end">
+                    <div class="col-12 col-md-6 d-flex align-items-end">
                         <button class="btn btn-primary btn-lg w-100" type="submit" id="submitBtn">
                             <span id="btnText">
                                 <span class="material-symbols-outlined" aria-hidden="true">download</span>
@@ -88,7 +89,7 @@
     <div class="mobile-job-history-option" id="mobileJobHistoryOption">
         <div class="form-check form-switch d-flex align-items-center justify-content-between w-100 m-0">
             <label class="form-check-label" for="showJobHistoryToggle">Show Job History</label>
-            <input class="form-check-input ms-3" type="checkbox" id="showJobHistoryToggle" aria-controls="jobsCard">
+            <input class="form-check-input ms-3" type="checkbox" role="switch" id="showJobHistoryToggle" aria-controls="jobsCard">
         </div>
     </div>
 
@@ -137,7 +138,7 @@
                         <tbody id="jobsTbody"></tbody>
                     </table>
                 </div>
-                <div id="jobsMobileList" class="jobs-mobile-list" aria-label="Jobs"></div>
+                <div id="jobsMobileList" class="jobs-mobile-list" role="region" aria-label="Jobs"></div>
                 <div id="jobsSentinel" aria-hidden="true"></div>
             </div>
             <script id="jobsBootstrapData" type="application/json">{{ jobs | tojson }}</script>
@@ -151,10 +152,10 @@
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="trimModalLabel">
+                <h2 class="modal-title h5" id="trimModalLabel">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">content_cut</span>
                     Trim Audio
-                </h5>
+                </h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close dialog"></button>
             </div>
             <div class="modal-body d-flex flex-column gap-3">
@@ -222,7 +223,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content detail-modal">
             <div class="modal-header">
-                <h5 class="modal-title" id="detailModalLabel">Download details</h5>
+                <h2 class="modal-title h5" id="detailModalLabel">Download details</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close dialog"></button>
             </div>
             <div class="modal-body detail-modal__body">
@@ -234,9 +235,9 @@
                         </div>
                     </div>
                     <div class="detail-hero__content">
-                        <h2 class="detail-title" id="mTitle">–</h2>
+                        <h3 class="detail-title" id="mTitle">–</h3>
                         <p class="detail-meta-line" id="mMetaLine">–</p>
-                        <div class="detail-core-row" aria-label="Download format">
+                        <div class="detail-core-row" role="group" aria-label="Download format">
                             <span class="detail-chip detail-chip--muted" id="mType">–</span>
                             <span class="detail-chip detail-chip--muted" id="mQuality">–</span>
                             <span class="detail-chip detail-chip--muted" id="mDuration">–</span>
@@ -328,10 +329,10 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="duplicateJobModalLabel">
+                <h2 class="modal-title h5" id="duplicateJobModalLabel">
                     <span class="material-symbols-outlined icon-inline" aria-hidden="true">info</span>
                     Download already processed
-                </h5>
+                </h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close dialog"></button>
             </div>
             <div class="modal-body">

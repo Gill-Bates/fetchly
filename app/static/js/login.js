@@ -1,6 +1,7 @@
 //
 // app/static/js/login.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -11,7 +12,7 @@
  */
 
 import { reportError, reportWarning } from "./errors.js";
-import { isSafeSameOriginRedirect } from "./utils.js";
+import { getCsrfToken, isSafeSameOriginRedirect } from "./utils.js";
 
 let iosKeyboardController = null;
 
@@ -23,7 +24,7 @@ function initLogin() {
     const usernameIn = document.getElementById("username");
     const passwordIn = document.getElementById("password");
     const honeypotIn = document.getElementById("hp-field");
-    const captchaTokenIn = document.getElementById("captcha-token");
+    const proofIn = document.getElementById("form-proof");
     const messageEl = document.getElementById("login-message");
     const messageText = document.getElementById("message-text");
 
@@ -32,9 +33,7 @@ function initLogin() {
     }
 
     function csrfToken() {
-        const token = document.querySelector('input[name="csrf_token"]')?.value
-            || document.querySelector('meta[name="csrf-token"]')?.content
-            || "";
+        const token = getCsrfToken();
         if (!token) {
             reportError(new Error("CSRF token missing"), {
                 module: "login",
@@ -148,8 +147,8 @@ function initLogin() {
                 body: JSON.stringify({
                     username,
                     password,
-                    honeypot: honeypotIn ? honeypotIn.value : "",
-                    captcha_token: captchaTokenIn ? captchaTokenIn.value : "",
+                    contact_reference: honeypotIn ? honeypotIn.value : "",
+                    form_proof: proofIn ? proofIn.value : "",
                 }),
                 signal: controller.signal,
             });
@@ -174,6 +173,7 @@ function initLogin() {
             }
 
             if (response.status === 401) {
+                clearSensitiveInput();
                 setFieldInvalid(passwordIn, true);
                 setMessage("Invalid username or password.", "error");
                 focusAfterSubmit = passwordIn;
@@ -199,6 +199,7 @@ function initLogin() {
             }
 
             if (data.ok === false) {
+                clearSensitiveInput();
                 setFieldInvalid(passwordIn, true);
                 setMessage("Invalid username or password.", "error");
                 focusAfterSubmit = passwordIn;
@@ -226,7 +227,6 @@ function initLogin() {
             window.clearTimeout(timeoutId);
 
             if (!success) {
-                if (passwordIn) passwordIn.value = "";
                 resetSubmitState();
                 focusAfterSubmit?.focus();
             }

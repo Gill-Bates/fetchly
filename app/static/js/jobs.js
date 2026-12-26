@@ -1,16 +1,17 @@
 //
 // app/static/js/jobs.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
  * @module jobs
  *
- * The jobs collection DOM: a desktop table and a mobile feed rendered in
- * parallel from one in-memory job list.
+ * The jobs collection DOM: a desktop table and a mobile feed maintained from
+ * one in-memory job list.
  */
 
-import { CONFIG, PROGRESS_STATUSES, TERMINAL_STATUSES } from "./config.js";
+import { AUDIO_TYPE, CONFIG, PROGRESS_STATUSES, TERMINAL_STATUSES } from "./config.js";
 import { reportError } from "./errors.js";
 import {
     createStatusElement,
@@ -32,10 +33,6 @@ const FALLBACK_JOBS_TABLE_COLUMN_COUNT = 5;
 // search/status filter placeholder main.js mounts.
 const EMPTY_STATE_SELECTOR = "#emptyRow, #jobsEmptyState, #jobsFilterEmptyRow, #jobsFilterEmptyState";
 const HARD_MAX_ROWS = CONFIG.MAX_ROWS * 2;
-
-const JOB_TYPE = Object.freeze({
-    AUDIO: "audio",
-});
 
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
     day: "2-digit",
@@ -102,7 +99,7 @@ function getTitleText(job) {
 }
 
 function getQualityLabel(job) {
-    if (job?.type === JOB_TYPE.AUDIO) {
+    if (job?.type === AUDIO_TYPE) {
         // Audio is always best-quality; there is no tier worth naming.
         return EMPTY_VALUE;
     }
@@ -164,14 +161,7 @@ export function formatCreatedText(isoOrFormatted) {
         return text;
     }
 
-    return `${dt.toLocaleDateString(undefined, {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    })} ${dt.toLocaleTimeString(undefined, {
-        hour: "2-digit",
-        minute: "2-digit",
-    })}`;
+    return `${DATE_FORMATTER.format(dt)} ${TIME_FORMATTER.format(dt)}`;
 }
 
 function normalizeNumberField(value) {
@@ -613,12 +603,13 @@ function renderJobActions(job, { mobile = false } = {}) {
     return container;
 }
 
+function isDoneStatus(status) {
+    return status === "done" || status === "analysis_done";
+}
+
 /** @param {HTMLElement} element @param {string} status */
 function applyRowStatusClasses(element, status) {
-    element.classList.toggle(
-        "row-done",
-        status === "done" || status === "analysis_done",
-    );
+    element.classList.toggle("row-done", isDoneStatus(status));
     element.classList.toggle("row-error", status === "error");
     element.classList.toggle("row-cancelled", status === "cancelled");
     element.classList.toggle("row-pending", status !== "" && !TERMINAL_STATUSES.has(String(status || "")));
@@ -752,6 +743,9 @@ function buildMobileJob(job) {
     const actionWrap = document.createElement("div");
     actionWrap.className = "job-item__primary-action";
     actionWrap.dataset.label = "Action";
+    const action = resolveJobAction(job);
+    actionWrap.dataset.actionCategory = action.category;
+    actionWrap.dataset.actionKey = action.actionKey;
     actionWrap.append(createPrimaryActionButton(job));
 
     article.append(body, actionWrap);
@@ -823,9 +817,6 @@ function patchDesktopJobNode(row, job) {
         const nextAction = resolveJobAction(job);
         if (actionsCell.dataset.actionKey !== nextAction.actionKey) {
             actionsCell.replaceWith(renderJobActions(job));
-        } else {
-            actionsCell.dataset.actionCategory = nextAction.category;
-            actionsCell.dataset.actionKey = nextAction.actionKey;
         }
     }
 }
@@ -875,9 +866,6 @@ function patchMobileJobNode(article, job) {
             actionWrap.dataset.actionCategory = nextAction.category;
             actionWrap.dataset.actionKey = nextAction.actionKey;
             actionWrap.replaceChildren(createPrimaryActionButton(job));
-        } else {
-            actionWrap.dataset.actionCategory = nextAction.category;
-            actionWrap.dataset.actionKey = nextAction.actionKey;
         }
     }
 }
@@ -1097,7 +1085,7 @@ export function applyStoredJobTitleFilter(query, statusFilter = "all") {
         const searchableText = [getTitleText(job), job?.url || ""].join(" ").toLowerCase();
         const status = String(job?.status || "").toLowerCase();
         const matchesStatus = normalizedStatusFilter === "all"
-            || (normalizedStatusFilter === "done" && (status === "done" || status === "analysis_done"))
+            || (normalizedStatusFilter === "done" && isDoneStatus(status))
             || (normalizedStatusFilter === "error" && status === "error");
         const matchesQuery = normalizedQuery === "" || searchableText.includes(normalizedQuery);
         const shouldHide = !(matchesStatus && matchesQuery);
@@ -1150,18 +1138,12 @@ function dispatchLoadError(error) {
     window.dispatchEvent(new CustomEvent("jobs-load-error", { detail }));
 }
 
-function syncViewMode(force = false) {
-    const nextMobileView = mediaQuery?.matches ?? false;
-    if (!force && state.mobileView === nextMobileView) {
-        return false;
-    }
-
-    state.mobileView = nextMobileView;
+function syncViewMode() {
+    state.mobileView = mediaQuery?.matches ?? false;
     syncSurfaceVisibility();
     window.dispatchEvent(new CustomEvent("jobs-layout-change", {
         detail: { mobile: state.mobileView },
     }));
-    return true;
 }
 
 /**
@@ -1234,6 +1216,9 @@ export function prependJob(job) {
     }
 
     const jobsBeforePrepend = state.jobs.length;
+    // Only a row at the top of the server's list shifts the next page; counting an older one skips a job.
+    const isNewest = jobsBeforePrepend === 0
+        || String(job.created_at ?? "") >= String(state.jobs[0].created_at ?? "");
     const existingIndex = state.jobs.findIndex((item) => getJobId(item) === jobId);
     const existed = existingIndex !== -1;
     if (existed) {
@@ -1246,7 +1231,7 @@ export function prependJob(job) {
     trimJobs();
     prependRenderedJob(job);
 
-    if (!existed && (state.preserveHistory || jobsBeforePrepend < CONFIG.MAX_ROWS)) {
+    if (!existed && isNewest && (state.preserveHistory || jobsBeforePrepend < CONFIG.MAX_ROWS)) {
         state.nextOffset += 1;
     }
 }
@@ -1265,16 +1250,6 @@ export function upsertJobSnapshot(job) {
 
     prependJob(job);
     return getStoredJob(jobId);
-}
-
-/**
- * Resets pagination state so scroll-loading restarts from the beginning.
- * Call this after a full reload or filter change.
- */
-export function resetPagingState() {
-    state.done = false;
-    state.preserveHistory = false;
-    state.nextOffset = 0;
 }
 
 /**
@@ -1306,7 +1281,7 @@ export async function loadMore(fetchFn) {
         }
 
         state.preserveHistory = true;
-        state.nextOffset = currentOffset + jobs.length;
+        state.nextOffset += jobs.length;
 
         const previousLength = state.jobs.length;
         let didAppend = false;
@@ -1354,15 +1329,11 @@ function init() {
     state.nextOffset = state.jobs.length;
     trimJobs();
     renderActiveJobs();
-    syncViewMode(true);
+    syncViewMode();
 
-    mediaQuery?.addEventListener("change", () => {
-        syncViewMode(true);
-    });
+    mediaQuery?.addEventListener("change", syncViewMode);
 
     state.initialized = true;
-    window.removeEventListener("jobs-reload", resetPagingState);
-    window.addEventListener("jobs-reload", resetPagingState);
 }
 
 if (document.readyState === "loading") {

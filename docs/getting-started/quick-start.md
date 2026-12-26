@@ -13,7 +13,7 @@ Get fetchly running in under five minutes with Docker.
 
 ## 1. Generate a secret key
 
-`FETCHLY_SECRET_KEY` signs the session cookie and the invisible anti-bot token.
+`FETCHLY_SECRET_KEY` signs the session cookie and the invisible anti-bot token. It must be at least 16 bytes long; a shorter key stops startup.
 fetchly refuses to start without it.
 
 ```bash
@@ -25,7 +25,14 @@ export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
     Store it somewhere durable — an `.env` file next to your Compose file, or your
     secret manager.
 
-## 2. Start the container
+## 2. Create the data directory and start the container
+
+The container runs as UID 1000 and does not change file ownership. Create the data
+directory for it first, or the container exits with a permission error:
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data
+```
 
 === "docker run"
 
@@ -51,7 +58,7 @@ export FETCHLY_SECRET_KEY="$(openssl rand -base64 32)"
         ports:
           - "127.0.0.1:8000:8000"
         environment:
-          FETCHLY_SECRET_KEY: ${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}
+          FETCHLY_SECRET_KEY: "${FETCHLY_SECRET_KEY:?generate with: openssl rand -base64 32}"
         volumes:
           - ./data:/app/data
     ```

@@ -2,6 +2,7 @@
 #
 # app/routes/api.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Core API routes for jobs, settings, and info."""
@@ -9,6 +10,7 @@
 import asyncio
 import hashlib
 import logging
+import math
 import re
 import subprocess
 import tempfile
@@ -19,15 +21,17 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 from urllib.parse import quote
 from weakref import WeakKeyDictionary
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from gillbates_speedtest import SpeedtestBusyError, SpeedtestCooldownError
 
 from ..audio.cluster import cluster_bpms
 from ..auth.credentials import normalize_admin_username, validate_admin_password
 from ..auth.rate_limit import get_rate_limit_ip, rate_limit
 from ..auth.session import delete_session_cookie, refresh_session_settings_cache
 from ..integrations.lalal.policy import cached_minutes_left
+from ..runtime import speedtest
 from ..runtime.governor import governor
 from ..utils.boolean import parse_bool_text
 from ..utils.changelog import get_changelog_html
@@ -54,9 +58,9 @@ from ..utils.db import (
     set_settings_and_bump_session_version,
     to_iso_utc,
     update_job,
-    update_job_if_status,
     utc_timestamp,
 )
+from ..utils.duration import round_seconds
 from ..utils.fs import (
     get_data_dir,
     get_json_body,
@@ -67,17 +71,27 @@ from ..utils.fs import (
 from ..utils.geoip import build_requester_info
 from ..utils.host_stats import get_host_stats
 from ..utils.housekeeping import cleanup_job_directory
+from ..utils.media_info import (
+    AuthRequiredError,
+    derive_media_types,
+    empty_info_payload,
+    extract_video_meta_async,
+    load_video_info_async,
+)
 from ..utils.platform import (
     PLATFORM_COOKIE_FILENAMES,
     detect_platform,
     validate_media_url,
 )
+from ..utils.platform_registry import PLATFORMS, get_platform, platform_names_text
+from ..utils.platform_state import disabled_platform_ids, disabled_platform_message, enabled_platforms
 from ..utils.public_url import normalize_public_hostname
 from ..utils.template_filters import is_lalala_configured, public_settings
 from ..utils.updates import RefreshCooldownError, get_update_status
 from ..utils.version import (
     get_ffmpeg_version,
     get_js_runtime_version,
+    get_librespeed_version,
     get_version,
     get_wavesurfer_version,
     get_ytdlp_ejs_version,
@@ -92,20 +106,16 @@ from ..utils.watermark_logo import (
     remove_custom_logo,
     store_custom_logo,
 )
-from ..utils.youtube import (
-    AuthRequiredError,
-    empty_info_payload,
-    extract_video_meta_async,
-    load_video_info_async,
-    normalize_info_url,
-)
+from ..utils.youtube import normalize_info_url
+from ..utils.ytdlp import LivestreamError, source_args
 from ..workers.worker import (
+    JobStillActiveError,
     auth_required_message,
-    clear_cancellation,
     cookies_configured_for,
     get_job_queue,
     get_progress_snapshot,
     is_job_active,
+    requeue_job_if_status,
     submit_download,
 )
 from ..workers.worker import cancel_job as cancel_worker_job
@@ -353,17 +363,21 @@ async def index(request: Request) -> Response:
     settings = await asyncio.to_thread(get_settings, include_secrets=True)
     lalal_enabled = is_lalala_configured(settings)
     lalal_duration_guard = bool(settings.get("lalalaai_duration_guard", True))
+    disabled = disabled_platform_ids(settings["disabled_platforms"])
     return templates.TemplateResponse(
         request=request,
         name="index.html",
         context={
             "jobs": jobs,
+            "disabled_platforms": sorted(disabled),
+            "platform_names_text": platform_names_text(enabled_platforms(disabled)),
             "active_jobs": active_jobs,
             "stats": stats,
             "lalal_enabled": lalal_enabled,
             "lalal_duration_guard": lalal_duration_guard,
             "auth_enabled": bool(settings.get("enable_authentication", False)),
             "download_auto_start": bool(settings.get("download_auto_start", True)),
+            "embed_video_metadata": bool(settings.get("embed_video_metadata", True)),
             "csrf_token": get_csrf_token(request),
         },
     )
@@ -383,6 +397,7 @@ async def settings_page(request: Request) -> Response:
     ytdlp_ejs_version = get_ytdlp_ejs_version()
     js_runtime_version = await asyncio.to_thread(get_js_runtime_version)
     ffmpeg_version = await asyncio.to_thread(get_ffmpeg_version)
+    librespeed_version = await asyncio.to_thread(get_librespeed_version)
     wavesurfer_version = get_wavesurfer_version()
     changelog_html = await asyncio.to_thread(get_changelog_html)
     # Reads internal settings itself; this page's snapshot excludes the hash.
@@ -409,15 +424,39 @@ async def settings_page(request: Request) -> Response:
             "ytdlp_ejs_version": ytdlp_ejs_version,
             "js_runtime_version": js_runtime_version,
             "ffmpeg_version": ffmpeg_version,
+            "librespeed_version": librespeed_version,
             "wavesurfer_version": wavesurfer_version,
             "changelog_html": changelog_html,
+            "speedtest_allowed": speedtest.speedtest_allowed(),
             "admin_username": str(settings.get("admin_username", "") or ""),
             "has_admin_credentials": credentials_present,
             "auth_enabled": bool(settings.get("enable_authentication", False)),
             "cookie_statuses": cookie_statuses,
+            "platforms": PLATFORMS,
+            "disabled_platforms": sorted(disabled_platform_ids(settings["disabled_platforms"])),
             "csrf_token": get_csrf_token(request),
         },
     )
+
+
+@router.post("/api/speedtest/run", status_code=202, dependencies=[Depends(rate_limit("5/minute"))])
+async def api_run_speedtest(_user: str = Depends(require_user)) -> dict[str, bool]:
+    """Start a measurement now; progress arrives on /api/speedtest/events."""
+    if not speedtest.speedtest_allowed():
+        raise HTTPException(status_code=409, detail="Speedtest is disabled by SPEEDTEST_ENABLED")
+    try:
+        await speedtest.start_manual_run()
+    except speedtest.DownloadsActiveError:
+        raise HTTPException(status_code=409, detail="A download or speedtest is already running") from None
+    except SpeedtestBusyError:
+        raise HTTPException(status_code=409, detail="Speedtest already in progress") from None
+    except SpeedtestCooldownError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(max(1, math.ceil(exc.remaining_seconds)))},
+        ) from None
+    return {"started": True}
 
 
 @router.get("/api/updates", dependencies=[Depends(rate_limit("30/minute"))])
@@ -504,7 +543,7 @@ async def _tiktok_oembed_thumbnail(url: str) -> str | None:
     """Fetch thumbnail from TikTok oEmbed API (no cookies/yt-dlp needed)."""
     oembed_url = f"https://www.tiktok.com/oembed?url={quote(url, safe='')}"
     try:
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=False) as client:
+        async with httpx2.AsyncClient(timeout=6.0, follow_redirects=False) as client:
             resp = await client.get(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
         if resp.status_code != 200:
             return None
@@ -522,8 +561,12 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
 
     platform = detect_platform(url)
+    source = get_platform(platform)
+    audio_only = source is not None and source.audio_only
+    media_types = list(source.media_types if source else ("video", "audio"))
     try:
         info_url = normalize_info_url(url)
         info = await asyncio.wait_for(load_video_info_async(info_url), timeout=20.0)
@@ -537,8 +580,9 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
                     payload["thumbnail"] = thumb
                     payload["platform"] = platform
                     payload["unavailable"] = False
+                    payload["media_types"] = media_types
                     return payload
-            return empty_info_payload()
+            return {**empty_info_payload(), "media_types": media_types}
 
         title = str(info.get("title") or "").strip()
         channel = str(info.get("channel") or "").strip()
@@ -563,6 +607,8 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
             height = fmt.get("height")
             abr = fmt.get("abr")
 
+            if audio_only and vcodec and vcodec != "none":
+                continue
             if vcodec and vcodec != "none":
                 label = f"{height}p" if height else "video"
             elif acodec and acodec != "none":
@@ -588,10 +634,11 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
             "title": title or None,
             "channel": channel or None,
             "uploader": uploader or None,
-            "duration": duration if isinstance(duration, int) else None,
-            "view_count": views if isinstance(views, int) else None,
+            "duration": round_seconds(duration),
+            "view_count": views if isinstance(views, int) and not isinstance(views, bool) else None,
             "thumbnail": thumbnail or None,
             "platform": platform,
+            "media_types": media_types if audio_only else list(derive_media_types(raw_formats) or media_types),
             "formats": formats[:20],
             "formats_total": len(formats),
             "formats_truncated": len(formats) > 20,
@@ -602,37 +649,34 @@ async def api_info(url: str, _user: str = Depends(require_user)) -> dict[str, An
         logger.info("Video info needs authentication for URL %s", url)
         payload: dict[str, Any] = dict(empty_info_payload())
         payload["platform"] = platform
+        payload["media_types"] = media_types
         payload["reason"] = "login_required"
         payload["private"] = True
         payload["cookies_configured"] = await asyncio.to_thread(cookies_configured_for, url)
         payload["message"] = await asyncio.to_thread(auth_required_message, url, str(exc))
         return payload
+    except LivestreamError as exc:
+        logger.info("Video info refused a livestream for URL %s", url)
+        return {
+            **empty_info_payload(),
+            "platform": platform,
+            "media_types": media_types,
+            "reason": "livestream",
+            "message": str(exc),
+        }
     except TimeoutError:
         logger.warning("Video info extraction timed out for URL %s", url)
-        return empty_info_payload()
+        return {**empty_info_payload(), "media_types": media_types}
     except OSError as exc:
         logger.exception("System error during video info extraction for URL %s", url)
         raise HTTPException(status_code=503, detail="Metadata extraction temporarily unavailable") from exc
     except Exception as exc:
         logger.warning("Video info extraction failed for URL %s: %s", url, exc, exc_info=True)
-        return empty_info_payload()
+        return {**empty_info_payload(), "media_types": media_types}
 
 
 _THUMBNAIL_ALLOWED_SUFFIXES: frozenset[str] = frozenset(
-    {
-        # TikTok CDN domains
-        ".tiktokcdn.com",
-        ".tiktokcdn-us.com",
-        ".ttwstatic.com",
-        ".tiktokv.com",
-        ".byteimg.com",
-        ".ibyteimg.com",
-        ".muscdn.com",
-        # Instagram / Facebook CDN domains
-        ".cdninstagram.com",
-        ".fbcdn.net",
-        ".facebook.com",
-    }
+    suffix.lstrip(".") for platform in PLATFORMS for suffix in platform.thumbnail_host_suffixes
 )
 _THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024  # 2 MiB
 _THUMBNAIL_ALLOWED_TYPES: frozenset[str] = frozenset(
@@ -667,16 +711,16 @@ def _thumbnail_signature_matches(data: bytes, content_type: str) -> bool:
 def _is_allowed_thumbnail_url(url: str) -> bool:
     """Allowlist check for outbound thumbnail fetches.
 
-    Parsed with httpx.URL - the same parser the request uses - so the validated
+    Parsed with httpx2.URL - the same parser the request uses - so the validated
     host is exactly the contacted host (urlparse disagrees on enough edge cases
     to open a gap).
     """
     try:
-        parsed = httpx.URL(url)
+        parsed = httpx2.URL(url)
         if parsed.scheme != "https":
             return False
         host = (parsed.host or "").lower()
-        return any(host == s.lstrip(".") or host.endswith(s) for s in _THUMBNAIL_ALLOWED_SUFFIXES)
+        return any(host == suffix or host.endswith(f".{suffix}") for suffix in _THUMBNAIL_ALLOWED_SUFFIXES)
     except Exception:  # noqa: BLE001 - any parse failure means the URL is not allowed
         return False
 
@@ -685,20 +729,10 @@ def _thumb_cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
-def _resolve_cookie_file(platform: str) -> Path | None:
-    filename = PLATFORM_COOKIE_FILENAMES.get(platform)
-    if not filename:
-        return None
-
-    return default_cookie_file(filename)
-
-
 def _cookie_hint_for_url(url: str) -> str | None:
     platform = detect_platform(url)
-    if platform not in PLATFORM_COOKIE_FILENAMES:
-        return None
-    cookie_path = _resolve_cookie_file(platform)
-    if cookie_path and not cookie_path.is_file():
+    filename = PLATFORM_COOKIE_FILENAMES.get(platform or "")
+    if filename and not default_cookie_file(filename).is_file():
         return f"{platform}_cookies_missing"
     return None
 
@@ -758,7 +792,7 @@ async def _fetch_thumbnail_payload(url: str) -> tuple[bytes, str]:
 
     try:
         async with (
-            httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client,
+            httpx2.AsyncClient(timeout=8.0, follow_redirects=False) as client,
             client.stream("GET", url, headers={"User-Agent": "fetchly"}) as resp,
         ):
             if 300 <= resp.status_code < 400:
@@ -786,7 +820,7 @@ async def _fetch_thumbnail_payload(url: str) -> tuple[bytes, str]:
                 if len(data) + len(chunk) > _THUMBNAIL_MAX_BYTES:
                     raise HTTPException(status_code=502, detail="Thumbnail too large")
                 data.extend(chunk)
-    except httpx.RequestError as exc:
+    except httpx2.RequestError as exc:
         logger.warning("Thumbnail fetch failed for %s: %s", url, exc)
         raise HTTPException(status_code=502, detail="Thumbnail unavailable") from exc
     if not data:
@@ -816,8 +850,7 @@ def _extract_thumbnail_with_ytdlp(url: str) -> tuple[bytes, str] | None:
             *cookie_args_for_url(url),
             "-o",
             out_template,
-            "--",
-            url,
+            *source_args(url),
         ]
 
         try:
@@ -847,9 +880,10 @@ def _extract_thumbnail_with_ytdlp(url: str) -> tuple[bytes, str] | None:
         except OSError:
             return None
 
-        if not data:
+        content_type = _content_type_from_suffix(thumb_path.suffix)
+        if not data or not _thumbnail_signature_matches(data, content_type):
             return None
-        return data, _content_type_from_suffix(thumb_path.suffix)
+        return data, content_type
 
 
 async def _extract_thumbnail_bounded(info_url: str) -> tuple[bytes, str] | None:
@@ -888,6 +922,7 @@ async def api_thumbnail_resolve(
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
 
     info_url = normalize_info_url(url)
     cache_key = _thumb_cache_key(info_url)
@@ -1101,9 +1136,17 @@ async def api_set_settings(
     settings_to_update: dict[str, Any] = {}
     credentials_changed = False
 
+    if "disabled_platforms" in payload:
+        ids = payload["disabled_platforms"]
+        if not isinstance(ids, list) or not all(isinstance(i, str) and get_platform(i) for i in ids):
+            raise HTTPException(status_code=400, detail="disabled_platforms must be a list of platform ids")
+        settings_to_update["disabled_platforms"] = ",".join(ids)
+
     _stage_bool_setting(payload, settings_to_update, "enable_job_history")
 
     _stage_bool_setting(payload, settings_to_update, "download_auto_start")
+    _stage_bool_setting(payload, settings_to_update, "embed_video_metadata")
+    _stage_bool_setting(payload, settings_to_update, "speedtest_enabled")
 
     for key, (min_value, max_value) in SETTING_INT_BOUNDS.items():
         if key in payload:
@@ -1187,6 +1230,10 @@ async def api_set_settings(
                 refresh_session_settings_cache,
                 session_version_floor=session_version_floor,
             )
+            if "speedtest_enabled" in settings_to_update and _parse_bool(
+                settings_to_update["speedtest_enabled"], "speedtest_enabled"
+            ) != current_settings.get("speedtest_enabled"):
+                speedtest.reschedule()
 
         auth_is_enabled = want_authentication if want_authentication is not None else auth_was_enabled
         # Only bounce to the login page when there is actually a login to
@@ -1225,6 +1272,12 @@ async def _reject_queue_overflow(job_id: str, stage: str) -> NoReturn:
     except Exception:
         logger.exception("Failed to mark job %s as errored after %s queue overflow", job_id, stage)
     raise HTTPException(status_code=503, detail=_QUEUE_FULL_DETAIL)
+
+
+async def _require_enabled_platform(url: str) -> None:
+    message = await asyncio.to_thread(disabled_platform_message, url)
+    if message:
+        raise HTTPException(status_code=400, detail=message)
 
 
 async def _require_job_headroom() -> None:
@@ -1279,6 +1332,14 @@ async def api_submit(
     is_valid, error_msg = validate_media_url(url)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
+    await _require_enabled_platform(url)
+
+    source = get_platform(detect_platform(url))
+    if source is not None and source.audio_only:
+        if media_type != "audio":
+            raise HTTPException(status_code=400, detail=f"{source.name} offers audio only.")
+        if quality_value != "max":
+            raise HTTPException(status_code=400, detail=f"{source.name} audio is only available in original quality.")
 
     clean_url = url.strip()
 
@@ -1361,9 +1422,9 @@ async def cancel_job(
         raise HTTPException(status_code=400, detail=f"Cannot cancel job with status: {status}")
 
     cancelled = await asyncio.to_thread(
-        update_job_if_status,
+        cancel_worker_job,
         job_id_str,
-        CANCELLABLE_JOB_STATUSES,
+        expected_statuses=CANCELLABLE_JOB_STATUSES,
         status="cancelled",
         message="Cancelled by user",
         finished_at=utc_timestamp(),
@@ -1372,9 +1433,6 @@ async def cancel_job(
     if not cancelled:
         raise HTTPException(status_code=409, detail="Job state changed before cancellation")
 
-    # Terminates the job's subprocess with a SIGTERM/SIGKILL grace period, so it
-    # blocks for up to ~2s - off the event loop, like every other call here.
-    await asyncio.to_thread(cancel_worker_job, job_id_str)
     logger.info("Cancellation requested for job %s (status: %s)", job_id_str, status)
 
     job = await asyncio.to_thread(get_job, job_id_str)
@@ -1417,31 +1475,33 @@ async def retry_job(
             detail="Job is still being processed by a worker; try again shortly",
         )
 
+    await _require_enabled_platform(str(job["url"]))
     await _require_job_headroom()
 
-    requeued = await asyncio.to_thread(
-        update_job_if_status,
-        job_id_str,
-        (status,),
-        status="queued",
-        message="",
-        filename=None,
-        finished_at=None,
-        filesize_bytes=None,
-        duration_seconds=None,
-        codec=None,
-        bitrate_kbps=None,
-        bpm=None,
-        bpm_confidence=None,
-        audio_hash=None,
-        lalal_split_done=0,
-    )
+    try:
+        requeued = await asyncio.to_thread(
+            requeue_job_if_status,
+            job_id_str,
+            (status,),
+            status="queued",
+            message="",
+            filename=None,
+            finished_at=None,
+            filesize_bytes=None,
+            duration_seconds=None,
+            codec=None,
+            bitrate_kbps=None,
+            bpm=None,
+            bpm_confidence=None,
+            audio_hash=None,
+            lalal_split_done=0,
+        )
+    except JobStillActiveError as exc:
+        raise HTTPException(
+            status_code=409, detail="Job is still being processed by a worker; try again shortly"
+        ) from exc
     if not requeued:
         raise HTTPException(status_code=409, detail="Job state changed before retry")
-
-    # A job cancelled while queued still carries its in-memory cancel marker
-    # (and maybe its queue entry); both would cancel the retry again.
-    clear_cancellation(job_id_str)
 
     if not submit_download((job_id_str, str(job["url"]), str(job["type"]), str(job["quality"]))):
         await _reject_queue_overflow(job_id_str, "retry")

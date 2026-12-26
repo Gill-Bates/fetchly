@@ -2,9 +2,10 @@
 #
 # tests/test_output_modes.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
-"""The three output modes and the one pass that delivers them.
+"""The output modes and the one pass that delivers them.
 
 "source" passes the download through untouched, "universal" guarantees
 H.264/AAC in MP4 and "av1" guarantees AV1 video. Both promises are meant to
@@ -103,7 +104,12 @@ class TargetVideoCodecTests(unittest.TestCase):
     def test_the_worker_and_the_database_agree_on_the_vocabulary(self):
         self.assertEqual(
             set(DOWNLOAD_OUTPUT_MODES),
-            {worker._OUTPUT_MODE_SOURCE, worker._OUTPUT_MODE_UNIVERSAL, worker._OUTPUT_MODE_AV1},
+            {
+                worker._OUTPUT_MODE_SOURCE,
+                worker._OUTPUT_MODE_UNIVERSAL,
+                worker._OUTPUT_MODE_HEVC,
+                worker._OUTPUT_MODE_AV1,
+            },
         )
 
 
@@ -111,11 +117,40 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
     def _cmd(self, *, mode: str, quality: str = "max") -> list[str]:
         with patch.object(worker, "_download_tuning", return_value=(3, mode)):
             return worker._build_ytdlp_cmd(
-                "https://example.com/watch?v=x",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "/tmp/out.%(ext)s",
                 media_type="video",
                 quality=quality,
             )
+
+    def _embed_cmd(self, *, embed: bool, quality: str = "max", media_type: str = "video", **kwargs) -> list[str]:
+        with patch.object(worker, "_download_tuning", return_value=(3, "universal")):
+            return worker._build_ytdlp_cmd(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "/tmp/out.%(ext)s",
+                media_type=media_type,
+                quality=quality,
+                embed_metadata=embed,
+                **kwargs,
+            )
+
+    def test_video_embeds_metadata_only_when_the_setting_is_on(self):
+        for quality in ("max", "720"):
+            self.assertIn("--embed-metadata", self._embed_cmd(embed=True, quality=quality))
+            self.assertNotIn("--embed-metadata", self._embed_cmd(embed=False, quality=quality))
+
+    def test_audio_only_platform_keeps_embedding_regardless_of_the_setting(self):
+        cmd = worker._build_ytdlp_cmd(
+            "https://soundcloud.com/artist/track",
+            "/tmp/out.%(ext)s",
+            media_type="audio",
+            quality="max",
+            lossless_audio=True,
+            concurrent_fragments=3,
+            output_mode="universal",
+            embed_metadata=False,
+        )
+        self.assertIn("--embed-metadata", cmd)
 
     def test_universal_is_kept_by_sorting_not_by_re_encoding(self):
         cmd = self._cmd(mode="universal")
@@ -132,6 +167,12 @@ class MaxQualityFormatSelectionTests(unittest.TestCase):
         # AV1 is at home in .webm and .mkv too, so yt-dlp keeps its own choice.
         self.assertNotIn("--merge-output-format", cmd)
         self.assertNotIn("--remux-video", cmd)
+
+    def test_hevc_prefers_a_matching_rendition_before_resolution(self):
+        cmd = self._cmd(mode="hevc")
+        sort = cmd[cmd.index("-S") + 1]
+        self.assertLess(sort.index("vcodec:h265"), sort.index("res"))
+        self.assertIn("acodec:aac", sort)
 
     def test_source_forces_nothing_at_all(self):
         cmd = self._cmd(mode="source")
@@ -156,7 +197,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
     def setUp(self):
         self.badge = VideoWatermark(path=Path("/tmp/badge.png"), width=179, height=67, margin=18)
 
-    def _run(self, *, mode, watermark, codecs, suffix=".mp4", failure=None):
+    def _run(self, *, mode, watermark, codecs, suffix=".mp4", video_tag="", failure=None):
         """Return the ffmpeg argv the finalize step would run, or None."""
         video = Path(f"/tmp/job/Title (maxQuality){suffix}")
         captured: list[list[str]] = []
@@ -176,7 +217,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
             ),
             patch.object(worker, "_probe_video_size", return_value=(1920, 1080)),
             patch.object(worker, "_resolve_watermark", return_value=self.badge if watermark else None),
-            patch.object(worker, "_stream_codecs", return_value=codecs),
+            patch.object(worker, "_stream_format", return_value=(*codecs, video_tag)),
             patch.object(worker, "_probe_media", return_value=("h264", 3000, 120.0)),
             patch.object(worker, "_transition_worker_status"),
             patch.object(worker, "_run_ffmpeg_transcode", side_effect=fake_transcode),
@@ -229,6 +270,52 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-c:v") + 1], "libx264")
         self.assertTrue(cmd[-1].endswith(".mp4"))
 
+    def test_finalize_command_carries_the_keep_metadata_args(self):
+        cmd = self._run(mode="universal", watermark=False, codecs=("av01", "aac"))
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-map_metadata") :][:4], ["-map_metadata", "0", "-map_chapters", "0"])
+        self.assertLess(cmd.index("-i"), cmd.index("-map_metadata"))
+        self.assertLess(cmd.index("-map_metadata"), cmd.index("-c:v"))
+
+    def test_quality_transcode_command_carries_the_keep_metadata_args(self):
+        captured: list[list[str]] = []
+        job_dir = Path("/tmp/job-meta")
+        source = job_dir / "Title (mediumQuality).source.mp4"
+        with (
+            patch.object(
+                type(worker.governor),
+                "transcode_semaphore_sync",
+                new_callable=PropertyMock,
+                return_value=threading.Semaphore(1),
+            ),
+            patch.object(worker, "_check_job_alive"),
+            patch.object(worker, "_check_cancellation"),
+            patch.object(worker, "_get_base_dir", return_value=job_dir.parent),
+            patch.object(worker, "_download_tuning", return_value=(3, "universal")),
+            patch.object(worker, "_embed_video_metadata", return_value=True),
+            patch.object(worker, "_build_output_stem", return_value="Title (mediumQuality)"),
+            patch.object(worker, "_transition_worker_status_or_abort"),
+            patch.object(worker, "_transition_worker_status"),
+            patch.object(worker, "_run_ytdlp_download"),
+            patch.object(worker, "_rename_thumbnail"),
+            patch.object(worker, "_find_video_source", return_value=source),
+            patch.object(worker, "_probe_media", return_value=("h264", 3000, 120.0)),
+            patch.object(worker, "_resolve_watermark", return_value=None),
+            patch.object(worker, "_run_ffmpeg_transcode", side_effect=lambda cmd, **_kw: captured.append(cmd)),
+            patch.object(Path, "mkdir"),
+            patch.object(Path, "unlink"),
+        ):
+            worker._download_media(
+                "11111111-1111-4111-8111-111111111111",
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                quality="medium",
+                media_type="video",
+            )
+        self.assertEqual(len(captured), 1)
+        cmd = captured[0]
+        self.assertEqual(cmd[cmd.index("-map_metadata") :][:4], ["-map_metadata", "0", "-map_chapters", "0"])
+        self.assertLess(cmd.index("-map_metadata"), cmd.index("-c:v"))
+
     def test_an_incompatible_video_codec_is_re_encoded(self):
         cmd = self._run(mode="universal", watermark=False, codecs=("av01", "aac"))
         assert cmd is not None
@@ -237,7 +324,7 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-c:a") + 1], "copy")
 
     def test_required_conversion_failure_is_reported(self):
-        for mode, codecs in (("universal", ("vp9", "opus")), ("av1", ("h264", "aac"))):
+        for mode, codecs in (("universal", ("vp9", "opus")), ("av1", ("h264", "aac")), ("hevc", ("hevc", "aac"))):
             with self.subTest(mode=mode), self.assertRaises(RuntimeError):
                 self._run(mode=mode, watermark=False, codecs=codecs, failure=RuntimeError("ffmpeg failed"))
 
@@ -294,6 +381,35 @@ class FinalizeVideoDownloadTests(unittest.TestCase):
         for codec in ("av1", "av01"):
             with self.subTest(codec=codec):
                 self.assertIsNone(self._run(mode="av1", watermark=False, codecs=(codec, "opus"), suffix=".webm"))
+
+    def test_an_already_compatible_hevc_file_is_never_touched(self):
+        self.assertIsNone(self._run(mode="hevc", watermark=False, codecs=("hevc", "aac"), video_tag="hvc1"))
+
+    def test_hevc_remuxes_matching_streams_to_apple_compatible_mp4(self):
+        for suffix, tag in ((".mkv", ""), (".mp4", "hev1")):
+            with self.subTest(suffix=suffix, tag=tag):
+                cmd = self._run(mode="hevc", watermark=False, codecs=("hevc", "aac"), suffix=suffix, video_tag=tag)
+                assert cmd is not None
+                self.assertEqual(cmd[cmd.index("-c:v") + 1], "copy")
+                self.assertEqual(cmd[cmd.index("-c:a") + 1], "copy")
+                self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+                self.assertTrue(cmd[-1].endswith(".mp4"))
+
+    def test_hevc_encodes_only_the_incompatible_audio_track(self):
+        cmd = self._run(mode="hevc", watermark=False, codecs=("hevc", "opus"), video_tag="hvc1")
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-c:v") + 1], "copy")
+        self.assertEqual(cmd[cmd.index("-c:a") + 1], "aac")
+        self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+
+    def test_hevc_encodes_incompatible_streams_in_one_pass(self):
+        cmd = self._run(mode="hevc", watermark=True, codecs=("vp9", "opus"), suffix=".webm")
+        assert cmd is not None
+        self.assertEqual(cmd[cmd.index("-c:v") + 1], "libx265")
+        self.assertEqual(cmd[cmd.index("-c:a") + 1], "aac")
+        self.assertEqual(cmd[cmd.index("-tag:v") + 1], "hvc1")
+        self.assertIn("-filter_complex", cmd)
+        self.assertTrue(cmd[-1].endswith(".mp4"))
 
     def test_a_non_av1_source_is_encoded_with_libsvtav1(self):
         cmd = self._run(mode="av1", watermark=False, codecs=("h264", "aac"))

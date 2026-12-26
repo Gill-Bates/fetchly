@@ -1,15 +1,18 @@
 //
 // app/static/js/settings.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { showToast } from "./toast.js";
+import { renderStatTile } from "./ui.js";
 import { confirmModal } from "./confirm.js";
 import { openCookiePasteDialog } from "./cookie-paste.js";
 import { fetchStats, toErrorMessage } from "./api.js";
-import { EMPTY_VALUE, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
-import { UPDATE_STATE_VIEW, applyUpdateBadge, renderUpdateState } from "./update-status.js";
-import { MAX_LOGO_BYTES, logoFileKind, prepareLogoUpload } from "./watermark-logo.js";
+import { EMPTY_VALUE, createLatestGuard, formatLalalMinutes, formatNumber, getCsrfToken, humanSize, isSafeSameOriginRedirect, localizeValues, splitSize, statParts } from "./utils.js";
+import { UPDATE_STATE_VIEW, applyUpdateBadge, isHttpsUpdateUrl, renderUpdateState } from "./update-status.js";
+import { bindSpeedtest } from "./speedtest.js";
+import { prepareLogoUpload } from "./watermark-logo.js";
 
 const AUTO_SAVE_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -225,6 +228,8 @@ const watermarkCostEl = document.querySelector('[data-role="watermark-cost"]');
 const videoWatermarkEl = document.getElementById("videoWatermark");
 const enableJobHistoryEl = document.getElementById("enableJobHistory");
 const downloadAutoStartEl = document.getElementById("downloadAutoStart");
+const speedtestEnabledEl = document.getElementById("speedtestEnabled");
+const embedVideoMetadataEl = document.getElementById("embedVideoMetadata");
 const enableAuthenticationEl = document.getElementById("enableAuthentication");
 const retentionDaysEl = document.getElementById("retentionDays");
 const retentionDaysValueEl = document.getElementById("retentionDaysValue");
@@ -248,7 +253,7 @@ const SHARE_LINK_MAX_USE_OPTIONS = [0, 1, 10, 100, 1_000, 5_000, 10_000];
 const SESSION_MAX_DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 // Mirrors DOWNLOAD_OUTPUT_MODES in app/utils/db.py, in slider order. The index is
 // what the range input carries; the mode string is what gets saved.
-const OUTPUT_MODE_OPTIONS = ["source", "universal", "av1"];
+const OUTPUT_MODE_OPTIONS = ["source", "universal", "hevc", "av1"];
 // Where the slider lands when the stored value is missing or unrecognized.
 // Mirrors _DEFAULT_OUTPUT_MODE in app/workers/worker.py: never silently "source",
 // which would quietly drop the compatibility promise.
@@ -256,6 +261,7 @@ const OUTPUT_MODE_FALLBACK_INDEX = OUTPUT_MODE_OPTIONS.indexOf("universal");
 const OUTPUT_MODE_LABELS = {
     source: "Source",
     universal: "H.264 (Recommended)",
+    hevc: "H.265 (HEVC)",
     av1: "AV1",
 };
 const RUNTIME_LIMITS = [
@@ -278,6 +284,9 @@ let pendingSettingsSuccessToast = null;
 let settingsDirty = false;
 let isSavingAuthentication = false;
 let isAuthUseKeyBusy = false;
+let lalalAuthGeneration = 0;
+let lalalAuthRequest = null;
+let lalalAuthHideTimer = null;
 let isResettingStats = false;
 // Whether an admin account exists in the database. Authentication cannot be
 // switched on without one, so the toggle stays "pending" until the credentials
@@ -294,6 +303,7 @@ let isRemovingAllJobs = false;
 let lalalStatusGeneration = 0;
 let logoStatusGeneration = 0;
 let cookieStatusGeneration = 0;
+const startJobStatsRead = createLatestGuard();
 // Uploading and removing the logo both write the same server-side slot, and the
 // dropzone stays clickable while a request is in flight, so the writes need
 // serialising as well as versioning.
@@ -399,7 +409,7 @@ function updateShareLinkMaxUsesPreview() {
     updateSliderPreview(
         shareLinkMaxUsesEl,
         SHARE_LINK_MAX_USE_OPTIONS,
-        (uses) => (uses === 0 ? "Unlimited" : `${uses.toLocaleString()} use${uses === 1 ? "" : "s"}`),
+        (uses) => (uses === 0 ? "Unlimited" : `${formatNumber(uses)} use${uses === 1 ? "" : "s"}`),
         { inputEl: shareLinkMaxUsesInputEl, valueEl: shareLinkMaxUsesValueEl, fallbackIndex: 0 },
     );
 }
@@ -417,10 +427,6 @@ function updateLalalAuthButtonLabel(statusText) {
     lalalAuthBtnLabel.textContent = shouldReconnect ? "Reconnect" : "Click to Connect";
 }
 
-// badgeClass is the complete class list. A real status uses Bootstrap's
-// .badge with a bg-* utility; the unconfigured state is not a status and uses
-// .ui-badge, the app's shared non-status badge. Mixing the two does not work:
-// the bg-* utilities are !important. Same split as COOKIE_STATUS_BADGE_CLASSES.
 function setLalalStatus(text, badgeClass = "ui-badge") {
     if (lalalStatusBadge) {
         lalalStatusBadge.className = badgeClass;
@@ -483,7 +489,7 @@ function renderLalalStatusLine({ email, remainingMinutes }) {
 function applyInitialLalalState() {
     setLalalStatus(
         bootstrapData.lalal_status,
-        bootstrapData.lalal_configured ? "badge bg-success" : "ui-badge",
+        bootstrapData.lalal_configured ? "badge status-badge--success" : "ui-badge",
     );
 
     if (bootstrapData.lalal_configured) {
@@ -515,12 +521,10 @@ function setAuthAlert(type, message) {
     setAlert(lalalAuthAlert, type, message);
 }
 
-async function loadLalalStatus({ forceRefresh = false } = {}) {
-    const url = forceRefresh ? "/api/lalal/status?force_refresh=1" : "/api/lalal/status";
+async function loadLalalStatus() {
     const generation = ++lalalStatusGeneration;
     try {
-        const { res, payload } = await fetchWithTimeout(url, { credentials: "same-origin" });
-
+        const { res, payload } = await fetchWithTimeout("/api/lalal/status", { credentials: "same-origin" });
 
         // A newer read or a disconnect has happened meanwhile: that state wins.
         if (generation !== lalalStatusGeneration) return;
@@ -542,7 +546,7 @@ async function loadLalalStatus({ forceRefresh = false } = {}) {
         }
 
         if (payload.configured) {
-            setLalalStatus("Connected", "badge bg-success");
+            setLalalStatus("Connected", "badge status-badge--success");
             renderLalalStatusLine({
                 email: payload.email || "",
                 remainingMinutes: payload.remaining_minutes,
@@ -599,9 +603,11 @@ function validateSettings() {
         };
     }
 
+    const platformToggles = [...(formEl.querySelectorAll?.("[data-platform-toggle]") ?? [])];
+
     const outputMode = String(form.get("download_output_mode") || "");
     if (!OUTPUT_MODE_OPTIONS.includes(outputMode)) {
-        return { valid: false, error: "Video output format must be Source, H.264 or AV1" };
+        return { valid: false, error: "Video output format must be Source, H.264, H.265 or AV1" };
     }
 
     const runtimeLimits = {};
@@ -625,11 +631,16 @@ function validateSettings() {
             retention_days: retention,
             enable_job_history: enableJobHistoryEl ? enableJobHistoryEl.checked : true,
             download_auto_start: downloadAutoStartEl ? downloadAutoStartEl.checked : true,
+            embed_video_metadata: embedVideoMetadataEl ? embedVideoMetadataEl.checked : true,
             download_concurrent_fragments: fragments,
             share_link_max_uses: shareMaxUses,
             session_max_days: sessionMaxDays,
             public_hostname: publicHostname,
             download_output_mode: outputMode,
+            ...(speedtestEnabledEl && { speedtest_enabled: speedtestEnabledEl.checked }),
+            ...(platformToggles.length && {
+                disabled_platforms: platformToggles.filter((toggle) => !toggle.checked).map((toggle) => toggle.value),
+            }),
             video_watermark: videoWatermarkEl ? videoWatermarkEl.checked : true,
             lalalaai_duration_guard: lalalDurationGuard ? lalalDurationGuard.checked : true,
             ...runtimeLimits,
@@ -646,14 +657,15 @@ function validateCredentials() {
     const confirmPassword = adminPasswordConfirmEl?.value || "";
 
     if (!username) {
-        return { valid: false, error: "Username is required" };
+        return { valid: false, field: "username", error: "Username is required" };
     }
     if (username.length > 64) {
-        return { valid: false, error: "Username must be at most 64 characters" };
+        return { valid: false, field: "username", error: "Username must be at most 64 characters" };
     }
     if (!USERNAME_RE.test(username)) {
         return {
             valid: false,
+            field: "username",
             error: "Username may only contain letters, hyphens and underscores",
         };
     }
@@ -679,36 +691,36 @@ function validateCredentials() {
     return { valid: true, data };
 }
 
-function setPasswordError(message) {
+function setPasswordError(message, field = "password") {
     if (!adminPasswordEl || !adminPasswordConfirmEl || !passwordErrorEl) {
         return;
     }
 
-    if (message) {
-        passwordErrorEl.textContent = message;
-        passwordErrorEl.classList.remove("d-none");
-        adminPasswordConfirmEl.classList.add("is-invalid");
-        adminPasswordEl.classList.add("is-invalid");
-        adminPasswordConfirmEl.setAttribute("aria-invalid", "true");
-        adminPasswordEl.setAttribute("aria-invalid", "true");
-        return;
+    for (const input of [adminUsernameEl, adminPasswordEl, adminPasswordConfirmEl]) {
+        if (!input) continue;
+        const invalid = Boolean(message) && (field === "username" ? input === adminUsernameEl : field === "password" && input !== adminUsernameEl);
+        input.classList.toggle("is-invalid", invalid);
+        if (invalid) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+        const descriptions = (input.getAttribute("aria-describedby") || "").split(/\s+/)
+            .filter((id) => id && id !== passwordErrorEl.id);
+        if (invalid) descriptions.push(passwordErrorEl.id);
+        if (descriptions.length) input.setAttribute("aria-describedby", descriptions.join(" "));
+        else input.removeAttribute("aria-describedby");
     }
 
-    passwordErrorEl.classList.add("d-none");
-    passwordErrorEl.textContent = "";
-    adminPasswordConfirmEl.classList.remove("is-invalid");
-    adminPasswordEl.classList.remove("is-invalid");
-    adminPasswordConfirmEl.removeAttribute("aria-invalid");
-    adminPasswordEl.removeAttribute("aria-invalid");
+    passwordErrorEl.classList.toggle("d-none", !message);
+    passwordErrorEl.textContent = message || "";
 
     const pw = adminPasswordEl.value;
     const confirm = adminPasswordConfirmEl.value;
-    const isValid = pw.length >= 8 && confirm.length > 0 && pw === confirm;
+    const isValid = pw.length >= 8 && confirm.length > 0 && pw === confirm && !(message && field === "password");
     adminPasswordEl.classList.toggle("is-valid", isValid);
     adminPasswordConfirmEl.classList.toggle("is-valid", isValid);
 }
 
 function validatePasswordFields() {
+    if (adminUsernameEl?.getAttribute("aria-invalid") === "true") return;
     const password = adminPasswordEl?.value || "";
     const confirmation = adminPasswordConfirmEl?.value || "";
 
@@ -922,7 +934,7 @@ async function saveAuthenticationFlag(enabled) {
 async function saveCredentials() {
     const credentialsValidation = validateCredentials();
     if (!credentialsValidation.valid) {
-        setPasswordError(credentialsValidation.error);
+        setPasswordError(credentialsValidation.error, credentialsValidation.field);
         showToast(credentialsValidation.error, "danger");
         return;
     }
@@ -992,7 +1004,7 @@ async function saveCredentials() {
             return;
         }
 
-        setPasswordError(message);
+        setPasswordError(message, null);
         showToast(`Error: ${message}`, "danger");
     } finally {
         setSecuritySaveBusy(false);
@@ -1189,6 +1201,7 @@ window.addEventListener("pageshow", (event) => {
 const AUTO_SAVE_INPUT_SELECTOR = [
     '[name="download_concurrent_fragments"]',
     '[name="video_watermark"]',
+    '[name="speedtest_enabled"]',
     '[name="lalalaai_duration_guard"]',
     '[name="download_worker_count"]',
     '[name="download_timeout_minutes"]',
@@ -1203,8 +1216,7 @@ function bindOutputModeSlider() {
     if (!outputModeEl) {
         return;
     }
-    // Server-rendered state is the stored mode; an unknown value falls back to
-    // the middle tick rather than silently landing on "source".
+    // Unknown stored values fall back to the recommended H.264 setting.
     const storedMode = outputModeEl.dataset.outputMode || "";
     const storedIndex = OUTPUT_MODE_OPTIONS.indexOf(storedMode);
     outputModeEl.value = String(storedIndex >= 0 ? storedIndex : OUTPUT_MODE_FALLBACK_INDEX);
@@ -1286,15 +1298,6 @@ function setLogoBusy(busy) {
 async function uploadLogo(file) {
     if (!file || isLogoBusy) return;
 
-    if (file.size > MAX_LOGO_BYTES) {
-        showToast(`Error: that file is larger than ${humanSize(MAX_LOGO_BYTES)}`, "danger");
-        return;
-    }
-    if (!logoFileKind(file)) {
-        showToast("Error: please choose an SVG or a PNG file", "danger");
-        return;
-    }
-
     isLogoBusy = true;
     setLogoBusy(true);
     try {
@@ -1367,14 +1370,6 @@ async function removeLogo() {
 function bindWatermarkLogo() {
     if (!logoDropzoneEl) return;
 
-    logoDropzoneEl.addEventListener("click", () => logoInputEl?.click());
-    logoDropzoneEl.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            logoInputEl?.click();
-        }
-    });
-
     ["dragenter", "dragover"].forEach((name) => {
         logoDropzoneEl.addEventListener(name, (event) => {
             event.preventDefault();
@@ -1402,6 +1397,15 @@ function bindWatermarkLogo() {
 }
 
 function bindSettingsInputs() {
+    adminUsernameEl?.addEventListener("input", () => {
+        setPasswordError("");
+        validatePasswordFields();
+    });
+    // The delay batches several toggles into one request under the POST rate limit.
+    formEl?.querySelectorAll("[data-platform-toggle]").forEach((toggle) => {
+        toggle.addEventListener("change", () => scheduleAutoSave(1200, "Platforms updated"));
+    });
+
     formEl?.querySelectorAll(AUTO_SAVE_INPUT_SELECTOR).forEach((input) => {
         if (input.type === "checkbox") {
             input.addEventListener("change", () => scheduleAutoSave());
@@ -1418,6 +1422,10 @@ function bindSettingsInputs() {
 
     downloadAutoStartEl?.addEventListener("change", () => {
         scheduleAutoSave(0, "Auto-start setting updated");
+    });
+
+    embedVideoMetadataEl?.addEventListener("change", () => {
+        scheduleAutoSave(0, "Metadata setting updated");
     });
 
     enableAuthenticationEl?.addEventListener("change", async () => {
@@ -1462,49 +1470,15 @@ function bindSettingsInputs() {
     });
 }
 
-function bindRetentionSlider() {
-    const savedDays = Number.parseInt(retentionDaysEl?.dataset.retentionDays || "", 10);
-    const exactIndex = RETENTION_DAY_OPTIONS.indexOf(savedDays);
-    const closestIndex = closestOptionIndex(RETENTION_DAY_OPTIONS, savedDays);
-
-    if (retentionDaysEl) {
-        retentionDaysEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
+function bindStepSlider(el, options, savedValue, updatePreview, savedMessage) {
+    if (el) {
+        el.value = String(closestOptionIndex(options, Number.parseInt(savedValue || "", 10)));
     }
-    retentionDaysEl?.addEventListener("input", updateRetentionDaysPreview);
-    retentionDaysEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Retention updated");
+    el?.addEventListener("input", updatePreview);
+    el?.addEventListener("change", () => {
+        scheduleAutoSave(0, savedMessage);
     });
-    updateRetentionDaysPreview();
-}
-
-function bindSessionMaxDaysSlider() {
-    const savedDays = Number.parseInt(sessionMaxDaysEl?.dataset.sessionMaxDays || "", 10);
-    const exactIndex = SESSION_MAX_DAY_OPTIONS.indexOf(savedDays);
-    const closestIndex = closestOptionIndex(SESSION_MAX_DAY_OPTIONS, savedDays);
-
-    if (sessionMaxDaysEl) {
-        sessionMaxDaysEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
-    }
-    sessionMaxDaysEl?.addEventListener("input", updateSessionMaxDaysPreview);
-    sessionMaxDaysEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Session lifetime updated");
-    });
-    updateSessionMaxDaysPreview();
-}
-
-function bindShareLinkMaxUsesSlider() {
-    const savedUses = Number.parseInt(shareLinkMaxUsesEl?.dataset.shareLinkMaxUses || "", 10);
-    const exactIndex = SHARE_LINK_MAX_USE_OPTIONS.indexOf(savedUses);
-    const closestIndex = closestOptionIndex(SHARE_LINK_MAX_USE_OPTIONS, savedUses);
-
-    if (shareLinkMaxUsesEl) {
-        shareLinkMaxUsesEl.value = String(exactIndex >= 0 ? exactIndex : closestIndex);
-    }
-    shareLinkMaxUsesEl?.addEventListener("input", updateShareLinkMaxUsesPreview);
-    shareLinkMaxUsesEl?.addEventListener("change", () => {
-        scheduleAutoSave(0, "Share-link limit updated");
-    });
-    updateShareLinkMaxUsesPreview();
+    updatePreview();
 }
 
 /**
@@ -1562,9 +1536,52 @@ function bindSettingsTabsScrollFade() {
         tabs.classList.toggle("is-at-end", tabs.scrollLeft >= maxScrollLeft - SCROLL_EDGE_SLOP_PX);
     };
 
+    const revealTab = (button) => {
+        const strip = tabs.getBoundingClientRect();
+        const pill = button.getBoundingClientRect();
+        const left = strip.left + tabs.clientLeft;
+        const right = left + tabs.clientWidth;
+        // Scroll only the strip; scrollIntoView would also move the page vertically.
+        if (pill.left < left) tabs.scrollLeft += pill.left - left;
+        else if (pill.right > right) tabs.scrollLeft += pill.right - right;
+        updateEdges();
+    };
+
+    tabs.querySelectorAll('[data-bs-toggle="tab"]').forEach((button) => {
+        button.addEventListener("shown.bs.tab", () => revealTab(button));
+        button.addEventListener("focus", () => revealTab(button));
+    });
     tabs.addEventListener("scroll", updateEdges, { passive: true });
     window.addEventListener("resize", updateEdges);
     updateEdges();
+}
+
+function bindSettingsTabsPersistence() {
+    const tabs = document.getElementById("settingsTabs");
+    if (!tabs) return;
+
+    const storageKey = "fetchly-settings-tab";
+    const buttons = [...tabs.querySelectorAll('[data-bs-toggle="tab"]')];
+    for (const button of buttons) {
+        button.addEventListener("shown.bs.tab", () => {
+            try {
+                window.sessionStorage.setItem(storageKey, button.getAttribute("data-bs-target"));
+            } catch {
+                // Storage restrictions must not interrupt Bootstrap's tab activation.
+            }
+        });
+    }
+
+    let savedTarget;
+    try {
+        savedTarget = window.sessionStorage.getItem(storageKey);
+    } catch {
+        return;
+    }
+    const savedTab = buttons.find((button) => button.getAttribute("data-bs-target") === savedTarget);
+    if (savedTab && typeof bootstrap !== "undefined") {
+        bootstrap.Tab.getOrCreateInstance(savedTab).show();
+    }
 }
 
 /**
@@ -1574,7 +1591,6 @@ function bindSettingsTabsScrollFade() {
  */
 function bindChangelog() {
     const container = document.querySelector("[data-changelog]");
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const animationDuration = 220;
 
     container?.querySelectorAll("details").forEach((details) => {
@@ -1673,7 +1689,7 @@ function bindChangelog() {
             event.preventDefault();
             const isOpen = details.open && !state.closing;
 
-            if (reduceMotion.matches) {
+            if (reduceMotionQuery.matches) {
                 cancelAnimation();
                 state.closing = false;
                 details.open = !isOpen;
@@ -1719,16 +1735,12 @@ function cookieTileElements(platform) {
     };
 }
 
-/** "3 minutes ago" for a unix timestamp, in the viewer's locale. */
+/** "3 minutes ago" for a unix timestamp. */
 function describeAge(unixSeconds) {
     const seconds = Math.round((Date.now() - unixSeconds * 1000) / 1000);
     if (seconds < 60) return "just now";
-    for (const [unit, size] of [["minute", 60], ["hour", 3600], ["day", 86_400]]) {
-        const next = size * (unit === "minute" ? 60 : unit === "hour" ? 24 : Infinity);
-        if (seconds < next) {
-            return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / size), unit);
-        }
-    }
+    if (seconds < 3600) return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 60), "minute");
+    if (seconds < 86_400) return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 3600), "hour");
     return COOKIE_AGE_FORMATTER.format(-Math.round(seconds / 86_400), "day");
 }
 
@@ -1758,7 +1770,7 @@ function describeCookieState(status) {
     const updatedAt = Number(status?.updated_at) || 0;
     const updated = updatedAt ? ` Last updated ${describeAge(updatedAt)}.` : "";
     return {
-        badgeClass: "badge bg-success",
+        badgeClass: "badge status-badge--success",
         label: "Ready",
         summary: `Signed-in downloads are enabled.${updated}`,
     };
@@ -1776,6 +1788,8 @@ function renderCookieStatus(platform, status) {
         els.badge.dataset.status = normalized;
         els.badge.dataset.cookieAuthenticated = String(isCookieAuthenticated(status));
         els.badge.textContent = presentation.label;
+        const listed = document.querySelector(`[data-platform-cookie="${platform}"]`);
+        if (listed) listed.textContent = `Cookies: ${presentation.label}`;
     }
     if (els.summary) {
         els.summary.textContent = presentation.summary;
@@ -1821,12 +1835,17 @@ async function pasteCookies(platform) {
 
     const label = cookieTileLabel(els, platform);
     setCookieTileBusy(els, true);
+    let releaseInvoker;
+    const readinessPromise = new Promise((resolve) => { releaseInvoker = resolve; });
+    let request;
     try {
         await openCookiePasteDialog({
             platform,
             label,
+            invoker: els.pasteBtn,
+            readinessPromise,
             // Rejecting keeps the dialog open with the paste intact.
-            onSubmit: async (text) => {
+            onSubmit: (text) => (request = (async () => {
                 const { res, payload } = await fetchWithTimeout(
                     `/api/cookies/${encodeURIComponent(platform)}/paste`,
                     {
@@ -1846,13 +1865,16 @@ async function pasteCookies(platform) {
                 cookieStatusGeneration += 1;
                 renderCookieStatus(platform, payload);
                 showToast(`${label} cookies stored`, "success");
-            },
+            })()),
         });
     } catch (err) {
         const message = describeRequestError(err);
         showToast(`Error: ${message || "Could not store these cookies"}`, "danger");
     } finally {
+        // A dismissed dialog resolves early; the dialog itself reports a late failure.
+        await request?.catch(() => {});
         setCookieTileBusy(els, false);
+        releaseInvoker();
     }
 }
 
@@ -1908,6 +1930,17 @@ function bindCookieEvents() {
     });
 }
 
+function resetLalalAuthOperation() {
+    lalalAuthGeneration += 1;
+    lalalAuthRequest = null;
+    if (lalalAuthHideTimer !== null) {
+        window.clearTimeout(lalalAuthHideTimer);
+        lalalAuthHideTimer = null;
+    }
+    isAuthUseKeyBusy = false;
+    renderAuthUseKeyButton();
+}
+
 function bindLalalEvents() {
     lalalDisconnectBtn?.addEventListener("click", async () => {
         lalalDisconnectBtn.disabled = true;
@@ -1942,19 +1975,9 @@ function bindLalalEvents() {
         }
     });
 
-    lalalAuthUseKeyBtn?.addEventListener("click", async () => {
+    lalalAuthForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
         if (isAuthUseKeyBusy) {
-            return;
-        }
-
-        // Both fields carry `required` (and the email field `type="email"`), but
-        // neither lives inside a <form> and this button is type="button", so the
-        // browser never runs constraint validation on its own. Ask for it
-        // explicitly - this also surfaces the browser's native validation bubble.
-        if (lalalAuthEmail && !lalalAuthEmail.reportValidity()) {
-            return;
-        }
-        if (lalalActivationKey && !lalalActivationKey.reportValidity()) {
             return;
         }
 
@@ -1971,6 +1994,14 @@ function bindLalalEvents() {
         }
 
         isAuthUseKeyBusy = true;
+        const generation = lalalAuthGeneration;
+        const request = {};
+        lalalAuthRequest = request;
+        const isCurrent = () => generation === lalalAuthGeneration && lalalAuthRequest === request;
+        if (lalalAuthHideTimer !== null) {
+            window.clearTimeout(lalalAuthHideTimer);
+            lalalAuthHideTimer = null;
+        }
         renderAuthUseKeyButton();
         clearAlert(lalalAuthAlert);
 
@@ -1991,23 +2022,31 @@ function bindLalalEvents() {
 
             assertResponseOk(res, payload);
 
+            // A completed mutation still needs a server-status refresh after dismissal.
+            void loadLalalStatus();
+            if (!isCurrent()) return;
             if (lalalActivationKey) lalalActivationKey.value = "";
             showAuthPanel("success");
-            void loadLalalStatus();
-            window.setTimeout(() => {
+            lalalAuthHideTimer = window.setTimeout(() => {
+                if (!isCurrent()) return;
+                lalalAuthHideTimer = null;
                 if (lalalAuthModal) {
                     globalThis.bootstrap?.Modal?.getInstance(lalalAuthModal)?.hide();
                 }
             }, 2000);
         } catch (err) {
+            if (!isCurrent()) return;
             setAuthAlert("danger", err?.message || "Invalid activation key");
         } finally {
-            isAuthUseKeyBusy = false;
-            renderAuthUseKeyButton();
+            if (isCurrent()) {
+                isAuthUseKeyBusy = false;
+                renderAuthUseKeyButton();
+            }
         }
     });
 
     lalalAuthModal?.addEventListener("show.bs.modal", () => {
+        resetLalalAuthOperation();
         showAuthPanel("form");
         if (lalalAuthEmail) lalalAuthEmail.value = "";
         if (lalalActivationKey) {
@@ -2017,34 +2056,25 @@ function bindLalalEvents() {
         renderAuthUseKeyButton();
     });
 
-    lalalAuthModal?.addEventListener("hidden.bs.modal", clearSensitiveInputs);
+    lalalAuthModal?.addEventListener("hide.bs.modal", resetLalalAuthOperation);
+    lalalAuthModal?.addEventListener("hidden.bs.modal", () => {
+        if (lalalAuthEmail) lalalAuthEmail.value = "";
+        if (lalalActivationKey) lalalActivationKey.value = "";
+    });
 
     lalalAuthModal?.addEventListener("shown.bs.modal", () => {
         lalalAuthEmail?.focus();
     });
 
-    lalalAuthEmail?.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            lalalAuthUseKeyBtn?.click();
-        }
-    });
 
-    lalalActivationKey?.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            lalalAuthUseKeyBtn?.click();
-        }
-    });
 }
 
 const APP_UPDATE_STATES = {
-    loading: { ...UPDATE_STATE_VIEW.checking, spin: true, detail: "Checking for updates…" },
-    current: { ...UPDATE_STATE_VIEW.current, detail: "You're running the latest version" },
-    available: { ...UPDATE_STATE_VIEW.available, detail: "A newer version is available" },
-    // The badge says it all; no detail line for a pre-release build.
-    prerelease: { ...UPDATE_STATE_VIEW.prerelease, detail: "" },
-    unknown: { ...UPDATE_STATE_VIEW.unknown, detail: "Update check unavailable" },
+    loading: { ...UPDATE_STATE_VIEW.checking, spin: true },
+    current: UPDATE_STATE_VIEW.current,
+    available: UPDATE_STATE_VIEW.available,
+    prerelease: UPDATE_STATE_VIEW.prerelease,
+    unknown: UPDATE_STATE_VIEW.unknown,
 };
 
 function parseVersionParts(value) {
@@ -2087,14 +2117,11 @@ function lockUpdateRefresh(seconds) {
     }
 }
 
-function setAppUpdateState(box, state, { text, url } = {}) {
+function setAppUpdateState(box, state, { url } = {}) {
     if (!box) return;
 
     const preset = APP_UPDATE_STATES[state] || APP_UPDATE_STATES.unknown;
     const statusEl = box.querySelector("[data-app-update-status]");
-    const badgeEl = box.querySelector("[data-app-update-badge]");
-    const prereleaseEl = box.querySelector("[data-app-update-prerelease]");
-    const labelEl = box.querySelector("[data-app-update-label]");
     const iconEl = box.querySelector("[data-app-update-icon]");
     const textEl = box.querySelector("[data-app-update-text]");
     const linkEl = box.querySelector("[data-app-update-link]");
@@ -2103,28 +2130,17 @@ function setAppUpdateState(box, state, { text, url } = {}) {
     box.dataset.appUpdateState = state;
     box.setAttribute("aria-busy", String(state === "loading"));
 
-    // Pre-release is shown inline beside the version, not as the top status
-    // block, so the top status is suppressed only in that state.
-    const isPrerelease = state === "prerelease";
-    if (prereleaseEl) prereleaseEl.hidden = !isPrerelease;
-    if (statusEl) statusEl.hidden = isPrerelease;
-
-    if (badgeEl) badgeEl.dataset.state = state in APP_UPDATE_STATES ? state : "unknown";
-    if (labelEl) labelEl.textContent = preset.text;
+    if (statusEl) statusEl.dataset.state = state in APP_UPDATE_STATES ? state : "unknown";
     if (iconEl) {
         iconEl.textContent = preset.icon;
         iconEl.classList.toggle("settings-app-update-spin", Boolean(preset.spin));
     }
-    if (textEl) {
-        const detail = text || preset.detail;
-        textEl.textContent = detail;
-        textEl.hidden = !detail;
-    }
+    if (textEl) textEl.textContent = preset.text;
     if (refreshBtn) {
         refreshBtn.disabled = state === "loading" || updateRefreshLocked;
     }
     if (linkEl) {
-        if (state === "available" && url) {
+        if (state === "available" && isHttpsUpdateUrl(url)) {
             linkEl.href = url;
             linkEl.hidden = false;
         } else {
@@ -2153,7 +2169,6 @@ function applyAppUpdate(box, info) {
 
     const current = box.dataset.currentVersion || "";
     const latest = info?.latest || "";
-    const latestLabel = formatVersion(latest);
     setAppUpdateVersions(box, current, latest);
 
     if (!info || !latest) {
@@ -2162,10 +2177,7 @@ function applyAppUpdate(box, info) {
     }
 
     if (info.update_available) {
-        setAppUpdateState(box, "available", {
-            text: `Update available — ${latestLabel} is out`,
-            url: info.url,
-        });
+        setAppUpdateState(box, "available", { url: info.url });
         return;
     }
 
@@ -2174,9 +2186,7 @@ function applyAppUpdate(box, info) {
         return;
     }
 
-    setAppUpdateState(box, "current", {
-        text: `You're running the latest version (${latestLabel})`,
-    });
+    setAppUpdateState(box, "current");
 }
 
 function markUpdateCheckUnavailable(cells, appBox) {
@@ -2237,20 +2247,19 @@ function setHostMetric(metric, { value, unit = "", title = null }) {
     const card = document.querySelector(`[data-host-metric="${metric}"]`);
     if (!card) return;
 
-    const valueNode = card.querySelector("[data-stat-value]");
-    const unitNode = card.querySelector("[data-stat-unit]");
-    if (valueNode) valueNode.textContent = value;
-    if (unitNode) {
-        unitNode.textContent = unit;
-        unitNode.hidden = !unit;
-    }
+    renderStatTile(card, { value, unit });
     card.toggleAttribute("title", Boolean(title));
     if (title) card.setAttribute("title", title);
 }
 
+function finiteMetric(value) {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return false;
+    return Number.isFinite(Number(value));
+}
+
 function renderHostStats(payload) {
     const storage = payload?.storage;
-    setHostMetric("storage", storage && Number.isFinite(Number(storage.free))
+    setHostMetric("storage", storage && finiteMetric(storage.free)
         ? {
             ...splitSize(storage.free),
             title: `${humanSize(storage.free)} free of ${humanSize(storage.total)} · ${formatNumber(storage.percent, { maximumFractionDigits: 1 })}% used`,
@@ -2258,12 +2267,12 @@ function renderHostStats(payload) {
         : { value: EMPTY_VALUE });
 
     const cpu = payload?.cpu;
-    setHostMetric("cpu", cpu && Number.isFinite(Number(cpu.percent))
+    setHostMetric("cpu", cpu && finiteMetric(cpu.percent)
         ? { value: formatNumber(Math.round(cpu.percent)), unit: "%", title: cpu.cores ? `${cpu.cores} logical cores` : null }
         : { value: EMPTY_VALUE });
 
     const memory = payload?.memory;
-    setHostMetric("memory", memory && Number.isFinite(Number(memory.percent))
+    setHostMetric("memory", memory && finiteMetric(memory.percent)
         ? {
             value: formatNumber(Math.round(memory.percent)),
             unit: "%",
@@ -2287,17 +2296,17 @@ async function loadHostStats() {
     }
 }
 
-const JOB_STATS_MOBILE_QUERY = "(max-width: 767.98px)";
-
 /**
  * Refresh the dashboard stat tiles that mobile moves onto the System tab.
  * The row is server-rendered, so this only has to catch what changed while
  * the page stayed open -- a statistics reset, or jobs removed.
  */
-async function refreshJobStats() {
+export async function refreshJobStats() {
     const row = document.querySelector(".settings-job-stats");
-    if (!row || !window.matchMedia(JOB_STATS_MOBILE_QUERY).matches) return;
+    // style.css owns the breakpoint: it hides this row wherever the dashboard shows the tiles.
+    if (!row || window.getComputedStyle(row).display === "none") return;
 
+    const isLatest = startJobStatsRead();
     let stats;
     try {
         stats = await fetchStats();
@@ -2305,16 +2314,11 @@ async function refreshJobStats() {
         // Best-effort: the server-rendered numbers stay on screen.
         return;
     }
+    // A newer refresh started while this read was in flight; only the latest may render.
+    if (!isLatest()) return;
 
     row.querySelectorAll(".stat-card[data-stat-key]").forEach((card) => {
-        const rendered = statParts(card.dataset.statKey, stats?.[card.dataset.statKey]);
-        const valueNode = card.querySelector("[data-stat-value]");
-        const unitNode = card.querySelector("[data-stat-unit]");
-        if (valueNode) valueNode.textContent = rendered.value;
-        if (unitNode) {
-            unitNode.textContent = rendered.unit;
-            unitNode.hidden = !rendered.unit;
-        }
+        renderStatTile(card, statParts(card.dataset.statKey, stats?.[card.dataset.statKey]));
     });
 }
 
@@ -2339,6 +2343,10 @@ function bindHostStats() {
 
     tab.addEventListener("shown.bs.tab", start);
     tab.addEventListener("hidden.bs.tab", stop);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", () => {
+        if (panel.classList.contains("active")) start();
+    });
     if (panel.classList.contains("active")) start();
 }
 
@@ -2349,7 +2357,6 @@ function init() {
 
     applyInitialLalalState();
     renderAuthUseKeyButton();
-    updateLalalAuthButtonLabel(lalalStatusBadge?.textContent || bootstrapData.lalal_status);
     void loadLalalStatus();
     void loadUpdateStatus();
 
@@ -2370,9 +2377,12 @@ function init() {
         void removeAllJobs();
     });
 
-    bindRetentionSlider();
-    bindSessionMaxDaysSlider();
-    bindShareLinkMaxUsesSlider();
+    bindStepSlider(retentionDaysEl, RETENTION_DAY_OPTIONS, retentionDaysEl?.dataset.retentionDays,
+        updateRetentionDaysPreview, "Retention updated");
+    bindStepSlider(sessionMaxDaysEl, SESSION_MAX_DAY_OPTIONS, sessionMaxDaysEl?.dataset.sessionMaxDays,
+        updateSessionMaxDaysPreview, "Session lifetime updated");
+    bindStepSlider(shareLinkMaxUsesEl, SHARE_LINK_MAX_USE_OPTIONS, shareLinkMaxUsesEl?.dataset.shareLinkMaxUses,
+        updateShareLinkMaxUsesPreview, "Share-link limit updated");
     bindSettingsInputs();
     bindOutputModeSlider();
     bindWatermarkCostHint();
@@ -2385,6 +2395,9 @@ function init() {
     void loadCookieStatuses();
     bindPasswordVisibilityToggles();
     bindHostStats();
+    bindSpeedtest();
+    // Restore only after System's activation listeners are ready.
+    bindSettingsTabsPersistence();
     formEl.addEventListener("submit", (event) => {
         event.preventDefault();
     });

@@ -11,14 +11,18 @@ This is a **separate tool with its own npm package and its own browsers**, not p
 | File | Purpose |
 | --- | --- |
 | `run-ui-lint.mjs` | The audit runner: holds `DEVICE_PROFILES`, logs in, walks the pages, applies every check, writes screenshots, aggregates results and sets the exit code |
-| `check-source-contracts.mjs` | Static source check (no browser): verifies the frontend mirrors the backend's shared vocabulary and that templates version `/static` URLs through `asset_url()`. Run separately by `npm run lint:contracts`. |
+| `check-source-contracts.mjs` | Static source check (no browser): jobs/settings source invariants, hand-written static-version queries and element-ID wiring. It does not check backend status parity or establish that all asset URLs use `asset_url()`. Run separately by `npm run lint:contracts`. |
 | `lib/axe.mjs` | axe-core integration: tag selection (`AXE_TAGS`) and violation handling |
 | `lib/layout-shift.mjs` | Layout-shift measurement |
 | `lib/console-severity.mjs` | Console capture and severity classification |
 | `lib/browser-utils.mjs` | Browser and page helpers |
 | `lib/ui-health.mjs` | UI health metrics |
+| `lib/css-capabilities.mjs` | `CSS_CAPABILITIES` (`:has()`), `probeCssCapabilities()`; every `DEVICE_PROFILES` entry lists `cssCapabilities` and `run-ui-lint.mjs` fails a view whose engine lacks one |
+| `lib/contrast.mjs` | WCAG contrast ratio helpers for the focus-ring measurement |
+| `lib/browser-contracts.mjs` | Page checks: `main.js` preview wiring, dialog reuse on vendored Bootstrap, Tab focus indicators, `--focus-ring` contrast, settings tab keys, forced-colors borders |
+| `run-browser-contracts.mjs` | `npm run ui-lint:contracts`: runs those checks per engine (`CONTRACT_MATRIX`, incl. forced-colors rows); `UI_LINT_LOGIN_BASE_URL` points the login page at a server with authentication on, `UI_LINT_JOB_ID` names a finished job for the job page, `UI_LINT_BROWSERS` is a comma list of chromium, firefox, webkit and `UI_LINT_OUTPUT_DIR` receives `results.json`; combinations that cannot run are listed as UNSUPPORTED. The first row logs in and later rows reuse that session, because the login route allows 5 submits per minute |
 | `lib/source-contracts.mjs` | The rules `check-source-contracts.mjs` applies |
-| `package.json` | Dependencies: `playwright`, `@axe-core/playwright`, `pixelmatch`, `pngjs`. Scripts: `audit`, `install:browsers`. **No `test` script.** |
+| `package.json` | Dependencies: `playwright`, `@axe-core/playwright`, `pixelmatch`, `pngjs`. Scripts: `audit`, `contracts`, `install:browsers`. **No `test` script.** |
 
 ## For AI Agents
 

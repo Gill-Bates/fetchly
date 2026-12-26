@@ -1,6 +1,7 @@
 //
 // app/static/js/toast.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -198,7 +199,6 @@ function dismissToast(toast) {
         if (event.target !== toast || event.propertyName !== "opacity") {
             return;
         }
-        toast.removeEventListener("transitionend", onTransitionEnd);
         doRemove();
     }
 
@@ -217,10 +217,3 @@ export function clearToasts() {
     const wrapper = container;
     wrapper.querySelectorAll(".fx-toast").forEach((t) => dismissToast(t));
 }
-
-export const toast = {
-    success: (msg, duration) => showToast(msg, "success", duration),
-    error: (msg, duration) => showToast(msg, "danger", duration),
-    warning: (msg, duration) => showToast(msg, "warning", duration),
-    info: (msg, duration) => showToast(msg, "info", duration),
-};

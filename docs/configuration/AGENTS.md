@@ -14,7 +14,7 @@ Pages here guide administrators through configuring fetchly for production: netw
 | `reverse-proxy.md` | Reverse proxy setup: Nginx, Caddy, Apache examples; SSL/TLS termination, header forwarding, rate limiting at proxy level |
 | `storage.md` | Data storage: full `DATA_DIR` layout (which entries are lazy, which are safe to delete), retention and housekeeping sweep, backup and restore |
 | `resources.md` | Resource allocation: CPU/memory requirements, tuning for low-resource systems, monitoring resource usage |
-| `settings.md` | Runtime settings: stored in database, accessible via web UI, persistent across restarts, overridable by env vars |
+| `settings.md` | Runtime settings: stored in database, accessible via web UI, persistent across restarts, never overridden by env vars |
 
 ## For AI Agents
 
@@ -58,7 +58,7 @@ Every config example must be:
 ### Common Patterns
 - **Secrets:** Never commit passwords/keys; use env vars or file with restricted permissions
 - **Defaults:** Document what happens if setting not provided
-- **Overrides:** Note which env vars override database settings
+- **Separation:** No env var overrides a database setting; see "Precedence" in `environment.md`
 - **Backwards compatibility:** Document deprecated settings and migration path
 
 ## Dependencies

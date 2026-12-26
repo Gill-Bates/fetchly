@@ -8,14 +8,16 @@
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Five-stage build: `ffmpeg`, `essentia`, `libs`, `builder`, `runtime`. All stages share `ARG PYTHON_BASE=python:3.14-slim`. `ARG VCS_REF` (default `dev`) is declared globally and redeclared in `runtime`, which writes it to `/app/BUILD_INFO` (read by `app/utils/version.py`); CI passes `github.sha`. `ARG APP_VERSION` (default `dev`) and `ARG BUILD_DATE` (default `unknown`) are declared at the end of `runtime` and only feed the OCI `LABEL`s (version, revision from `VCS_REF`, created, plus title/description/source/licenses); they stay late so they invalidate no expensive layer, and `APT_CACHE_DATE` stays separate because CI passes a date-only value for cache sharing. `BUILD_INFO` is generated in the image, not copied from the build context. |
-| `entrypoint.sh` | Startup: resolves `TORCH_HOME`, enforces `WORKERS=1`, creates and chowns required directories, drops to an unprivileged user with `gosu`, then `exec`s Gunicorn |
+| `Dockerfile` | Stages `librespeed`, `ffmpeg`, `essentia`, `wheels` (an empty default for the named build context of the same name), `uv`, `requirements`, `builder`, `runtime`; `Dockerfile.wheels` builds the private wheels beforehand. The `librespeed`, `requirements`, `ffmpeg`, `essentia`, `builder` and `runtime` stages share the digest-pinned `ARG PYTHON_BASE`, which `Dockerfile.wheels` repeats (`tests/test_private_wheels.py` keeps both equal); `ARG UV_IMAGE` pins uv 0.14.0 by digest. `ARG VCS_REF` (default `dev`) is declared globally and redeclared in `runtime`, which writes it to `/app/BUILD_INFO` (read by `app/utils/version.py`); CI passes `github.sha`. `ARG APP_VERSION` (default `dev`) and `ARG BUILD_DATE` (default `unknown`) are declared at the end of `runtime` and only feed the OCI `LABEL`s (version, revision from `VCS_REF`, created, plus title/description/source/licenses); they stay late so they invalidate no expensive layer, and `APT_CACHE_DATE` stays separate because CI passes a date-only value for cache sharing. `BUILD_INFO` is generated in the image, not copied from the build context. |
+| `entrypoint.sh` | Startup: resolves `TORCH_HOME`, enforces `WORKERS=1`, creates the required directories, fails with the host `chown` command when one is not writable, then `exec`s Gunicorn (the image's `USER appuser` is the only user; no `gosu`, no chown) |
 | `build-essentia.sh` | Builds the CPU-only essentia wheel from upstream master (`ESSENTIA_REF` pins the commit; `FFTW_VERSION`/`FFTW_MD5` the newest stable FFTW 3.x, resolved from fftw.org when unset and MD5-checked; `build-essentia.sh resolve-fftw` prints them; `TARGETARCH` selects amd64/arm64), run by the `essentia` stage |
-| `check_private_packages.py` | Allowlist for the private `gillbates-*` packages (`wheels DIR` in the `libs` stage, `tree SITE_PACKAGES` in CI against the running image): compiled modules, re-export stubs, `py.typed`, the declared license files and the flag SVGs only; every package must ship the licenses its `METADATA` declares, and the bundled flag license must equal its dist-info copy. Unknown files fail it. `--require-stripped` additionally rejects `.so` files with a symbol table or debug sections; it is off until `pyproject.toml` pins releases of the private packages built with `-Wl,--strip-all` (`_cython_build.py`), because the current tags still ship the symbol table |
+| `Dockerfile.wheels` | Builds the private `gillbates-*` wheels once per run and architecture from the commits in `uv.lock` on the same digest-pinned base as `Dockerfile` (BuildKit secret `python_libraries_token`, `git`, compiler), fetches the shared checker at the single pin `SHARED_CHECKER_COMMIT`, checks the wheels with it in the same `RUN`, seals `SHA256SUMS` and exports `wheels/`, `checker/` and `SHA256SUMS` (`--target export --output type=local,dest=DIR`). Its allowlist context is `Dockerfile.wheels.dockerignore`. `wheels.yml` runs it per architecture; `tools/docker-build.sh` runs it locally |
+| `checker/check_private_packages.py` (in the wheel artifact, not in this repository) | Shared allowlist for the private `gillbates-*` packages (`wheels DIR` in `Dockerfile.wheels`, `tree SITE_PACKAGES` in CI against the image ID): compiled modules, re-export stubs, `py.typed`, the declared license files and the flag SVGs only; every package must ship the licenses its `METADATA` declares, and the bundled flag license must equal its dist-info copy. Unknown files fail it. Stripping requirements and supported options belong to the pinned producer checker; current invocations use its default checks, not `--require-stripped`. |
+| `check_private_imports.py` | Fetchly consumer smoke: discovers native modules through unchanged `tools.private_wheels.native_modules`, excludes only unused optional auth modules and imports every other native module. CI mounts the consumer and helper read-only and runs them against the recorded image ID with no network. |
 | `essentia_check.py` | Functional check of the essentia build (mirrors `app/audio/bpm.py`), run in the `essentia` and `runtime` stages and in CI |
 | `docker-compose.yml` | Example service: image, port mapping, environment, volume, log rotation, `no-new-privileges` |
 | `README_DOCKER.md` | Docker Hub overview: short, plain Markdown, absolute HTTPS URLs only (no inline HTML, no relative links) |
-| `apt-no-distro-media.pref` | APT preferences, copied to `/etc/apt/preferences.d/no-distro-media` in the runtime stage |
+| `apt-no-distro-media.pref` | APT preferences, copied to `/etc/apt/preferences.d/no-distro-media` in the `ffmpeg`, `essentia` and `runtime` stages |
 
 ## For AI Agents
 
@@ -26,16 +28,24 @@
   ```
 - **Stages:**
   - `ffmpeg` — fetches a static FFmpeg/FFprobe build from the BtbN FFmpeg-Builds release named by the required build arg `FFMPEG_RELEASE_URL` (no default: the rolling `latest` release no longer exists; the release workflow and `setup.conf` pass the newest `autobuild-*`). FFmpeg does **not** come from `apt-get`.
-  - `essentia` — builds a CPU-only essentia wheel with `build-essentia.sh` from upstream master; CI resolves it once per release and passes `ESSENTIA_REF` (and the newest stable FFTW as `FFTW_VERSION`/`FFTW_MD5`) so both architectures match because upstream publishes no `linux/aarch64` wheel. `essentia_check.py` is the functional check run in this stage, in `runtime` and in CI. See `docs/development/essentia.md`
-  - `libs` — has `git` and the `python_libraries_token` BuildKit secret (required); builds the private `gillbates-*` packages from their git tags into wheels, one `pip wheel --no-deps` per package in parallel, concurrently with the `ffmpeg` and `essentia` stages. Only `/wheels` leaves the stage `CFLAGS=-g0`/`LDFLAGS=-s` strip debug info and symbols at link time, and `check_private_packages.py wheels /wheels` (in the same `RUN`, so no unchecked layer reaches the public registry cache) fails the build unless each wheel holds only stripped `.so` modules, re-export-only `__init__.py`, `py.typed`, dist-info and the flag SVGs. CI re-checks the finished image (`check_private_packages.py tree`) and the published `buildcache-<arch>` layers (`.github/scripts/scan_cache_layers.py`).
-  - `builder` — installs those wheels with the rest of the manifest (their requirement lines are dropped from the pip input so pip cannot fetch them from git again); builds the virtualenv, installs yt-dlp / yt-dlp-ejs / Deno at the versions passed in, and fetches WaveSurfer (unpinned `@latest`) — see "Fetching WaveSurfer" below.
+  - `essentia` — builds a CPU-only essentia wheel with `build-essentia.sh` from upstream master; CI resolves it once per release and passes `ESSENTIA_REF` (and the newest stable FFTW as `FFTW_VERSION`/`FFTW_MD5`) so both architectures match because upstream publishes no `linux/aarch64` wheel. `essentia_check.py` is the functional check run in this stage, in `runtime` and in CI.
+  - Upstream's `build_3rdparty_static_debian.sh` and `build_fftw3.sh` are not run: the first builds onnxruntime with CUDA, the second downloads over unchecked HTTP. FFTW's published MD5 only catches corrupted downloads. Do not widen the library allowlist in `essentia_check.py` without a reason.
+  - `wheels` — an empty `FROM scratch` default. The real content is the named build context `wheels` (`--build-context wheels=DIR`): the checked wheels CI built once for this architecture, produced by `Dockerfile.wheels` (see its row above). The image build holds no git, token or compiler for them, and CI re-checks the finished image (`check_private_packages.py tree`, `docker/check_private_imports.py`). Without the context the install step fails. The root `AGENTS.md` defines the artifact and scan contract.
+  - `librespeed` — downloads the upstream `librespeed-cli` release, pinned by version and per-architecture SHA-256 (`gillbates-speedtest` needs `--json-stream`, which the Debian package predates); the runtime stage copies the binary to `/usr/local/bin` with its license.
+  - `requirements` — runs the digest-pinned uv (not copied on) to export `uv.lock` into `public.txt` and `torch.txt`; essentia and the gillbates packages are not exported.
+  - `builder` — installs `public.txt` and then `torch.txt` (`--require-hashes --only-binary :all: --no-deps`), the locally built essentia wheel and the verified `wheels` context (`private_wheels.py wheels`, `--no-deps`), then `pip check`; builds the virtualenv, installs yt-dlp / yt-dlp-ejs / Deno at the versions passed in, and fetches WaveSurfer (unpinned `@latest`) — see "Fetching WaveSurfer" below.
   - `runtime` — installs the few runtime apt packages, copies `ffmpeg`/`ffprobe`, the `/venv`, `deno` and the application source
-- **Adding a Python dependency:** add it to `pyproject.toml`. The builder reads `[project].dependencies` out of it with `tomllib` and installs that set without installing the project, so the layer stays cached across source-only changes. (`tools/pyproject-deps.py` is the release workflow's copy of the same step, not the builder's.)
-- **torch and torchaudio** are the only packages installed from `TORCH_CPU_INDEX`, with their exact requirements taken from `pyproject.toml`, `--index-url` and `--no-deps` so that index is never merged into PyPI's namespace for the rest of the manifest — it is not a torch-only host, it also serves `jinja2`, `numpy`, `sympy`, `filelock`, `fsspec` and `setuptools`. Their own dependencies come from PyPI with everything else, and the stage asserts `torch.version.cuda is None` afterwards. `pyproject.toml` expresses the same split for resolvers: `[[tool.uv.index]] pytorch-cpu` is `explicit = true` and `[tool.uv.sources]` binds those two names to it, which is why `torchaudio` is listed in `[project.dependencies]` although nothing imports it — a source binding does not reach a purely transitive dependency.
+- **Adding a Python dependency:** add it to `pyproject.toml`, then run `uvx uv@0.14.0 lock` and commit `uv.lock`; the image installs only what the lock exports, so a stale lock fails the CI gate. yt-dlp and yt-dlp-ejs stay out of the lock and install unpinned at build time.
+- **torch and torchaudio** are the only packages installed from `TORCH_CPU_INDEX`, with the exact `+cpu` versions and hashes of `uv.lock` in their own `--index-url` step with `--no-deps`, so that index is never merged into PyPI's namespace for the rest of the manifest — it is not a torch-only host, it also serves `jinja2`, `numpy`, `sympy`, `filelock`, `fsspec` and `setuptools`. Their own dependencies come from PyPI with everything else, and the stage asserts `torch.version.cuda is None` afterwards. `pyproject.toml` expresses the same split for resolvers: `[[tool.uv.index]] pytorch-cpu` is `explicit = true` and `[tool.uv.sources]` binds those two names to it, which is why `torchaudio` is listed in `[project.dependencies]` although nothing imports it — a source binding does not reach a purely transitive dependency.
 - **Adding a system package:** extend the `apt-get install` line in the `runtime` stage
 - **`APT_CACHE_DATE`** is declared globally *and* redeclared inside `ffmpeg`, `builder` and `runtime`. A global `ARG` is invisible to a stage that does not redeclare it, so a new apt layer must carry its own `ARG APT_CACHE_DATE` line or the value passed with `--build-arg` reaches nothing and `apt-get upgrade` becomes a permanent cache hit. The `essentia` stage deliberately stays out: nothing it installs ships, and keying it on a daily value would recompile essentia and its static 3rd-party chain on every release. The release workflow passes one date for both architectures.
 - **`apt-get update`, `apt-get upgrade -y`, install and cleanup stay in one `RUN`** per stage — splitting them reintroduces the stale-index problem the cache buster exists to avoid.
 - **yt-dlp:** deliberately unpinned and absent from `pyproject.toml`; the version is supplied by `ARG YTDLP_VERSION` at build time as a **bare version** (`2026.1.1`), not a specifier — the Dockerfile builds the `==` itself and rejects a value that already carries one
+
+### Private-Package Smoke
+`check_private_imports.py` excludes exactly `gillbates_auth_toolkit.login_code_mail` and `gillbates_auth_toolkit.passkeys`, whose unused optional extras Fetchly does not install. Every other discovered native module must load, including `passkey_data` and `relying_party`; do not broaden this to prefixes or suppress required-module failures. An empty or optional-only tree fails. `tests/test_private_wheels.py` owns these consumer contracts.
+
+Keep `tools/private_wheels.py` byte-identical to the shared helper and never edit it here. Its `imports` command remains exhaustive; consumer exclusions belong only in `check_private_imports.py`, not in the producer wheel/tree allowlist. `.github/workflows/docker-build.yml` mounts the consumer at `/check/check_private_imports.py` and the helper at `/check/tools/private_wheels.py`, both read-only, and invokes the consumer with the recorded image ID and `--network none`.
 
 ### Fetching WaveSurfer
 
@@ -75,19 +85,44 @@ the build actually fetched.
   tracks any version automatically. `tests/test_csp_wavesurfer.py` guards the
   nonce directive, that it is fresh per response, and that the rendered page
   and the header carry the same value.
-- **Still not covered by the Trivy scan** in `.github/workflows/docker-build.yml`
-  (`vuln-type: os,library` needs a `package.json` or lockfile to detect a Node
-  library; the fetched bundle ships neither). Watch upstream advisories by hand.
+- **Component gate:** the build retains the resolved npm identity, source URL and SHA-256 of
+  both fetched bundles in `/usr/share/fetchly/components/wavesurfer.json`, outside the served tree.
+  `release-components.py` verifies those bytes from the recorded image ID and creates an npm
+  CycloneDX SBOM. The separate Trivy SBOM scan must list that exact identity; malformed or missing
+  coverage fails closed, and fixable HIGH/CRITICAL findings block using `.trivyignore` expiry policy.
+  This npm gate is separate from the native Go component gate below.
 - **Version argument:** the release workflow resolves the newest version once in the
   `meta` job and passes it as `--build-arg WAVESURFER_VERSION=<x.y.z>`, so both
   architectures fetch the same one; without the argument the default is `latest`.
   Pass a specific version to hold a release. The `regions` plugin API
   used in `app/static/js/trim.js` is the thing to re-verify across a major bump.
 
+### Native Go Component Gate
+
+- The `librespeed` stage records the binary's own release version, verified archive SHA-256,
+  source URL, architecture and shipped binary SHA-256 in
+  `/usr/share/fetchly/components/librespeed.json`. Do not infer a release from a build argument alone.
+- `.github/scripts/release-native.py prepare --image-id ID --output DIR --upx UPX --go GO`
+  extracts that record and binary from the recorded local image, checks the shipped hash, and
+  decompresses only a temporary copy. UPX and Go must be verified tooling supplied by the caller;
+  neither enters the runtime image. Embedded Go build information supplies the standard-library
+  and dependency versions; the record supplies the binary-verified LibreSpeed release where upstream
+  embeds its own module as `(devel)`. Missing identities, replacements and wrong platforms fail closed.
+- Run `scan --image-id ID --output DIR --trivy TRIVY --cache-dir CACHE`, then
+  `evaluate --image-id ID --output DIR --ignorefile .trivyignore` before saving the checked image.
+  Keep DIR and CACHE outside the checkout. The complete JSON, scanner log, completion record,
+  compressed/uncompressed hashes, embedded inventory and CycloneDX input are retained in DIR.
+  Evaluation requires every embedded identity in the `gobinary` feed result and applies the shared
+  fixable HIGH/CRITICAL and expiring-ignore policy. Upload DIR on success and failure.
+- This gate covers librespeed-cli and its embedded Go libraries through Trivy's Go vulnerability
+  feeds. It does not cover FFmpeg/FFprobe's static dependency chain, Essentia/FFTW or Deno;
+  a clean native Go result is not complete native-image coverage.
+
 ### Working on the Entrypoint
 - **`WORKERS` is fixed at 1 and enforced, not merely defaulted.** The job queue *and* the SSE subscriber registry live in process memory with no cross-process coordination. A second Gunicorn worker means the same job processed twice and clients subscribed to a process that never sees their job's events — a correctness failure, not a throughput trade-off. CPU parallelism comes from the governor's semaphores instead.
-- **`DATA_DIR` and `TORCH_HOME` are validated before anything privileged runs.** Both reach a root `chown`/`chmod` (`DATA_DIR` a recursive one), so `validate_managed_dir` rejects relative paths, protected system paths and their descendants, including paths reached through symlinks. `/var/lib/fetchly` is an explicit custom-data exception. The `jobs` and `cookies` paths are checked separately. `REQUIRED_DIRS` holds `${DATA_DIR}`, `${DATA_DIR}/jobs` (the parent of every per-job `DATA_DIR/jobs/<uuid>` directory), `${DATA_DIR}/cookies` and `TORCH_HOME` itself and **not** its parent: `mkdir -p` creates the parent anyway, torch only writes below `TORCH_HOME`, and an entry in that array is chown'ed and chmod'ed — `TORCH_HOME=/etc/torch` used to hand `/etc` to `appuser` with mode 700. Do not add a parent directory to that array.
-- **Startup sequence:** resolve `TORCH_HOME` (stored under `DATA_DIR` so the ~81 MB beat-this checkpoint survives a container recreate) and `WAVESURFER_VERSION` (read from `/app/.wavesurfer_version`, written by the `builder` stage from the fetched version and copied in by the `runtime` stage — see "Fetching WaveSurfer" above) → validate managed paths and the non-root `APP_USER` → create and chown required directories → `exec gosu "$APP_USER"` → `exec gunicorn app.main:app --workers "$WORKERS" --worker-class uvicorn_worker.UvicornWorker --logger-class app.runtime.gunicorn_logging.FetchlyGunicornLogger`
+- **No root start, no ownership changes.** The image declares `USER appuser` (UID 1000) and the entrypoint never chowns or chmods anything. `DATA_DIR` and `TORCH_HOME` are still validated (`validate_managed_dir` rejects relative paths, protected system paths and their descendants, including paths reached through symlinks; `/var/lib/fetchly` is an explicit custom-data exception; the `jobs` and `cookies` paths are checked separately). `REQUIRED_DIRS` holds `${DATA_DIR}`, `${DATA_DIR}/jobs`, `${DATA_DIR}/cookies` and `TORCH_HOME` itself, not its parent.
+- **Unwritable directory:** `bootstrap()` creates missing entries and, if any is not writable, `report_unwritable` logs the directories with owner and mode, prints `sudo chown -R <uid>:<gid> <host path of DATA_DIR>` (and the `./data` form for the shipped Compose file) and exits 1. Docker's `create_host_path` makes a missing bind-mount directory `root:root` with no owner option, so this is the expected first-start path for a fresh `./data`. A new named volume inherits the image's UID 1000 ownership of `/app/data`.
+- **Startup sequence:** resolve `TORCH_HOME` (stored under `DATA_DIR` so the ~81 MB beat-this checkpoint survives a container recreate) and `WAVESURFER_VERSION` (read from `/app/.wavesurfer_version`, written by the `builder` stage from the fetched version and copied in by the `runtime` stage — see "Fetching WaveSurfer" above) → validate managed paths → create required directories and check they are writable → `exec gunicorn app.main:app --workers "$WORKERS" --worker-class uvicorn_worker.UvicornWorker --logger-class app.runtime.gunicorn_logging.FetchlyGunicornLogger`
 - **No admin account is created** at startup, and **no separate worker process is spawned** — the worker runs inside the app process
 - **Database setup** happens in the FastAPI lifespan hook, not in the entrypoint
 - **Graceful shutdown:** `GRACEFUL_TIMEOUT` bounds how long Gunicorn waits for the lifespan shutdown (stop workers, WAL checkpoint, close SQLite). It must stay below the orchestrator's kill grace period — compose sets `stop_grace_period: 20s` — so the checkpoint actually completes.
@@ -99,8 +134,7 @@ the build actually fetched.
 - **Variables it reads:** `FETCHLY_TAG`, `FETCHLY_BIND`, `FETCHLY_PORT`, `FETCHLY_SECRET_KEY`, `LOG_LEVEL`, `TIMEOUT`, `FORWARDED_ALLOW_IPS` (default `127.0.0.1,::1`; name the proxy's address when it is not on loopback). `TZ` is pinned to `Etc/UTC`: the app works in UTC and the browser localizes
 - **Port publishing:** `"${FETCHLY_BIND:-127.0.0.1}:${FETCHLY_PORT:-8000}:8000"`. The host address is not optional decoration — without it Docker publishes on every interface, and a fresh install has no admin account. Keep any new example loopback-first.
 - **Restart policy:** `restart: always`
-- **Hardening:** `security_opt: no-new-privileges:true`, json-file logging capped at 50m x 5, and `cap_drop: [ALL]` with only five capabilities added back. The entrypoint starts as root, recursively chowns/chmods `DATA_DIR` (possibly a foreign-owned volume), then `exec gosu`-switches to `appuser`: `CHOWN`, `DAC_OVERRIDE` and `FOWNER` cover the chown/chmod of the data dir; `SETUID` and `SETGID` cover the gosu uid/gid switch. `no-new-privileges:true` stops any setuid binary from re-raising those.
-
+- **Hardening:** `security_opt: no-new-privileges:true`, json-file logging capped at 50m x 5, and `cap_drop: [ALL]` with nothing added back: the container never runs as root, so it needs no `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID` or `SETGID`. The `./data` bind mount must be writable by UID 1000 (`sudo chown -R 1000:1000 ./data`); the entrypoint prints that command when it is not.
 ### Health Check
 Defined in the **Dockerfile**, not in compose:
 
@@ -115,24 +149,24 @@ The endpoint is `/health`. There is no `/api/ping`.
 
 ### Internal
 - `/pyproject.toml` — dependency source, also copied into the image so `app/utils/version.py` can read the version at runtime
-- `/app/`, `/middleware/`, `/run.py` — application source
+- `/app/`, `/middleware/` — application source; `/run.py` and the `AGENTS.md` files stay out of the image
 - `/CHANGELOG.md` — copied in so the UI can render it
-- `/tools/pyproject-deps.py` — **not** used by the image build: `tools/` is excluded by `.dockerignore`, and the builder reads `[project].dependencies` inline with `tomllib`. The script is the same step's copy for CI and the release workflow.
+- `/tools/private_wheels.py` — the only file of `tools/` the `.dockerignore` lets into the context; the builder runs it to check the wheels against `uv.lock`.
 
 ### External
 - **Base image:** `python:3.14-slim` (overridable via `ARG PYTHON_BASE`)
 - **FFmpeg:** static build from BtbN/FFmpeg-Builds
 - **Deno:** installed in the builder for yt-dlp-ejs
 - **Registry:** Docker Hub. Compose pulls `giiibates/fetchly:${FETCHLY_TAG:-latest}`; the release workflow pushes to `${DOCKERHUB_USERNAME}/fetchly`.
-- **Retention:** Docker Hub holds only the newest release. After a stable release is published as both `<version>` and `latest`, the `cleanup-dockerhub-tags` job (`.github/scripts/release_tags.py prune`) deletes the older version and per-arch tags. Prereleases and re-runs of older releases delete nothing; tags that are not versions are kept.
-- **Replaced objects:** re-pointing a tag (a rebuilt version, `latest`, `buildcache-*`) leaves the old image or index untagged on Docker Hub. The `registry-snapshot` job records every digest the tags reach before the build; the final `prune-replaced` job (`.github/scripts/prune_replaced.py`) deletes those no tag reaches any more through the registry API. A digest a tag still reaches is never deleted, and a missing snapshot only skips the pruning.
-- **Token:** `DOCKERHUB_TOKEN` needs the Docker Hub access permission **Read, Write, Delete**.
+- **Retention:** The release workflow retains version tags, candidate tags and untagged objects. `cleanup-arch-tags` removes only the per-architecture fragment tags declared by the run, including after partial publication; it does not prune release history.
+- **Replaced objects:** `.github/scripts/release_tags.py prune` deletes no tags, and `.github/scripts/prune_replaced.py prune` retains every valid recorded digest. Tag reachability alone does not establish that an untagged object is no longer a rollback target.
+- **Tokens:** The workflow uses `DOCKERHUB_TOKEN` for registry reads, image and candidate publication, attestation pushes and promotion. Fragment cleanup passes the separate `DOCKERHUB_DELETE_TOKEN` to `.github/scripts/release-clean-fragments.py` as `DOCKERHUB_TOKEN`. These are the workflow's token duties, not proof of the permissions configured on Docker Hub.
 
 ## Manual
 
 ### Building Locally
 ```bash
-tools/docker-build.sh -t fetchly:dev   # needs RELEASE_TOKEN, curl, git, python3
+tools/docker-build.sh -t fetchly:dev   # needs RELEASE_TOKEN, curl, git, python3; builds the wheels first
 ```
 
 ### Running the Container
@@ -154,11 +188,11 @@ docker compose -f docker/docker-compose.yml logs -f fetchly
 ```
 
 ### Multi-Architecture Images
-`.github/workflows/docker-build.yml` builds `linux/amd64` and `linux/arm64` with buildx. It resolves the runtime dependency set **once** for both architectures — failing if the two cannot agree on one — and hands the resolved constraints to every architecture build, so the published images carry identical versions.
+`.github/workflows/docker-build.yml` builds `linux/amd64` and `linux/arm64` with buildx. It produces the private wheels once per architecture; each image build downloads that architecture's `wheels-<arch>` artifact of the same run and never rebuilds it. Release publishing is `.github/scripts/release_publish.py`: `push` re-checks the recorded image ID and records the digest from the push output; `assemble` verifies the index from the matrix platforms' digest files with a dry run; `publish` writes and verifies a run-specific candidate, leaving consumer tags unchanged. The `attest` job attaches provenance to the candidate index digest and an SBOM attestation to each platform digest. Only after every attestation succeeds does `promote` reconcile consumer tags from fresh registry state: it keeps an equal version tag, refuses a different digest, and moves `latest` only when the release is eligible and the alias matches the recorded state. It also verifies the recorded rollback index and its children. Fragment cleanup runs even after partial publication and deletes only declared architecture tags; the GitHub Release requires successful promotion, attestation and cleanup. Release history and untagged objects remain available. The Trivy report is complete (`TRIVY_IGNOREFILE: /dev/null`, `list-all-pkgs`); `.github/scripts/trivy_report.py` derives the verdict and the release notes quote its verdict line. Both architectures install from the one `uv.lock`, so the published images carry identical versions; the Python base digest comes from `docker/Dockerfile`.
 
-Both jobs run on named, native runner images (`ubuntu-26.04`, `ubuntu-26.04-arm`) instead of moving labels, because the host only supplies Docker and buildx. `ubuntu-26.04-arm` was flagged preview when chosen (actions/runner-images#14226); if the arm64 job starts queueing or failing where amd64 does not, try `ubuntu-24.04-arm` first.
+Both jobs run on native runner images with concrete labels: `ubuntu-26.04` for amd64 and `ubuntu-26.04-arm` for arm64, the same Ubuntu version for both; the host only supplies Docker and buildx.
 
-**Build cache:** each architecture build reads and writes a registry cache, `${DOCKERHUB_USERNAME}/fetchly:buildcache-<arch>` (`mode=max`, so the `essentia` stage is included). A GitHub Actions cache would not carry over between releases: a tag run only restores its own tag's cache and the default branch's, and this workflow runs on tags only. The cache hits only while the resolved `ESSENTIA_REF`/`FFTW_*` build args and the `python:3.14-slim` digest (resolved once per release, and the `FROM` of the `essentia` stage) are unchanged; the first release after a change builds cold. The cache therefore pays off for re-runs and releases a few days apart; months later the base digest has moved and it saves almost nothing, while the upload and the layer scan still cost time. The cache is public, so every stage layer is readable: `.github/scripts/scan_cache_layers.py` fails the release when a layer holds a `.git` tree, a pip build directory or sources of a private `gillbates-*` package. A stage that clones a repository must remove the checkout in the same `RUN`, as `build-essentia.sh` does with `/src/essentia`. A failed cache export is ignored (`ignore-error=true`): the cache is an optimisation, never a release blocker. The `buildcache-*` tags are not versions, so `release_tags.py prune` keeps them (covered by `tests/test_release_tag_order.py`).
+**Build cache:** `.github/scripts/release-build-image.sh` imports `${DOCKERHUB_USERNAME}/fetchly:buildcache-<arch>` with `--cache-from`. It does not export a registry cache or call `.github/scripts/scan_cache_layers.py`; do not describe either as a current release gate. Cache reuse depends on matching build inputs, including the Python base digest and `ESSENTIA_REF`/`FFTW_*`. Keep private sources out of shipped layers, and remove any cloned checkout in the same `RUN` that creates it, as `build-essentia.sh` does with `/src/essentia`.
 
 ### Troubleshooting Container Startup
 ```bash
@@ -177,8 +211,8 @@ Change the base with `--build-arg PYTHON_BASE=...`; it must stay a Python 3.14 D
 
 ---
 
-**Last Updated:** 2026-11-17  
+**Last Updated:** 2026-12-25\
 **Base Image:** `python:3.14-slim`  
-**Stages:** ffmpeg, essentia, libs, builder, runtime  
+**Stages:** librespeed, ffmpeg, essentia, wheels, uv, requirements, builder, runtime\
 **Platforms:** linux/amd64, linux/arm64  
 **Health Endpoint:** `/health` (defined in the Dockerfile)

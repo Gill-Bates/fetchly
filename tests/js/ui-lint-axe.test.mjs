@@ -1,6 +1,7 @@
 //
 // tests/js/ui-lint-axe.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // The failure mode this file guards against: an accessibility audit that did

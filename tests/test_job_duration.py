@@ -2,6 +2,7 @@
 #
 # tests/test_job_duration.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The runtime a job shows: read at submit, refined by ffprobe, never lost."""
@@ -11,7 +12,7 @@ from unittest.mock import patch
 
 from app.utils import db
 from app.utils.duration import format_clock
-from app.utils.youtube import extract_video_meta
+from app.utils.media_info import extract_video_meta
 from tests._support import IsolatedDbTestCase
 
 
@@ -52,7 +53,7 @@ class InsertJobDurationTests(IsolatedDbTestCase):
 
 class ExtractVideoMetaDurationTests(unittest.TestCase):
     def _meta(self, info: dict[str, object] | None) -> dict[str, object]:
-        with patch("app.utils.youtube.load_video_info", return_value=info):
+        with patch("app.utils.media_info.load_video_info", return_value=info):
             return extract_video_meta("https://example.com/video")
 
     def test_duration_is_returned_next_to_the_hover_text(self) -> None:

@@ -12,7 +12,8 @@ explains why the trade-off exists and how to pick. The setting itself is describ
 | If you want… | Choose | You give up |
 |---|---|---|
 | A file that plays everywhere (phone, TV, editor) | **H.264 (Recommended)** | Resolution above 1080p; some file size |
-| The highest resolution, untouched, no CPU cost | **Source** | Playback on Apple devices, TVs, editors |
+| The highest resolution, untouched, no CPU cost | **Source** | Playback on devices or players without the source codec |
+| Smaller MP4 files on devices that support HEVC | **H.265** | Playback on devices without HEVC; CPU time if the source needs encoding |
 | The smallest file, and 1440p/2160p | **AV1** | Playback on older/Apple devices; CPU time if the source is not already AV1 |
 
 If you are unsure, stay on **H.264**. It is the default because it is the only choice
@@ -20,14 +21,15 @@ whose result never surprises you.
 
 ## Why there is a dilemma at all
 
-A video *codec* is the compression scheme inside the file. Three are relevant here, and
-they differ in exactly the way that creates the trade-off:
+A video *codec* is the compression scheme inside the file. These codecs differ in
+compression efficiency and playback support.
 
 | Codec | Compression efficiency | Playback support | Typical use on platforms |
 |---|---|---|---|
-| **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by all four platforms, but on YouTube only up to 1080p |
-| **VP9** | Roughly 30–40% smaller than H.264 at similar quality | Good in browsers, poor on Apple devices, TVs and in editors | YouTube's high-resolution renditions |
-| **AV1** | Smallest, commonly cited as around 50% smaller than H.264 at similar quality | Newest; needs a recent decoder, and hardware support is still uneven | YouTube's high-resolution renditions, where available |
+| **H.264** (AVC) | Baseline | Universal: every browser, phone, TV, editing suite, hardware decoder | Offered by YouTube, TikTok, Instagram, and Facebook, but on YouTube only up to 1080p |
+| **H.265** (HEVC) | More efficient than H.264 at comparable quality | Needs HEVC support in the player and device | Selected when the platform offers an HEVC rendition |
+| **VP9** | More efficient than H.264 at comparable quality | Depends on device, player and container | YouTube's high-resolution renditions |
+| **AV1** | High compression efficiency; results depend on content and encoder settings | Needs an AV1 decoder; hardware support varies by device | YouTube's high-resolution renditions, where available |
 
 Two facts make this more than a matter of taste:
 
@@ -43,9 +45,7 @@ Two facts make this more than a matter of taste:
 Instagram, TikTok and Facebook generally serve H.264 already, so for those platforms the
 choice matters far less. The trade-off is mostly a YouTube question.
 
-## The three corners
-
-Every mode sacrifices one corner of the triangle:
+## The four output modes
 
 <div class="grid cards" markdown>
 
@@ -56,74 +56,43 @@ Every mode sacrifices one corner of the triangle:
 
 -   **Source** costs *compatibility*
 
-    Highest resolution and no re-encoding, but the result may be VP9 or AV1 in `.webm` /
-    `.mkv`, which Apple devices, most TVs and many editors cannot open.
+    Highest resolution and no re-encoding, but playback depends on whether the device and
+    player support the source codec and container.
+
+-   **H.265** needs *HEVC playback support*
+
+    Produces HEVC/AAC in MP4. Fetchly keeps compatible streams and converts the video
+    only when the codec has to change.
 
 -   **AV1** costs *CPU time and compatibility*
 
     Smallest file at high resolution, but only cheap when the source already offers AV1.
-    Otherwise it is re-encoded slowly, and the result has the same reach problem as
-    Source.
+    Otherwise it is re-encoded slowly. Playback needs an AV1-capable device and player.
 
 </div>
 
 ### What each mode really does to your file
 
-| | **Source** | **H.264** | **AV1** |
-|---|---|---|---|
-| Resolution | Best the source offers | Up to 1080p on YouTube (best H.264 rendition) | Best AV1 rendition; up to 4K |
-| File size | Whatever the source codec produces | Largest of the three at equal quality | Smallest of the three at equal quality |
-| Codec of result | Whatever the platform serves (H.264, VP9, AV1, …) | Always H.264 + AAC in MP4 | Always AV1 |
-| Container | `.mp4`, `.webm` or `.mkv`, matching the codec | Always `.mp4` | Source container (`.webm`, `.mkv`, `.mp4`) |
-| Re-encoding | Never (watermark aside) | Only if the source has no H.264 rendition | Only if the source has no AV1 rendition |
-| CPU cost | None | Almost none | None if source is AV1; **high** otherwise |
-| Plays on Safari / iOS / TVs | Not guaranteed | Yes | Generally not; recent hardware only |
-| Marked **Limited playback** | When VP9/AV1 | Never | Always |
+| | **Source** | **H.264** | **H.265** | **AV1** |
+|---|---|---|---|---|
+| Resolution | Best the source offers | Up to 1080p on YouTube (best H.264 rendition) | Prefers an HEVC rendition and preserves its resolution | Prefers an AV1 rendition and preserves its resolution |
+| File size | Depends on the source codec | Typically larger than H.265 or AV1 | Typically smaller than H.264 | Typically smallest at comparable quality |
+| Codec of result | Whatever the platform serves (H.264, VP9, AV1, …) | H.264 + AAC | HEVC + AAC | AV1 + original audio |
+| Container | Matches the source streams | `.mp4` | `.mp4` with `hvc1` | Source container (`.webm`, `.mkv`, `.mp4`) |
+| CPU cost | Stream copy unless a watermark is enabled | Encodes incompatible streams | Encodes incompatible streams | Often high when source video is not AV1 |
+| Playback | Depends on the source streams and container | Broad device support | HEVC support required | AV1 support required |
 
-## Where re-encoding happens (and where it does not)
+## When fetchly re-encodes
 
-fetchly avoids running an encoder wherever it can. Every mode first tells yt-dlp which
-rendition to prefer, and only falls back to ffmpeg if nothing matching exists:
+fetchly first tries to download a version that already matches your choice. **Quality is
+lost only when a file is re-encoded**, which happens when the source has no version in
+the codec you chose, or when the [watermark](downloads.md#video-watermark) is on.
 
-```mermaid
-flowchart TD
-    A[Job starts, quality = max] --> B{Output format}
-    B -->|Source| C[Download best rendition, remux only]
-    B -->|H.264| D{Source has an H.264 rendition?}
-    B -->|AV1| E{Source has an AV1 rendition?}
-    D -->|Yes| F[Download + remux to MP4<br>no encoder]
-    D -->|No| G[Re-encode to H.264/AAC<br>audio-only if video is already H.264]
-    E -->|Yes| H[Download + remux<br>no encoder]
-    E -->|No| I[Re-encode with libsvtav1<br>slow]
-    C --> J{Watermark on?}
-    F --> J
-    G --> J
-    H --> J
-    I --> J
-    J -->|Yes| K[One video encode into the mode's own codec]
-    J -->|No| L[Done]
-    K --> L
-```
+## 4K and H.264
 
-The consequence: **quality is lost only when an encoder runs**, and an encoder runs only
-when the source has no rendition in the codec you asked for, or when the
-[watermark](downloads.md#video-watermark) is burned in.
-
-## Why there is no "4K H.264" mode
-
-It is a natural question: if 4K exists only as VP9/AV1 and H.264 is the compatible one,
-why not convert 4K to H.264? Because it is a bad deal in all three dimensions:
-
-- **Time.** Decoding a 2160p stream and encoding it again takes longer than the download
-  did, and needs far more CPU than the remux the other modes get away with.
-- **Size.** H.264 is the least efficient of the codecs, so the file comes out much
-  larger than the VP9/AV1 original.
-- **Quality.** Re-encoding a lossy file is lossy again. The result looks slightly worse
-  than the source it came from, at a larger size.
-
-fetchly therefore does not offer it. If you need 4K on a device that only plays H.264,
-the practical route is to download under **Source** or **AV1** and transcode on the
-device or machine that needs it, with your own settings.
+fetchly has no 4K H.264 mode: converting 4K to H.264 takes long, produces a much larger
+file, and loses quality. If a device plays only H.264 and you need 4K, download under
+**Source** or **AV1** and convert the file on your own computer.
 
 ## Choosing: common situations
 
@@ -143,8 +112,8 @@ device or machine that needs it, with your own settings.
 === "I want the best picture and will edit or process it"
 
     Use **Source**. Nothing is re-encoded, so the picture is exactly what the platform
-    delivered, in the highest resolution. Check that your editor can open VP9/AV1, or
-    convert the file once on your own machine.
+    delivered, in the highest resolution. Check that your editor supports the source
+    codec and container, or convert the file once on your own machine.
 
 === "I share files with other people"
 
@@ -155,18 +124,14 @@ device or machine that needs it, with your own settings.
 === "I run fetchly on a small server"
 
     Prefer **H.264** or **Source**. AV1 can spend many minutes per video in
-    `transcoding`, which blocks a transcode slot (see
-    [Resources & Workers](../configuration/resources.md)) and delays everything queued
-    behind it.
+    `transcoding` and delay the jobs queued behind it (see
+    [Resources & Workers](../configuration/resources.md)).
 
 ## Notes and caveats
 
 !!! warning "Compatibility is a moving target"
-    AV1 support depends on the device: recent phones, computers and TVs increasingly
-    decode it in hardware, while older ones cannot, or only in software. The interface
-    describes AV1 as having *limited Apple support*, which is accurate for older Apple
-    hardware and shifts as devices are replaced. When it matters, test one file on the
-    devices you care about before switching a library over.
+    AV1 hardware decoding on iPhone starts with iPhone 15 Pro and Pro Max. The player
+    must also support the file's container. [iPhone 15 Pro technical specifications](https://support.apple.com/en-us/111829)
 
 !!! note "Only new downloads are affected"
     Changing the format never touches finished files. A job downloaded as VP9 stays VP9
@@ -185,7 +150,7 @@ device or machine that needs it, with your own settings.
 
 ## Related
 
-- [Downloads → Video output format](downloads.md#video-output-format): mechanics and yt-dlp sort expressions
-- [Application Settings → Processing](../configuration/settings.md#processing): the `download_output_mode` key
+- [Downloads → Video output format](downloads.md#video-output-format): the setting
+- [Application Settings → Processing](../configuration/settings.md#processing): all settings
 - [Job Dashboard](jobs.md): the **Limited playback** marker
 - [Troubleshooting](../troubleshooting.md): "Video will not play on my device"

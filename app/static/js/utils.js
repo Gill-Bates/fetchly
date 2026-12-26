@@ -1,6 +1,7 @@
 //
 // app/static/js/utils.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -11,7 +12,7 @@
  * Most exports are side-effect-free and DOM-independent.
  * Exceptions:
  * - {@link getCsrfToken}, which reads the rendered document
- * - {@link isSafeRedirect}, which reads `window.location`
+ * - {@link isSafeSameOriginRedirect}, which reads `window.location`
  * - {@link subscribeToLalalProgress}, which subscribes to DOM events
  * - {@link localizeValues}, which rewrites server-rendered UTC times and numbers
  * - {@link triggerDownload}, which starts a download or navigates the page
@@ -25,6 +26,8 @@
  * (pills/icons) and {@link normalizeYouTubeUrl}/{@link extractYouTubeVideoId}
  * are YouTube copy-paste/thumbnail conveniences.
  */
+
+import { PLATFORMS } from "./platforms.js";
 
 export const EMPTY_VALUE = "–";  // U+2013 EN DASH, placeholder for missing values
 
@@ -53,7 +56,9 @@ export function createTimeoutSignal(timeoutMs) {
     }
 
     const controller = new AbortController();
-    const timerId = globalThis.setTimeout(() => controller.abort(), durationMs);
+    const timerId = globalThis.setTimeout(
+        () => controller.abort(new DOMException("Request timed out", "TimeoutError")), durationMs,
+    );
 
     return {
         signal: controller.signal,
@@ -81,11 +86,11 @@ export function combineAbortSignals(signals) {
 
     for (const signal of validSignals) {
         if (signal.aborted) {
-            controller.abort();
+            controller.abort(signal.reason);
             break;
         }
 
-        const onAbort = () => controller.abort();
+        const onAbort = () => controller.abort(signal.reason);
         signal.addEventListener("abort", onAbort, { once: true });
         listeners.push([signal, onAbort]);
     }
@@ -133,10 +138,9 @@ export function normalizeTimeRange(start, end, duration) {
     e = clamp(snapTime(e), 0, duration);
 
     if (s === e && duration > 0) {
-        const interval = SNAP_INTERVAL_SECONDS;
-        e = Math.min(duration, s + interval);
+        e = Math.min(duration, s + SNAP_INTERVAL_SECONDS);
         if (e === s) {
-            s = Math.max(0, s - interval);
+            s = Math.max(0, s - SNAP_INTERVAL_SECONDS);
         }
     }
 
@@ -187,6 +191,18 @@ export function releaseLalalRun(runs, stem, runId) {
     return true;
 }
 
+/**
+ * Latest-wins guard for overlapping reads: each call supersedes the earlier ones.
+ * @returns {() => () => boolean} start() returns an isLatest() check for that read
+ */
+export function createLatestGuard() {
+    let generation = 0;
+    return () => {
+        const mine = ++generation;
+        return () => mine === generation;
+    };
+}
+
 export function buildTrimId(start, end) {
     const s = Math.round(start * 1000);
     const e = Math.round(end * 1000);
@@ -210,7 +226,7 @@ const LALAL_STAGE_SYMBOLS = Object.freeze({
     download_backing: "↓",
 });
 
-const LALAL_PROGRESS_EVENT_NAME = "fetchly:lalal-progress";
+export const LALAL_PROGRESS_EVENT_NAME = "fetchly:lalal-progress";
 
 /**
  * Format a byte count as a human-readable string.
@@ -240,6 +256,7 @@ export function humanSize(bytes, locale = undefined) {
 /**
  * Split a humanSize() result into its number and unit for a stat tile.
  * @param {number | string | null | undefined} bytes
+ * @param {string | string[] | undefined} [locale] defaults to the browser locale
  * @returns {{ value: string, unit: string }}
  */
 export function splitSize(bytes, locale = undefined) {
@@ -450,6 +467,11 @@ export function isSafeSameOriginRedirect(url) {
 // Shared regex (avoid reallocation)
 const VIDEO_ID_REGEX = /^[\w-]{11}$/;
 
+/** Undo copy/paste damage: HTML-escaped ampersands and zero-width characters. */
+function cleanPastedUrl(url) {
+    return url.trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, "");
+}
+
 /**
  * Normalize and validate a YouTube URL (internal use).
  * Strips HTML-escaped ampersands and zero-width characters before matching.
@@ -460,13 +482,7 @@ const VIDEO_ID_REGEX = /^[\w-]{11}$/;
  */
 function normalizeYouTubeUrl(url) {
     if (!url || typeof url !== "string") return null;
-    let value = url.trim();
-
-    // Normalize common copy/paste issues
-    value = value
-        .replace(/&amp;/g, "&")
-        .replace(/[\u200B-\u200D\uFEFF]/g, "");
-
+    const value = cleanPastedUrl(url);
     if (!value || value.length > 2048) return null;
     let parsed;
     try {
@@ -499,16 +515,7 @@ function normalizeYouTubeUrl(url) {
     return value;
 }
 
-/**
- * Validate whether the input is a supported YouTube URL.
- * @param {unknown} url
- * @returns {boolean}
- */
-export function isValidYouTubeUrl(url) {
-    return normalizeYouTubeUrl(url) !== null;
-}
-
-// Supported platform identifiers (must match app/utils/platform.py).
+// Identifiers the UI branches on; the full set is in platforms.js.
 export const PLATFORM = Object.freeze({
     YOUTUBE: "youtube",
     TIKTOK: "tiktok",
@@ -516,24 +523,15 @@ export const PLATFORM = Object.freeze({
     FACEBOOK: "facebook",
 });
 
-const PLATFORM_PILL_LABELS = Object.freeze({
-    [PLATFORM.YOUTUBE]: "YT",
-    [PLATFORM.TIKTOK]: "TikTok",
-    [PLATFORM.INSTAGRAM]: "Insta",
-    [PLATFORM.FACEBOOK]: "FB",
-});
-
-const FACEBOOK_EXACT_HOSTS = Object.freeze(["fb.watch", "www.fb.watch", "fb.gg", "www.fb.gg"]);
-
 /**
  * Detect the platform of a URL purely from its host. No UI toggles.
  * Mirrors detect_platform() in app/utils/platform.py.
  * @param {unknown} url
- * @returns {string|null} one of PLATFORM.* or null when unsupported
+ * @returns {string|null} a registered platform id, or null when unsupported
  */
 export function detectPlatform(url) {
     if (!url || typeof url !== "string") return null;
-    const value = url.trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, "");
+    const value = cleanPastedUrl(url);
     if (!/^https:\/\//i.test(value)) return null;
 
     let host;
@@ -544,28 +542,39 @@ export function detectPlatform(url) {
     }
     if (!host) return null;
 
-    if (host === "youtu.be" || host === "www.youtu.be" || ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) {
-        return PLATFORM.YOUTUBE;
-    }
-    if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
-        return PLATFORM.TIKTOK;
-    }
-    if (host === "instagram.com" || host.endsWith(".instagram.com") || host === "instagr.am" || host === "www.instagr.am") {
-        return PLATFORM.INSTAGRAM;
-    }
-    if (host === "facebook.com" || host.endsWith(".facebook.com") || FACEBOOK_EXACT_HOSTS.includes(host)) {
-        return PLATFORM.FACEBOOK;
-    }
-    return null;
+    const match = PLATFORMS.find(
+        (entry) => entry.hosts.includes(host) || entry.hostSuffixes.some((suffix) => host.endsWith(suffix)),
+    );
+    return match ? match.id : null;
 }
 
 /**
- * Short pill label (YT / TikTok / Insta / FB) for a platform id, or "" if unknown.
+ * Media types of the URL's platform, known before any metadata lookup.
+ * @param {unknown} url
+ * @returns {string[]} both types when the platform is unknown
+ */
+export function platformMediaTypes(url) {
+    const id = detectPlatform(url);
+    return PLATFORMS.find((entry) => entry.id === id)?.mediaTypes || ["video", "audio"];
+}
+
+/**
+ * Short pill label (e.g. YT / TikTok / Insta / FB) for a platform id, or "" if unknown.
  * @param {unknown} platform
  * @returns {string}
  */
 export function platformPillLabel(platform) {
-    return PLATFORM_PILL_LABELS[platform] || "";
+    return PLATFORMS.find((entry) => entry.id === platform)?.pillLabel || "";
+}
+
+/**
+ * Supported platform names as an English "or" list, for user-facing messages.
+ * @param {string[]} [disabled] platform ids switched off in Settings
+ * @returns {string}
+ */
+export function platformNamesText(disabled = []) {
+    const names = PLATFORMS.filter((entry) => !disabled.includes(entry.id)).map((entry) => entry.name);
+    return new Intl.ListFormat("en", { type: "disjunction" }).format(names);
 }
 
 /**
@@ -588,7 +597,7 @@ export function isValidMediaUrl(url) {
 
     let parsed;
     try {
-        parsed = new URL(String(url).trim().replace(/&amp;/g, "&").replace(/[\u200B-\u200D\uFEFF]/g, ""));
+        parsed = new URL(cleanPastedUrl(url));
     } catch {
         return false;
     }
@@ -610,38 +619,13 @@ export function extractYouTubeVideoId(url) {
     const value = normalizeYouTubeUrl(url);
     if (!value) return "";
 
-    try {
-        const parsed = new URL(value);
-        const host = parsed.hostname.toLowerCase();
+    // normalizeYouTubeUrl() already checked the host and the ID of each URL form.
+    const parsed = new URL(value);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (parsed.hostname.endsWith("youtu.be")) return segments[0];
 
-        // strict host validation (prevent phishing domains)
-        const isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
-        const isShort = host === "youtu.be" || host.endsWith(".youtu.be");
-
-        if (isShort) {
-            const segments = parsed.pathname.split("/").filter(Boolean);
-            const candidate = segments[0];
-            return VIDEO_ID_REGEX.test(candidate) ? candidate : "";
-        }
-
-        if (!isYouTube) return "";
-
-        // watch?v=VIDEO_ID (highest priority)
-        const directId = parsed.searchParams.get("v");
-        if (directId && VIDEO_ID_REGEX.test(directId)) return directId;
-
-        const segments = parsed.pathname.split("/").filter(Boolean);
-        for (let i = 0; i < segments.length - 1; i++) {
-            if (YOUTUBE_PATH_PREFIXES.has(segments[i])) {
-                const candidate = segments[i + 1];
-                if (VIDEO_ID_REGEX.test(candidate)) return candidate;
-            }
-        }
-
-        return "";
-    } catch {
-        return "";
-    }
+    const directId = parsed.searchParams.get("v") ?? "";
+    return VIDEO_ID_REGEX.test(directId) ? directId : segments[1];
 }
 
 /**
@@ -721,18 +705,32 @@ export function triggerDownload(url) {
 }
 
 /**
- * Describe the pre-download warning for a /api/info login-required answer.
- * @param {{reason?: string, message?: string, cookies_configured?: boolean} | null | undefined} info
+ * Whether a failed /api/info call rejected the URL itself (HTTP 400: unsupported URL or a
+ * platform disabled in Settings), as opposed to a transient outage that must not block a download.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isPreviewRejection(error) {
+    return /** @type {{status?: unknown} | null | undefined} */ (error)?.status === 400;
+}
+
+/**
+ * Describe the pre-download warning for a /api/info login-required or livestream answer.
+ * @param {{reason?: string, message?: string, cookies_configured?: boolean, platform?: string} | null | undefined} info
  * @returns {{title: string, message: string, showSettingsLink: boolean} | null}
  */
 export function describeAuthWarning(info) {
+    if (info?.reason === "livestream" && info.message) {
+        return { title: "Livestream", message: String(info.message), showSettingsLink: false };
+    }
     if (info?.reason !== "login_required" || !info.message) {
         return null;
     }
     const configured = info.cookies_configured === true;
+    const platform = PLATFORMS.find((entry) => entry.id === info.platform);
     return {
         title: configured ? "Access still denied" : "Login required",
         message: String(info.message),
-        showSettingsLink: true,
+        showSettingsLink: platform ? platform.cookies !== null : true,
     };
 }

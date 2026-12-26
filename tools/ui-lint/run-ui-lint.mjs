@@ -1,6 +1,7 @@
 //
 // tools/ui-lint/run-ui-lint.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { writeFile } from 'node:fs/promises';
@@ -19,6 +20,7 @@ import {
     sanitize,
 } from './lib/browser-utils.mjs';
 import { triageConsoleEntries } from './lib/console-severity.mjs';
+import { cssCapabilityFailures, probeCssCapabilities, resolveCapabilityNames } from './lib/css-capabilities.mjs';
 import {
     classifyLayoutShift,
     collectLayoutShift,
@@ -405,28 +407,35 @@ const isSameOrigin = (urlStr) => {
  * extension `(max-width: 1366px) and (pointer: coarse)` that pulls every touch
  * iPad (both orientations, up to the 12.9" Pro) onto the compact jobs feed -
  * that neither the 390px phone nor the 1440px desktop context ever renders.
+ *
+ * `cssCapabilities` lists the CSS features style.css relies on; the audit
+ * probes them in the engine and fails the view when one is missing.
  */
 const DEVICE_PROFILES = {
     desktop: {
         engine: 'chromium',
         formFactor: 'desktop',
+        cssCapabilities: ['has'],
         playwrightDevice: null,
         viewport: { width: 1440, height: 1200 },
     },
     mobile: {
         engine: 'webkit',
         formFactor: 'phone',
+        cssCapabilities: ['has'],
         playwrightDevice: 'iPhone 13',
     },
     tablet: {
         engine: 'webkit',
         formFactor: 'tablet',
+        cssCapabilities: ['has'],
         // 768x1024: inside the compact band, so the jobs feed renders.
         playwrightDevice: 'iPad Mini',
     },
     'tablet-landscape': {
         engine: 'webkit',
         formFactor: 'tablet',
+        cssCapabilities: ['has'],
         // 1024x768: the exact boundary of `(max-width: 1024px)`. Off-by-one
         // breakpoint mistakes surface here and nowhere else.
         playwrightDevice: 'iPad Mini landscape',
@@ -434,6 +443,7 @@ const DEVICE_PROFILES = {
     'tablet-wide': {
         engine: 'webkit',
         formFactor: 'tablet',
+        cssCapabilities: ['has'],
         // 1194x834: past the 1024px width breakpoint but inside the
         // coarse-pointer extension `(max-width: 1366px) and (pointer: coarse)`,
         // so the compact jobs feed renders on this touch screen. The widest
@@ -444,6 +454,7 @@ const DEVICE_PROFILES = {
     'desktop-firefox': {
         engine: 'firefox',
         formFactor: 'desktop',
+        cssCapabilities: ['has'],
         // Same viewport as `desktop` on purpose: this profile exists to vary
         // the engine, not the layout. Gecko resolves flexbox min-size,
         // scrollbar gutters and subgrid differently from Blink, and those
@@ -858,14 +869,14 @@ async function detectLoginRequired() {
     }
 }
 
-/** Path of the Server-Sent Events stream, the one deliberately endless request. */
-const EVENT_STREAM_PATH = '/events';
+/** Server-Sent Events streams the pages close on purpose: endless requests by design. */
+const EVENT_STREAM_PATHS = new Set(['/events', '/api/speedtest/events']);
 
 /**
  * Whether a request failure is just the SSE stream being closed.
  *
  * Kept as its own predicate so the two halves stay separable: the endpoint has
- * to be the event stream *and* the reason has to be a cancellation. Each engine
+ * to be an event stream *and* the reason has to be a cancellation. Each engine
  * phrases the cancellation differently, so the wording is matched rather than
  * enumerated per browser.
  * @param {{url?: string, error?: string}} entry
@@ -881,7 +892,7 @@ function isEventStreamCancellation(entry) {
     } catch {
         return false;
     }
-    if (path !== EVENT_STREAM_PATH) return false;
+    if (!EVENT_STREAM_PATHS.has(path)) return false;
 
     return /aborted|cancell?ed|NS_BINDING_ABORTED|ERR_ABORTED/i.test(entry?.error || '');
 }
@@ -4718,6 +4729,8 @@ async function runInvalidLoginCheck(browser, loginRequired, device = 'desktop') 
         await openView(page, loginViewFor(device));
         await page.fill('#username', USERNAME);
         await page.fill('#password', `${PASSWORD}__ui_lint_invalid`);
+        // Faster submits are rejected with 400 before the password check this view is about.
+        await page.waitForTimeout(1200);
         await page.click('#submit-btn');
         await page.locator('#login-message.error').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -4801,6 +4814,10 @@ async function runView(browser, storageState, view, replacements = {}) {
     try {
         await openView(page, view, replacements);
 
+        const cssCapabilities = await probeCssCapabilities(
+            page,
+            resolveCapabilityNames(deviceProfile(view.device).cssCapabilities),
+        );
         const runtimeMetrics = await collectMetrics(page, view);
         const footerHistoryAudit = await auditFooterHistoryToggle(page, view);
         const trimAudit = await auditTrimModal(page, view);
@@ -4865,6 +4882,7 @@ async function runView(browser, storageState, view, replacements = {}) {
         const warnings = [];
         const { sameOriginFailures, externalWarnings } = splitNetworkFindings(traffic);
         failures.push(...trimAudit.failures);
+        failures.push(...cssCapabilityFailures(cssCapabilities, deviceProfile(view.device).engine));
         warnings.push(...trimAudit.warnings);
 
         if (metrics.duplicateIds.length) failures.push(`duplicate ids: ${metrics.duplicateIds.join(', ')}`);

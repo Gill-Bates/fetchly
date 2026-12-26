@@ -2,6 +2,7 @@
 #
 # tests/_support.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Shared test setup (see DRY audit finding 10).
@@ -69,6 +70,24 @@ class IsolatedDbTestCase(unittest.TestCase):
 
         self.addCleanup(db.close_db)
         db.init_db()
+
+        from app.auth import session
+
+        # Each scratch database starts a new session-version history.
+        with session._SESSION_SETTINGS_LOCK:
+            cache = dict(session._SESSION_SETTINGS_CACHE)
+            generation = session._CACHE_GENERATION
+            session._SESSION_SETTINGS_CACHE.clear()
+            session._SESSION_SETTINGS_CACHE.update(session._SESSION_SETTINGS_DEFAULTS)
+            session._CACHE_GENERATION = 0
+
+        def restore_session_cache() -> None:
+            with session._SESSION_SETTINGS_LOCK:
+                session._SESSION_SETTINGS_CACHE.clear()
+                session._SESSION_SETTINGS_CACHE.update(cache)
+                session._CACHE_GENERATION = generation
+
+        self.addCleanup(restore_session_cache)
 
 
 class WebAppTestCase(IsolatedDbTestCase):

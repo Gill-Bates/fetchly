@@ -15,7 +15,7 @@ site_dir = "site"
 use_directory_urls = true
 copyright = "Copyright &copy; 2026 Gill-Bates | Licensed under MPL-2.0"
 extra_css = ["stylesheets/extra.css"]
-# AGENTS.md files are contributor notes, not site content.
+# AGENTS.md files are for contributors, not site content.
 exclude_docs = """
 AGENTS.md
 **/AGENTS.md
@@ -60,8 +60,6 @@ nav = [
   ] },
   { "Development" = [
     { "Setup" = "development/setup.md" },
-    { "Architecture" = "development/architecture.md" },
-    { "Essentia Build" = "development/essentia.md" },
     { "Contributing" = "development/contributing.md" },
   ] },
   { "Troubleshooting" = "troubleshooting.md" },
@@ -81,8 +79,8 @@ invalid_link_anchors = true
 variant = "classic"
 language = "en"
 favicon = "assets/favicon.svg"
-font.text = "Roboto"
-font.code = "Roboto Mono"
+# System font stack from stylesheets/extra.css; nothing is fetched from a font CDN.
+font = false
 features = [
   "navigation.instant",
   "navigation.tracking",

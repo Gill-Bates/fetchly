@@ -1,6 +1,7 @@
 //
 // app/static/js/trim.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 /**
@@ -192,14 +193,20 @@ function resetButtons({ preservePlayback = false } = {}) {
 
 function updateSelectionActions() {
     const hasSelection = trimRegion !== null;
-    trimDurationSeconds = hasSelection ? trimRegion.end - trimRegion.start : null;
+    const selectionDuration = hasSelection ? trimRegion.end - trimRegion.start : null;
+    if (!trimId) {
+        trimDurationSeconds = selectionDuration;
+    }
+    const canTrim = Number.isFinite(selectionDuration)
+        && selectionDuration >= MIN_SELECTION_SECONDS
+        && selectionDuration <= LALAL_MAX_DURATION_SECONDS;
 
     if (btnDownload) {
         btnDownload.classList.toggle("d-none", !hasSelection);
-        btnDownload.disabled = !hasSelection;
+        btnDownload.disabled = !canTrim;
     }
 
-    const canUseLalal = hasSelection && isLalalEnabled() && !isTrimDurationBlocked();
+    const canUseLalal = canTrim && isLalalEnabled() && !isTrimDurationBlocked();
     setButtonState(btnVocals, { disabled: !canUseLalal });
     setButtonState(btnInstr, { disabled: !canUseLalal });
 }
@@ -266,11 +273,6 @@ function applyBeatOptions(options = {}) {
     beatOffset = Number.isFinite(rawBeatOffset) ? rawBeatOffset : 0;
     beatInterval = bpm !== null ? 60 / bpm : null;
 }
-
-function normalizeSelectionRange(start, end, duration) {
-    return normalizeTimeRange(start, end, duration);
-}
-
 
 function ensureBeatGrid() {
     if (!trimWaveEl) return;
@@ -361,7 +363,8 @@ function syncLoopButton() {
 
 function handleKeydown(e) {
     if (!trimWs || !trimReady) return;
-    if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea, [role='button']")) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    if (e.target instanceof Element && (e.target.isContentEditable || e.target.closest("button, a, input, select, textarea, [role='button'], [contenteditable]:not([contenteditable='false'])"))) {
         return;
     }
 
@@ -877,19 +880,17 @@ function updateSelectionOverlays(start, end) {
     const endPx = ((end / duration) * totalWidth) - scrollLeft;
     const visibleStart = clamp(startPx, 0, viewportWidth);
     const visibleEnd = clamp(endPx, 0, viewportWidth);
-    const leftWidth = Math.max(0, visibleStart);
-    const rightLeft = clamp(visibleEnd, 0, viewportWidth);
-    const rightWidth = Math.max(0, viewportWidth - rightLeft);
+    const rightWidth = viewportWidth - visibleEnd;
 
-    trimOverlayLeft.style.width = `${leftWidth}px`;
-    trimOverlayRight.style.left = `${rightLeft}px`;
+    trimOverlayLeft.style.width = `${visibleStart}px`;
+    trimOverlayRight.style.left = `${visibleEnd}px`;
     trimOverlayRight.style.width = `${rightWidth}px`;
 
     const selectionWidth = Math.max(0, visibleEnd - visibleStart);
     trimSelectionEl.style.left = `${visibleStart}px`;
     trimSelectionEl.style.width = `${selectionWidth}px`;
 
-    trimOverlayLeft.classList.toggle("is-visible", leftWidth > 0);
+    trimOverlayLeft.classList.toggle("is-visible", visibleStart > 0);
     trimOverlayRight.classList.toggle("is-visible", rightWidth > 0);
     trimSelectionEl.classList.toggle("is-visible", selectionWidth > 0);
 
@@ -1114,17 +1115,14 @@ function handleWaveClick(e, { fromTouchTap = false } = {}) {
         return;
     }
 
-    const { start, end } = normalizeSelectionRange(pendingStart, time, duration);
+    const { start, end } = normalizeTimeRange(pendingStart, time, duration);
     pendingStart = null;
 
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
         return;
     }
 
-    const selectedStart = start;
-    const selectedEnd = end;
-
-    if (selectedEnd - selectedStart < MIN_SELECTION_SECONDS) {
+    if (end - start < MIN_SELECTION_SECONDS) {
         trimRegion?.remove();
         trimRegion = null;
         setSelectionVisualState(false);
@@ -1137,14 +1135,14 @@ function handleWaveClick(e, { fromTouchTap = false } = {}) {
 
     trimRegion?.remove();
     trimRegion = regionPlugin.addRegion({
-        start: selectedStart,
-        end: selectedEnd,
+        start,
+        end,
         color: SELECTION_REGION_COLOR,
         drag: false,
         resize: false,
     });
 
-    fitSelectionIntoView(selectedStart, selectedEnd);
+    fitSelectionIntoView(start, end);
 
     updateInfo();
 }
@@ -1203,8 +1201,9 @@ function setupEventListeners() {
  * @returns {string}
  */
 function formatTime(seconds) {
-    const mins = Math.floor(seconds / 60);
-    const secs = formatNumber(seconds % 60, { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const hundredths = Math.round(seconds * 100);
+    const mins = Math.floor(hundredths / 6000);
+    const secs = formatNumber((hundredths % 6000) / 100, { minimumIntegerDigits: 2, minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return `${mins}:${secs}`;
 }
 
@@ -1309,7 +1308,6 @@ export async function openTrimModal(jobId, options = {}) {
     // Load WaveSurfer dynamically
     const loaded = await loadWaveSurfer();
     if (session !== trimSession) {
-        isOpening = false;
         return;
     }
 
@@ -1323,13 +1321,10 @@ export async function openTrimModal(jobId, options = {}) {
 
     await waitForWaveContainerWidth();
     if (session !== trimSession) {
-        isOpening = false;
         return;
     }
 
     try {
-        if (session !== trimSession) return;
-
         regionPlugin = RegionsPlugin.create();
 
         trimWs = WaveSurfer.create({
@@ -1337,7 +1332,7 @@ export async function openTrimModal(jobId, options = {}) {
             cspNonce: waveSurferCspNonce(),
             waveColor: "rgba(226, 232, 240, 0.45)",
             progressColor: "rgba(255, 255, 255, 0.7)",
-            cursorColor: "#f59e0b",
+            cursorColor: getComputedStyle(document.documentElement).getPropertyValue("--warning").trim(),
             cursorWidth: 2,
             height: 100,
             barWidth: 2,
@@ -1461,7 +1456,7 @@ export async function openTrimModal(jobId, options = {}) {
 
 /**
  * Play the currently selected region from start to end.
- * No-op if the waveform is not ready or no region has been selected.
+ * Without a selection the whole track plays; no-op until the waveform is ready.
  */
 function handlePlay() {
     if (!trimReady || !trimWs) return;
@@ -1503,7 +1498,7 @@ async function ensureTrimSelection() {
     const duration = end - start;
 
     // Validate selection
-    if (duration < MIN_SELECTION_SECONDS) {
+    if (!Number.isFinite(duration) || duration < MIN_SELECTION_SECONDS) {
         showToast("Selection too short (minimum 1 second)", "warning");
         return false;
     }
@@ -1547,11 +1542,13 @@ async function ensureTrimSelection() {
         }
 
         // Keep the generated file bound to the exact selection that produced it.
-        trimId = data.trim_id || buildTrimId(start, end);
-        const normalizedTrimDuration = Number(data.duration);
-        trimDurationSeconds = Number.isFinite(normalizedTrimDuration)
-            && normalizedTrimDuration >= 0
-            ? normalizedTrimDuration
+        if (data.trim_id !== buildTrimId(start, end)) {
+            throw new Error("Trim response does not match the current selection");
+        }
+        trimId = data.trim_id;
+        trimDurationSeconds = typeof data.duration === "number"
+            && Number.isFinite(data.duration) && data.duration > 0
+            ? data.duration
             : null;
 
         updateSelectionActions();
@@ -1782,18 +1779,19 @@ function cleanup() {
     removeEventListeners();
 }
 
+let _trimInitialized = false;
+
 /**
  * Initialize the trim module by attaching a delegated click listener
  * for all `[data-action="open-trim"]` triggers on the document.
  * Safe to call once on page load.
  */
-let _trimInitialized = false;
-
 export function initTrim() {
     if (_trimInitialized) return;
     _trimInitialized = true;
 
     document.addEventListener("click", async (e) => {
+        if (!(e.target instanceof Element)) return;
         const btn = e.target.closest("[data-action='open-trim']");
         if (!btn) return;
 

@@ -1,6 +1,7 @@
 //
 // tests/js/events-reconcile.test.mjs
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 // events.js keeps the job store in sync with two sources: the SSE stream and
@@ -77,7 +78,7 @@ globalThis.fetch = (url, options) => {
 };
 
 const { connectEventStream, getLiveUpdateEpoch, hasLiveUpdateSince } = await import("../../app/static/js/events.js");
-const { getJobById, upsertJobSnapshot } = await import("../../app/static/js/jobs.js");
+const { getJobById, loadMore, prependJob, upsertJobSnapshot } = await import("../../app/static/js/jobs.js");
 
 const respond = (body) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -233,6 +234,39 @@ test("a snapshot of an unknown job older than a live update is refetched, not st
 
     assert.equal(calls, 2, "the stale snapshot triggers one refetch");
     assert.equal(getJobById("rec-1").status, "done");
+    assert.equal(fetchCalls.at(-1).options.cache, "no-store");
+});
+
+test("pagination preserves prepends during a pending page and counts duplicate server rows", async () => {
+    const offsets = [];
+    let release;
+    const pending = loadMore((offset) => {
+        offsets.push(offset);
+        return new Promise((resolve) => { release = resolve; });
+    });
+    prependJob({ id: "paging-new", status: "queued", created_at: "9999-01-01" });
+    const page = Array.from({ length: 50 }, (_, index) => ({ id: `paging-${index}`, status: "done" }));
+    page[0] = { id: "paging-new", status: "queued" };
+    release(page);
+    await pending;
+    await loadMore((offset) => { offsets.push(offset); return Promise.resolve([]); });
+
+    assert.equal(offsets[1], offsets[0] + 51);
+    assert.equal(getJobById("paging-49").status, "done");
+});
+
+test("a failed stream probe cannot reconnect over a replacement stream", async () => {
+    let release;
+    fetchHandler = () => new Promise((resolve) => { release = resolve; });
+    const failed = streams.at(-1);
+    failed.onerror();
+    assert.equal(fetchCalls.at(-1).options.cache, "no-store");
+    const replacement = connectEventStream();
+    release({ ok: true, json: () => Promise.resolve([]) });
+    await settle();
+
+    assert.equal(connectEventStream(), replacement);
+    assert.equal(replacement.readyState, 1);
 });
 
 test("hasLiveUpdateSince flags a response requested before a live update", () => {
@@ -243,4 +277,53 @@ test("hasLiveUpdateSince flags a response requested before a live update", () =>
     send(streams.at(-1), { id: "epoch-1", status: "processing", seq: 1 });
     assert.equal(hasLiveUpdateSince("epoch-1", epoch), true);
     assert.equal(hasLiveUpdateSince("epoch-1", getLiveUpdateEpoch()), false);
+});
+
+test("a protection mark still holds after more than 1000 other jobs updated", () => {
+    const stream = streams.at(-1);
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "evict-first", status: "done" }) });
+    for (let index = 0; index < 1000; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `evict-${index}`, status: "queued" }) });
+    }
+
+    assert.equal(hasLiveUpdateSince("evict-first", epoch), true);
+    assert.equal(hasLiveUpdateSince("evict-first", getLiveUpdateEpoch()), false);
+});
+
+test("a replayed sequence of a recent job is still rejected once the sequence map overflows", () => {
+    const stream = streams.at(-1);
+    for (let index = 0; index < 1001; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `seq-${index}`, status: "queued", seq: 5 }) });
+    }
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "seq-1000", status: "queued", seq: 5 }) });
+
+    assert.equal(getLiveUpdateEpoch(), epoch);
+});
+
+test("an update older than every evicted mark is dropped while a newer one is accepted", () => {
+    fetchHandler = () => respond([]);
+    // A reopened stream clears the sequence state, so each test starts from seq 1.
+    const stream = hideAndReturn();
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "queued", seq: 1 }) });
+    for (let index = 0; index < 1000; index += 1) {
+        stream.onmessage({ data: JSON.stringify({ id: `busy-${index}`, status: "queued", seq: index + 2 }) });
+    }
+
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "done", seq: 1 }) });
+    assert.equal(getLiveUpdateEpoch(), epoch, "replay behind the evicted floor must be dropped");
+
+    stream.onmessage({ data: JSON.stringify({ id: "idle-job", status: "done", seq: 5000 }) });
+    assert.equal(getLiveUpdateEpoch(), epoch + 1, "a newer update of the idle job must be accepted");
+});
+
+test("a reopened stream resets the sequence floor so a restarted server is not ignored", () => {
+    fetchHandler = () => respond([]);
+    const stream = hideAndReturn();
+    const epoch = getLiveUpdateEpoch();
+    stream.onmessage({ data: JSON.stringify({ id: "after-restart", status: "queued", seq: 1 }) });
+
+    assert.equal(getLiveUpdateEpoch(), epoch + 1);
 });

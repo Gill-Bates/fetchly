@@ -2,6 +2,7 @@
 #
 # app/utils/db.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import json
@@ -10,14 +11,18 @@ import math
 import secrets
 import sqlite3
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Final
+
+from gillbates_sqlite_toolkit import checkpoint_truncate, connect, prepare_private_path
 
 from ..auth.credentials import normalize_admin_username
 from .boolean import parse_bool_text
 from .duration import round_seconds
 from .fs import get_data_dir
+from .platform_registry import PLATFORMS
 from .public_url import normalize_public_hostname
 
 logger = logging.getLogger(__name__)
@@ -43,7 +48,6 @@ __all__ = [
     "WORKER_OWNED_STATUSES",
     "DatabaseSchemaError",
     "cancel_interrupted_jobs",
-    "claim_next_queued_job",
     "close_db",
     "consume_share_link",
     "create_share_link",
@@ -62,7 +66,6 @@ __all__ = [
     "list_completed_bpms",
     "list_expired_job_ids",
     "list_job_ids",
-    "list_jobs",
     "list_jobs_requiring_audio_analysis",
     "list_queued_jobs",
     "now_iso",
@@ -128,11 +131,13 @@ _JOB_STATUS_SQL_VALUES: Final[str] = ", ".join(f"'{status}'" for status in sorte
 # settings slider presents them. app/workers/worker.py maps each to a format-selection
 # preference and a post-processing target; app/static/js/settings.js mirrors
 # this list for the slider ticks.
-DOWNLOAD_OUTPUT_MODES: Final[tuple[str, ...]] = ("source", "universal", "av1")
+DOWNLOAD_OUTPUT_MODES: Final[tuple[str, ...]] = ("source", "universal", "hevc", "av1")
 
 _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     # 0 means unlimited: job files are retained until explicitly removed.
     "retention_days": "0",
+    # Comma-separated ids; storing the disabled set keeps new platforms enabled.
+    "disabled_platforms": "",
     # New jobs are listed in the dashboard history unless this is disabled.
     # Each job snapshots the value at submission time, so changing it never
     # changes the visibility of an existing job.
@@ -141,6 +146,8 @@ _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     # instead of waiting for the user to click Download. Applies to newly
     # submitted jobs only, mirroring enable_job_history above.
     "download_auto_start": "true",
+    "speedtest_enabled": "true",
+    "embed_video_metadata": "true",
     "login_required": "false",
     # Off on a fresh install, and no credentials exist to go with it. The admin
     # account is created in Settings -> Security; authentication cannot be
@@ -170,6 +177,7 @@ _SETTINGS_DEFAULTS: Final[dict[str, str]] = {
     #   "universal" - H.264/AAC in MP4, which plays on Safari, iOS, TVs and in
     #                 editing software. Preferred at format-selection time, so
     #                 a source that already offers it is never re-encoded.
+    #   "hevc"      - H.265/AAC in MP4 with the hvc1 sample entry for Apple playback.
     #   "av1"       - AV1 video, preferred at format-selection time; a source
     #                 that already is AV1 is never re-encoded.
     # The watermark burns an overlay in, which always costs a video encode, but
@@ -306,6 +314,7 @@ _INTERNAL_SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
         "session_version",
         "statistics_reset_at",
         "statistics_reset_excluded_ids",
+        "speedtest_last_result",
     }
 )
 _SECRET_SETTINGS_KEYS: Final[frozenset[str]] = frozenset({"lalalaai_auth_key"})
@@ -333,9 +342,7 @@ CANCELLABLE_JOB_STATUSES: Final[tuple[str, ...]] = ("queued", *WORKER_OWNED_STAT
 # Terminal without a result: the user may submit the job again.
 RETRYABLE_JOB_STATUSES: Final[frozenset[str]] = TERMINAL_JOB_STATUSES - COMPLETED_STATUSES
 # Statuses whose SSE events carry a live progress percentage; any other status
-# drops it. app/workers/worker.py::_PROGRESS_BEARING_STATUSES is the writer and
-# mirrors this set (it may not import a new db constant, so the agreement is
-# guarded by tests/test_status_mapping_parity.py).
+# drops it.
 PROGRESS_STATUSES: Final[frozenset[str]] = frozenset({"downloading", "transcoding"})
 
 
@@ -373,10 +380,18 @@ def _bounded_int_parser(key: str) -> Callable[[object], int]:
     return lambda value: _parse_bounded_int(value, minimum=minimum, maximum=maximum)
 
 
+def _parse_disabled_platforms(value: object) -> str:
+    ids = set(str(value).split(","))
+    return ",".join(p.id for p in PLATFORMS if p.id in ids)
+
+
 _SETTINGS_TYPES: Final[dict[str, Callable[[object], Any]]] = {
     "retention_days": _bounded_int_parser("retention_days"),
+    "disabled_platforms": _parse_disabled_platforms,
     "enable_job_history": _parse_bool,
     "download_auto_start": _parse_bool,
+    "speedtest_enabled": _parse_bool,
+    "embed_video_metadata": _parse_bool,
     "statistics_reset_at": str,
     "login_required": _parse_bool,
     "enable_authentication": _parse_bool,
@@ -410,36 +425,19 @@ def setting_default(key: str) -> Any:
     return _SETTINGS_TYPES.get(key, str)(_SETTINGS_DEFAULTS[key])
 
 
-def _configure_connection(con: sqlite3.Connection) -> None:
-    con.row_factory = sqlite3.Row
-    # Enforce share_links.job_id -> jobs(id) ON DELETE CASCADE. SQLite defaults
-    # foreign-key enforcement off and it is per-connection, so it has to be set
-    # on every connection before any statement runs.
-    con.execute("PRAGMA foreign_keys=ON")
-    con.execute("PRAGMA synchronous=NORMAL")
-    con.execute("PRAGMA busy_timeout=30000")
-
-
-def _configure_database(con: sqlite3.Connection) -> None:
-    """Configure persistent database pragmas (run once at startup)."""
-    row = con.execute("PRAGMA journal_mode=WAL").fetchone()
-    mode = str(row[0]).lower() if row else ""
-    if mode != "wal":
-        raise RuntimeError(f"SQLite WAL mode unavailable; active journal mode is {mode!r}")
+def _connect() -> sqlite3.Connection:
+    # isolation_level="" keeps implicit transactions; multi-statement writes rely on commit().
+    return connect(DB_PATH, busy_timeout_ms=30_000, synchronous="NORMAL", isolation_level="")
 
 
 _database_path_prepared: str | None = None
 
 
 def _prepare_database_path() -> None:
-    """Create the database file and its directory with owner-only permissions.
+    """Make the database directory and existing database files owner-only.
 
-    Memoised per resolved path: the mkdir/chmod/touch/chmod sequence runs once
-    per process instead of on every get_db() call (which also stops Path.touch()
-    from bumping the DB file's mtime on every read and waking file watchers).
-    It re-runs only if DB_PATH is repointed, which the tests do. Deliberately
-    lock-free - every step is idempotent, so a startup race just repeats
-    harmless work.
+    Memoised per resolved path, so it runs once per process. Lock-free: every step
+    is idempotent, and the connection itself creates a missing file with mode 0600.
     """
     global _database_path_prepared
     target = str(DB_PATH)
@@ -447,8 +445,10 @@ def _prepare_database_path() -> None:
         return
     DB_PATH.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     DB_PATH.parent.chmod(0o700)
-    DB_PATH.touch(exist_ok=True, mode=0o600)
-    DB_PATH.chmod(0o600)
+    prepare_private_path(DB_PATH, repair=True)
+    for suffix in ("-wal", "-shm"):
+        with suppress(FileNotFoundError):
+            prepare_private_path(Path(f"{DB_PATH}{suffix}"), create=False, repair=True)
     _database_path_prepared = target
 
 
@@ -460,8 +460,7 @@ def get_db() -> Generator[sqlite3.Connection]:
     async event loop should wrap database access in asyncio.to_thread().
     """
     _prepare_database_path()
-    con = sqlite3.connect(DB_PATH)
-    _configure_connection(con)
+    con = _connect()
     try:
         yield con
     except Exception:
@@ -482,14 +481,11 @@ def close_db() -> None:
         return
     con: sqlite3.Connection | None = None
     try:
-        con = sqlite3.connect(DB_PATH)
-        _configure_connection(con)
-        # row = (busy, wal_pages, checkpointed_pages); busy != 0 means another
-        # connection still held the WAL so the -wal file was left for the next
-        # start to replay - safe for durability, but worth surfacing.
-        row = con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if row is not None and row[0] != 0:
-            logger.warning("WAL checkpoint on shutdown was incomplete: %s", tuple(row))
+        con = _connect()
+        # A busy result leaves the -wal file for the next start to replay.
+        result = checkpoint_truncate(con)
+        if result.busy:
+            logger.warning("WAL checkpoint on shutdown was incomplete: %s", result)
         else:
             logger.debug("WAL checkpoint on shutdown complete")
     # Shutdown checkpoint failure must not mask shutdown.
@@ -659,7 +655,6 @@ def init_db() -> None:
     """
     try:
         with get_db() as con:
-            _configure_database(con)
             # Verify before creating anything, so a rejected database is left untouched.
             _verify_schema(con)
             _create_tables(con)
@@ -936,29 +931,6 @@ def list_queued_jobs(limit: int = 500) -> list[sqlite3.Row]:
         ).fetchall()
 
 
-def claim_next_queued_job() -> sqlite3.Row | None:
-    """Atomically move the next queued job to processing so two workers cannot
-    claim the same one. Returns the updated row, or None if none are queued.
-    """
-    with get_db() as con:
-        row = con.execute(
-            """
-            UPDATE jobs
-            SET status='processing'
-            WHERE id = (
-                SELECT id
-                FROM jobs
-                WHERE status='queued'
-                ORDER BY created_at ASC, id ASC
-                LIMIT 1
-            )
-            RETURNING *
-            """
-        ).fetchone()
-        con.commit()
-        return row
-
-
 def cancel_interrupted_jobs() -> int:
     """Mark stale in-flight jobs as cancelled after an application restart."""
     placeholders = _in_placeholders(WORKER_OWNED_STATUSES)
@@ -1143,10 +1115,6 @@ def job_exists(job_id: str) -> bool:
             (job_id,),
         ).fetchone()
     return row is not None
-
-
-def list_jobs(limit: int = 100) -> list[sqlite3.Row]:
-    return paginate_jobs(limit=limit, offset=0)
 
 
 def paginate_jobs(limit: int = 50, offset: int = 0) -> list[sqlite3.Row]:
@@ -1414,6 +1382,10 @@ def purge_old_jobs(keep_days: int, *, batch_size: int = _MAX_QUERY_LIMIT) -> lis
     return deleted
 
 
+class InvalidAuthenticationStateError(ValueError):
+    """The persisted authentication mode cannot be interpreted safely."""
+
+
 def get_settings(
     *,
     include_internal: bool = False,
@@ -1447,6 +1419,8 @@ def get_settings(
         try:
             settings[key] = parser(value)
         except (TypeError, ValueError) as exc:
+            if key == "enable_authentication":
+                raise InvalidAuthenticationStateError("Invalid stored enable_authentication setting") from exc
             logger.warning("Invalid stored setting %s=%r: %s; using default", key, value, exc)
             default_value = _SETTINGS_DEFAULTS.get(key, value)
             settings[key] = parser(default_value)

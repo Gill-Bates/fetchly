@@ -1,22 +1,25 @@
 //
 // app/static/js/events.js
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+// SPDX-License-Identifier: MPL-2.0
 //
 
 import { CONFIG, PROGRESS_STATUSES } from "./config.js";
 import { fetchJob, fetchJobs } from "./api.js";
 import { reportError, reportWarning } from "./errors.js";
-// Specifier must be byte-identical to main.js's: a different query string is a
-// different module, loading the job store twice with separate state.
 import { applyJobUpdate, upsertJobSnapshot } from "./jobs.js";
+import { LALAL_PROGRESS_EVENT_NAME } from "./utils.js";
 
 export const EVENT_NAMES = Object.freeze({
     JOB_UPDATE: "fetchly:job-update",
-    LALAL_PROGRESS: "fetchly:lalal-progress",
+    LALAL_PROGRESS: LALAL_PROGRESS_EVENT_NAME,
 });
 
 const queuedJobUpdates = new Map();
 const latestSequences = new Map();
+// The server's seq is global, increasing and delivered in order, so a job whose mark
+// was evicted can only legitimately send a seq above every evicted one.
+let sequenceFloor = 0;
 
 /** @type {number | null} */
 let queuedJobUpdateFrame = null;
@@ -58,6 +61,9 @@ let needsReconciliation = false;
 // Live-update clock: a snapshot entry older than the job's last live update is stale.
 let jobUpdateEpoch = 0;
 const liveUpdateEpochs = new Map();
+const MAX_TRACKED_JOBS = 1000;
+// Newest evicted epoch: an untracked job counts as updated then, so older reads stay stale.
+let evictedEpoch = 0;
 const MAX_RECONCILE_PASSES = 3;
 
 /** @returns {number} live-update clock; pass it to {@link hasLiveUpdateSince} after a request */
@@ -73,7 +79,7 @@ export function getLiveUpdateEpoch() {
  * @returns {boolean}
  */
 export function hasLiveUpdateSince(jobId, epoch) {
-    return (liveUpdateEpochs.get(String(jobId)) ?? 0) > epoch;
+    return (liveUpdateEpochs.get(String(jobId)) ?? evictedEpoch) > epoch;
 }
 
 export function dispatchAppEvent(name, detail) {
@@ -114,10 +120,13 @@ function scheduleJobUpdate(payload) {
 
     const jobId = String(payload.id);
     jobUpdateEpoch += 1;
+    // Re-inserted so the map stays ordered from the oldest update to the newest.
+    liveUpdateEpochs.delete(jobId);
     liveUpdateEpochs.set(jobId, jobUpdateEpoch);
-    if (liveUpdateEpochs.size > 1000) {
-        liveUpdateEpochs.clear();
-        liveUpdateEpochs.set(jobId, jobUpdateEpoch);
+    if (liveUpdateEpochs.size > MAX_TRACKED_JOBS) {
+        const [oldestId, oldestEpoch] = liveUpdateEpochs.entries().next().value;
+        liveUpdateEpochs.delete(oldestId);
+        evictedEpoch = oldestEpoch;
     }
     queuedJobUpdates.set(jobId, mergeQueuedUpdate(queuedJobUpdates.get(jobId), payload));
     if (queuedJobUpdateFrame !== null) {
@@ -152,15 +161,18 @@ function isNewerUpdate(payload) {
     }
 
     const id = String(payload.id);
-    const previousSeq = latestSequences.get(id) || 0;
+    const previousSeq = latestSequences.get(id) ?? sequenceFloor;
     if (seq <= previousSeq) {
         return false;
     }
 
+    // Re-inserted so the map stays ordered from the least to the most recently updated job.
+    latestSequences.delete(id);
     latestSequences.set(id, seq);
-    if (latestSequences.size > 1000) {
-        latestSequences.clear();
-        latestSequences.set(id, seq);
+    if (latestSequences.size > MAX_TRACKED_JOBS) {
+        const [evictedId, evictedSeq] = latestSequences.entries().next().value;
+        latestSequences.delete(evictedId);
+        sequenceFloor = Math.max(sequenceFloor, evictedSeq);
     }
     return true;
 }
@@ -221,15 +233,6 @@ function scheduleReconnect() {
 
 /** @param {JobUpdatePayload} payload - applied to the job store, or null if unknown */
 function applyUpdate(payload) {
-    if (!payload?.id) {
-        reportWarning("SSE update missing job id", {
-            module: "events",
-            action: "applyUpdate",
-            payload,
-        });
-        return null;
-    }
-
     const updatedJob = applyJobUpdate(payload);
     if (!updatedJob) {
         return null;
@@ -240,10 +243,6 @@ function applyUpdate(payload) {
 }
 
 async function recoverUnknownJobUpdate(payload) {
-    if (!payload?.id) {
-        return;
-    }
-
     const jobId = String(payload.id);
     if (recoveryRequestsInFlight.has(jobId)) {
         return;
@@ -254,7 +253,7 @@ async function recoverUnknownJobUpdate(payload) {
     try {
         for (let attempt = 0; attempt < MAX_RECONCILE_PASSES; attempt += 1) {
             const startEpoch = jobUpdateEpoch;
-            const job = await fetchJob(jobId);
+            const job = await fetchJob(jobId, { cache: "no-store" });
             // Later live updates of an unknown job were skipped (recovery in
             // flight), so a snapshot older than one of them must be refetched.
             if (hasLiveUpdateSince(jobId, startEpoch)) {
@@ -330,7 +329,7 @@ async function reconcileOnce() {
     // ones are prepended oldest-first so the newest still lands on top.
     const unknownJobs = [];
     for (const job of jobs) {
-        if ((liveUpdateEpochs.get(String(job?.id)) ?? 0) > startEpoch) {
+        if (hasLiveUpdateSince(job?.id, startEpoch)) {
             skipped = true;
             continue;
         }
@@ -353,6 +352,7 @@ async function reconcileOnce() {
 
 function resetEventSequenceState() {
     latestSequences.clear();
+    sequenceFloor = 0;
     queuedJobUpdates.clear();
     if (queuedJobUpdateFrame !== null) {
         window.cancelAnimationFrame(queuedJobUpdateFrame);
@@ -370,8 +370,9 @@ async function recoverStreamFailure(stream) {
     try {
         // EventSource hides the failing HTTP status; a normal API request
         // tells an expired session apart from a transient failure.
-        await fetchJobs(0);
+        await fetchJobs(0, { cache: "no-store" });
     } catch (error) {
+        if (activeStream || !shouldReconnect || !streamEnabled || document.visibilityState === "hidden") return;
         if (error?.status === 401 || error?.status === 403) {
             shouldReconnect = false;
             window.location.replace("/login");
@@ -379,6 +380,7 @@ async function recoverStreamFailure(stream) {
         }
     }
 
+    if (activeStream) return;
     scheduleReconnect();
 }
 

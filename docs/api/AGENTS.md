@@ -19,7 +19,7 @@ The source of truth is `app/routes/`. Read the handler before writing the page. 
 
 1. **There is no response envelope.** Responses are shaped per endpoint. `GET /api/jobs` returns a bare JSON **array**. `GET /api/jobs/{job_id}` returns a bare job object. Some mutations return `{"status": "ok"}`, others `{"ok": true, "message": "..."}`. Do not document a `{data, status, message}` wrapper — nothing returns one.
 
-2. **Errors use FastAPI's default shape:** `{"detail": "..."}`, with the HTTP status carrying the meaning. A rate-limited request returns `429` with `{"detail": "Rate limit exceeded"}`.
+2. **Error bodies are endpoint-specific.** `{"detail": "..."}` is common, with the HTTP status carrying the meaning. Login handler failures additionally return `"ok": false`, for example `{"ok": false, "detail": "Invalid credentials"}`. A rate-limited request returns `429` with `{"detail": "Rate limit exceeded"}`. Read the handler and relevant middleware rather than assuming one universal shape.
 
 3. **Pagination is `offset` + `limit`,** not `page`/`per_page`. On `GET /api/jobs`, `offset` is clamped to `>= 0` and `limit` to `1..100` with a default of `50`.
 
@@ -110,15 +110,14 @@ zensical serve -f zensical.toml
 
 ### Verifying an Example Against the Running App
 ```bash
-# Log in and keep the cookie jar
-curl -c jar.txt -X POST http://127.0.0.1:8000/login \
-  -d "username=admin&password=…"
+# With authentication off; "Example session" in overview.md shows the login with form_proof.
+curl -sc jar.txt http://127.0.0.1:8000/login -o /dev/null
+TOKEN=$(awk '$6 ~ /^(__Host-)?fetchly_csrf$/ {print $7}' jar.txt)
 
-# Read the CSRF cookie, then call a mutating endpoint
+# POST /api/submit takes form fields, not JSON
 curl -b jar.txt -H "X-CSRF-Token: $TOKEN" \
   -X POST http://127.0.0.1:8000/api/submit \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://…"}'
+  -d "url=https://…" -d "type=audio" -d "quality=max"
 ```
 
 Paste the real response into the page rather than a plausible one.
@@ -127,5 +126,5 @@ Paste the real response into the page rather than a plausible one.
 
 **Last Updated:** 2026-10-26  
 **Response Format:** Per-endpoint shapes; no envelope  
-**Errors:** `{"detail": "..."}` with a meaningful HTTP status  
+**Errors:** Endpoint-specific; `detail` is common, login handler failures additionally carry `ok: false`\
 **Pagination:** `offset` + `limit` (limit 1–100, default 50)

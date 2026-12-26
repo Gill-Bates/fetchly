@@ -4,9 +4,7 @@ fetchly has one authentication mechanism: the session cookie. The API and the we
 share it.
 
 !!! info "No API tokens"
-    There is no bearer token, no API key, and no separate machine scheme. A single-admin
-    application with no per-object ownership has nothing a second credential type would
-    buy.
+    There is no bearer token and no API key.
 
 ## Two modes
 
@@ -15,14 +13,7 @@ share it.
 | Disabled (default) | Every endpoint is open; requests run as the internal identity `local` |
 | Enabled | Every endpoint except the public ones requires a valid session cookie |
 
-Public regardless of the setting:
-
-| Route | Why |
-|---|---|
-| `GET /health` | Orchestrator probes |
-| `GET /login`, `POST /login` | The login itself |
-| `GET /share/{token}` | Share links target people without accounts |
-| `GET /static/*` | Assets |
+See [What needs a sign-in](../security/authentication.md#what-needs-a-sign-in).
 
 ## Logging in
 
@@ -32,19 +23,23 @@ Public regardless of the setting:
 {
   "username": "admin",
   "password": "...",
-  "captcha_token": "<from the login page>",
-  "honeypot": ""
+  "form_proof": "<from the login page>",
+  "contact_reference": ""
 }
 ```
 
 | Field | Required | Notes |
 |---|---|---|
-| `username` | yes | Letters, hyphens, and underscores only; at most 64 characters |
-| `password` | yes | 8–1024 characters |
-| `captcha_token` | yes, when authentication is on | Rendered into the login page as a hidden input |
-| `honeypot` | yes, and must be empty | The field name comes from the page; leaving it out entirely also passes |
+| `username` | yes | 1–128 characters |
+| `password` | yes | 1–1024 characters |
+| `form_proof` | yes, when authentication is on | Rendered into the login page as a hidden input |
+| `contact_reference` | no | Must be empty if sent |
 
-Extra fields are **rejected** — the model forbids them.
+Extra fields are rejected with `422`. With authentication disabled, `POST /login` returns
+success without checking the values.
+
+The username and password rules for creating the account are under
+[Enabling it](../security/authentication.md#enabling-it).
 
 Response:
 
@@ -56,7 +51,7 @@ with `Set-Cookie: fetchly_session=...`.
 
 | Failure | Status | Body |
 |---|---|---|
-| Anti-bot check failed | `400` | Generic "couldn't verify your submission" |
+| Anti-bot check failed | `400` | `ok: false`, generic "couldn't verify your submission" |
 | Wrong credentials | `401` | `Invalid credentials` |
 | CSRF failure | `403` | `detail` explains |
 | Too many attempts | `429` | Rate limited (5/minute) |
@@ -104,7 +99,8 @@ The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when
 | Absolute | `session_max_days` (1–7, default 7), counted from login |
 
 It is enforced server-side and reflected in the cookie's `Max-Age`. Activity does not
-extend it: once the lifetime elapses the client gets `401`/`403` and must log in again.
+extend it: once the lifetime elapses the client gets `401` (pages redirect to
+`/login`) and must log in again.
 
 ## Logging out
 
@@ -129,7 +125,7 @@ trap 'rm -f "$JAR" "$PAGE"' EXIT
 curl -sc "$JAR" "$BASE/login" -o "$PAGE"
 # Column 6 is the cookie name, column 7 the value; accept the __Host- prefix too
 CSRF="$(awk '$6 ~ /^(__Host-)?fetchly_csrf$/ {print $7}' "$JAR")"
-CAPTCHA="$(grep -oP 'name="captcha_token"[^>]*value="\K[^"]+' "$PAGE")"
+PROOF="$(grep -oP 'name="form_proof"[^>]*value="\K[^"]+' "$PAGE")"
 
 # The time trap rejects anything faster than a second
 sleep 1.5
@@ -137,8 +133,8 @@ sleep 1.5
 curl -sb "$JAR" -c "$JAR" -X POST "$BASE/login" \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: $CSRF" \
-  -d "$(jq -nc --arg u "$USER" --arg p "$PASS" --arg c "$CAPTCHA" \
-        '{username:$u, password:$p, captcha_token:$c, honeypot:""}')" \
+  -d "$(jq -nc --arg u "$USER" --arg p "$PASS" --arg c "$PROOF" \
+        '{username:$u, password:$p, form_proof:$c, contact_reference:""}')" \
   >/dev/null
 
 # Authenticated from here on

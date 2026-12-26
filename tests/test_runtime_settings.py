@@ -2,6 +2,7 @@
 #
 # tests/test_runtime_settings.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 import unittest
@@ -20,11 +21,20 @@ from tests._support import WebAppTestCase
 
 
 class RuntimeSettingsTests(WebAppTestCase):
+    def test_system_overview_displays_the_detected_librespeed_version(self) -> None:
+        with patch("app.routes.api.get_librespeed_version", return_value="1.0.15") as version:
+            response = self.client.get("/settings")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("<dt>LibreSpeed CLI</dt>", response.text)
+        self.assertRegex(response.text, r"LibreSpeed CLI</dt>\s*<dd[^>]*>\s*<span[^>]*>\s*1\.0\.15\s*</span>")
+        version.assert_called_once_with()
+
     def test_defaults_are_present_and_public(self) -> None:
         settings = db.get_settings()
         expected = {
             "enable_job_history": True,
             "download_auto_start": True,
+            "embed_video_metadata": True,
             "download_concurrent_fragments": 0,
             "download_worker_count": 0,
             "download_timeout_minutes": 60,
@@ -45,6 +55,7 @@ class RuntimeSettingsTests(WebAppTestCase):
         self.assertIn('name="enable_job_history" checked', settings_page.text)
         self.assertIn('id="downloadAutoStart"', settings_page.text)
         self.assertIn('name="download_auto_start" checked', settings_page.text)
+        self.assertIn('name="embed_video_metadata" checked', settings_page.text)
 
     def test_download_auto_start_setting_persists_and_reaches_the_dashboard(self) -> None:
         response = self._post_settings({"download_auto_start": False})
@@ -62,6 +73,30 @@ class RuntimeSettingsTests(WebAppTestCase):
 
         index_page = self.client.get("/")
         self.assertIn('data-download-auto-start="true"', index_page.text)
+
+    def test_embed_video_metadata_setting_persists_and_reaches_the_api(self) -> None:
+        response = self._post_settings({"embed_video_metadata": False})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(db.get_settings()["embed_video_metadata"])
+        self.assertFalse(self.client.get("/api/settings").json()["embed_video_metadata"])
+        self.assertNotIn('name="embed_video_metadata" checked', self.client.get("/settings").text)
+
+        response = self._post_settings({"embed_video_metadata": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(db.get_settings()["embed_video_metadata"])
+        self.assertTrue(self.client.get("/api/settings").json()["embed_video_metadata"])
+
+    def test_disabled_platforms_round_trip_as_a_list(self) -> None:
+        payload = self.client.get("/api/settings").json()
+        self.assertEqual(payload["disabled_platforms"], [])
+
+        response = self._post_settings({"disabled_platforms": ["vimeo", "reddit"]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/settings").json()["disabled_platforms"], ["vimeo", "reddit"])
+
+        response = self._post_settings({"disabled_platforms": []})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/settings").json()["disabled_platforms"], [])
 
     def test_settings_api_persists_runtime_limits(self) -> None:
         response = self._post_settings(
@@ -321,7 +356,7 @@ class RuntimeSettingsTests(WebAppTestCase):
         self.assertEqual(max_bytes, db.setting_default("lalal_max_download_gib") * 1024**3)
 
     def test_the_slider_vocabulary_has_not_drifted(self) -> None:
-        self.assertEqual(db.DOWNLOAD_OUTPUT_MODES, ("source", "universal", "av1"))
+        self.assertEqual(db.DOWNLOAD_OUTPUT_MODES, ("source", "universal", "hevc", "av1"))
 
     def test_manual_fragment_count_skips_host_probe(self) -> None:
         db.set_settings({"download_concurrent_fragments": 9})

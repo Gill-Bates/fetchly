@@ -2,9 +2,11 @@
 
 # docs/ — Documentation
 
-**Purpose:** Zensical-built user and developer documentation covering installation, API, configuration, security, troubleshooting, and development guides.
+**Purpose:** Zensical-built user documentation covering installation, API, configuration, security, troubleshooting, and working from source.
 
-The documentation site is the single source of truth for users and developers: how to run fetchly, configure it, integrate it with external services (Lalal.ai), handle platform cookies, understand the REST API, and troubleshoot common issues.
+This is user documentation, not architecture documentation: no component design, internal algorithms, design rationale, or build and release pipeline internals. Contributor knowledge belongs in the `AGENTS.md` files.
+
+The documentation site is the single source of truth for users: how to run fetchly, configure it, integrate it with external services (Lalal.ai), handle platform cookies, understand the REST API, and troubleshoot common issues.
 
 ## Key Files
 
@@ -23,7 +25,7 @@ The documentation site is the single source of truth for users and developers: h
 | `api/` | `overview.md`, `endpoints.md`, `authentication.md` |
 | `features/` | `downloads.md`, `video-codecs.md`, `jobs.md`, `bpm.md`, `trimming.md`, `stems.md`, `cookies.md`, `sharing.md` |
 | `security/` | `overview.md`, `authentication.md`, `anti-bot.md`, `rate-limiting.md`, `best-practices.md` |
-| `development/` | `setup.md`, `architecture.md`, `essentia.md`, `contributing.md` |
+| `development/` | `setup.md`, `contributing.md` |
 | `assets/` | Static assets for docs (images, diagrams, screenshots) |
 | `stylesheets/` | Custom CSS for documentation site theme customization |
 
@@ -33,7 +35,7 @@ The documentation site is the single source of truth for users and developers: h
 - **Adding a guide:** Create `.md` file in appropriate subdirectory. Check the existing filename first — the reverse-proxy page is `configuration/reverse-proxy.md`, singular
 - **Markdown style:** Use Markdown 1.0 headings (# for h1, ## for h2); code blocks with triple backticks and language (```bash, ```python)
 - **Markdown features:** Admonitions (`!!! note "Title"` for info boxes), tabs for platform-specific instructions, collapsible sections (`??? example`)
-- **Images:** Place in `assets/img/`; reference as `![alt text](../assets/img/screenshot.png)` (relative to doc file)
+- **Images:** Place in `assets/img/`; reference relative to the page: `![Dashboard](assets/img/screen_2.jpeg)` from `docs/index.md`, or `![Dashboard](../assets/img/screen_2.jpeg)` from a page one directory below `docs/`
 - **Cross-linking:** Use `[text](../other-section/page.md)` or `[text](index.md#anchor)`
 - **Update nav:** Edit `nav` in `/zensical.toml` to add a new page to the navigation tree
 
@@ -45,9 +47,7 @@ The documentation site is the single source of truth for users and developers: h
 
 ### Working on Developer Guides
 - **Setup guide:** `development/setup.md` covers local environment, dependencies, virtual env
-- **Architecture:** `development/architecture.md` — key design decisions (SQLite, async workers for job processing)
 - **Contributing:** `development/contributing.md` — code style, PR process
-- **Essentia build:** `development/essentia.md` — how the image compiles the CPU-only Essentia wheel
 - **Testing:** there is no `development/testing.md`. Test invocation is documented in `development/AGENTS.md` and `setup.md`; add the page before linking to it
 
 ### Building and Deploying Docs
@@ -56,7 +56,7 @@ The documentation site is the single source of truth for users and developers: h
 - **Configuration:** `zensical.toml` at the repository root, with `docs_dir = "docs"`
 - **`AGENTS.md` files are never published.** `exclude_docs` in `zensical.toml` filters them out at any depth
 - **Broken links and heading anchors fail the strict build** (`[project.validation]`)
-- **Deployment:** GitHub Pages, via `.github/workflows/docs-build.yml` on push to `main` (path-filtered to `docs/**`, `CHANGELOG.md`, `LICENSE`, `zensical.toml`, `pyproject.toml`, `tools/pyproject-deps.py` and the workflow itself) or manually; there is no `workflow_run` trigger. Pull requests (same path filter) only build and scan; the weekly schedule (Mon 04:17 UTC) only scans. Neither deploys. A `resolve` job freezes the docs environment once and both build and scan use that file. The build runs `zensical build --config-file zensical.toml --strict --clean` and a lychee link check over `site/`; `deploy` needs both `build` and `security-scan` (Trivy on the frozen requirements, CRITICAL/HIGH)
+- **Deployment:** GitHub Pages, via `.github/workflows/docs-build.yml` on push to `main` (path-filtered to `docs/**`, `CHANGELOG.md`, `LICENSE`, `zensical.toml`, `pyproject.toml`, `tools/pyproject-deps.py`, `.trivyignore`, the Trivy report scripts in `.github/scripts/` and the workflow itself) or manually; there is no `workflow_run` trigger. Pull requests (same path filter) only build and scan, they never deploy. A `resolve` job freezes the docs environment once and both build and scan use that file. The build runs `zensical build --config-file zensical.toml --strict --clean` and a lychee link check over `site/`; `deploy` needs both `build` and `security-scan` (Trivy on the frozen requirements, CRITICAL/HIGH)
 - **Theme:** Zensical `classic` variant (Material look); customization via `zensical.toml` and `stylesheets/`
 
 ### Common Patterns

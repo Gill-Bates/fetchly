@@ -1,10 +1,11 @@
 # Endpoints
 
-Every route, grouped by family. All limits are per client IP.
+Every route, grouped by family. All limits are per client IP. Static assets under
+`/static/*` are not listed.
 
 !!! info "Generated schema"
-    FastAPI publishes the live schema at `/openapi.json`, with Swagger UI at `/docs`.
-    Once authentication is on, those are gated like everything else.
+    FastAPI publishes the live schema at `/openapi.json`.
+    Once authentication is on, it is gated like everything else.
 
 ## Health
 
@@ -24,13 +25,15 @@ Unauthenticated liveness probe. Used by the container health check.
 | `GET /settings` | — | Settings page |
 | `GET /login` | 20/min | Login page (sets the CSRF cookie, embeds the anti-bot token) |
 | `GET /job/{job_id}` | 120/min | Job detail page: player, waveform, metadata |
-| `GET /favicon.ico` | — | Favicon |
+| `GET /favicon.ico` | — | Favicon (public) |
+| `GET /flags/{code}.svg` | — | Country flag image (public) |
+| `GET /openapi.json` | — | Generated API schema |
 
 ## Authentication
 
 | Route | Limit | Body |
 |---|---|---|
-| `POST /login` | 5/min | JSON: `username`, `password`, `captcha_token`, `honeypot` |
+| `POST /login` | 5/min | JSON: `username`, `password`, `form_proof`, `contact_reference` |
 | `POST /logout` | 20/min | — |
 
 See [API Authentication](authentication.md).
@@ -45,21 +48,18 @@ Form-encoded, CSRF-protected. 10/minute. Like every other mutating route under
 
 | Field | Values |
 |---|---|
-| `url` | A YouTube, TikTok, Instagram, or Facebook URL |
-| `type` | `audio`, `video` |
-| `quality` | `max`, `medium`, `small` |
+| `url` | A [supported platform](../features/downloads.md#supported-platforms) URL |
+| `type` | `audio`, `video`; audio-only platforms accept `audio` only |
+| `quality` | `max`, `medium`, `small`; audio-only platforms accept `max` only |
 | `confirm_duplicate` | `true` to accept a duplicate |
 
-Returns the created job. `409` with `{"detail": "duplicate_job", "existing_job": {...}}`
-when an active or completed job already matches; the check and the insert are one
-atomic database step, so parallel submits of the same link create only one job (unless
-`confirm_duplicate` is `true`). `503` when the queue is full or memory headroom is low;
-that check runs before the metadata probe, so a rejected submit does no lookup work.
+Returns the created job. `400` for an invalid value, an unsupported URL, or a disabled
+platform. `409` with `{"detail": "duplicate_job", "existing_job": {...}}`
+when an active or completed job already matches, unless `confirm_duplicate` is `true`.
+`503` when the queue is full or memory is low.
 
-The metadata probe runs with an 8 s budget and fills `video_title` and
-`duration_seconds` on the new row, so the job carries a title and a length before the
-download starts. A probe that fails or times out leaves both `null` and the job is
-still created.
+The request waits up to 8 s for `video_title` and `duration_seconds`. If they are not
+available by then, both are `null` and the job is still created.
 
 ### `GET /api/jobs`
 
@@ -73,7 +73,7 @@ Returns an array of job objects:
     "id": "0f5c...", "url": "https://...", "platform": "youtube",
     "video_title": "...", "video_meta_hover": "...",
     "type": "audio", "quality": "max", "status": "analysis_done",
-    "created_at": "2026-09-01 12:00:00", "finished_at": "2026-09-01 12:01:14",
+    "created_at": "2026-09-01T12:00:00Z", "finished_at": "2026-09-01T12:01:14Z",
     "message": null, "filesize_bytes": 5242880, "duration_seconds": 214,
     "codec": "mp3", "bitrate_kbps": 192,
     "bpm": 128, "bpm_confidence": 0.87,
@@ -84,23 +84,26 @@ Returns an array of job objects:
 
 ### `GET /api/jobs/{job_id}`
 
-60/minute. One job, same shape. `404` if unknown.
+60/minute. One job, same shape. `404` if unknown. It adds a `requester` object with the
+IP address of the submitter and, when known, country, city, and network (`asn`, `as_org`).
+While a job is downloading or transcoding, both job routes and the list also report
+`progress` and `eta_seconds`.
 
 ### `POST /api/jobs/{job_id}/cancel`
 
-30/minute. Terminates the running subprocess.
+30/minute. Stops a queued or running job and returns it. `400` for a finished job,
+`409` if the state changed meanwhile.
 
 ### `POST /api/jobs/{job_id}/retry`
 
-10/minute. Allowed only from `error` and `cancelled` — retrying an in-flight or
-successful job would race the worker or duplicate a finished download. The **existing
-row is reset in place**, keeping its id and its position in the list, and every result
-field from the failed attempt (message, filesize, codec, …) is cleared so no stale data
-shows while the retry runs.
+10/minute. Allowed only from `error` and `cancelled`. The job keeps its id and its
+place in the list; the results of the failed attempt are cleared. `409` while the
+previous attempt is still shutting down.
 
 ### `POST /api/jobs/remove-all`
 
-2/minute. Deletes every job row and its artifacts. No undo.
+2/minute. Cancels running jobs and deletes every job, its files, and its share links. No
+undo. If some files cannot be removed, those jobs are kept and the answer is `500`.
 
 ### `GET /api/info`
 
@@ -112,10 +115,11 @@ shows while the retry runs.
 |---|---|---|
 | `GET /events` | 30/min | All job state changes |
 | `GET /api/jobs/{job_id}/events` | 30/min | One job |
+| `GET /api/speedtest/events` | 30/min | Speedtest state: the current one first, then every change |
 
 `text/event-stream`, keep-alive every 5 s, 32-event queue per client, 200 concurrent
-connections maximum. The limit is reserved before the stream starts, so parallel
-connects cannot exceed it; further requests get `503`.
+connections maximum; further requests get `503`. A `resync_required` event means
+events were dropped; re-read the job state.
 
 ## Media
 
@@ -176,7 +180,7 @@ back. See [Stem Separation](../features/stems.md).
 | `GET /share/{token}` | 20/min | **Public.** Redeem a link |
 
 ```json
-{"ok": true, "url": "https://.../share/aB3xY7_q", "max_uses": 5}
+{"ok": true, "url": "https://.../share/<22-character token>", "max_uses": 5}
 ```
 
 Every redeem failure returns the same `404` page. See
@@ -193,10 +197,10 @@ Every redeem failure returns the same `404` page. See
 | `POST /api/settings/watermark-logo` | 10/min | Install a logo (multipart `file`, PNG, max 2 MB) |
 | `DELETE /api/settings/watermark-logo` | 10/min | Remove it; the bundled artwork applies again |
 
-Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `enable_authentication`,
+Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `speedtest_enabled`, `embed_video_metadata`, `enable_authentication`,
 `admin_username`, `admin_password`, `download_concurrent_fragments`, `download_output_mode`,
 `video_watermark`, `lalalaai_duration_guard`, `share_link_max_uses`,
-`public_hostname`, plus the runtime limits — `session_max_days`,
+`public_hostname`, `disabled_platforms`, plus the runtime limits — `session_max_days`,
 `download_worker_count`, `download_timeout_minutes`,
 `transcode_timeout_minutes`, `download_max_filesize_gib`,
 `audio_analysis_max_minutes`, `audio_analysis_timeout_minutes`,
@@ -204,15 +208,14 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 [Application Settings](../configuration/settings.md).
 
 - Unknown keys are silently ignored, not rejected with an error
+- `disabled_platforms` is a list of platform ids; an unknown id returns `400`, and URLs of a listed
+  platform are refused with `400`
 - Values are parsed and range-checked server-side
 - `download_concurrent_fragments` accepts `0` for automatic host-based sizing
-- `download_output_mode` accepts `source`, `universal` or `av1`; anything else returns
+- `download_output_mode` accepts `source`, `universal`, `hevc` or `av1`; anything else returns
   `400` rather than being ignored
-- `admin_username` and `admin_password` must be sent as a **pair** — the salt is
-  username-derived, so a rename re-hashes and needs the plaintext
+- `admin_username` and `admin_password` must be sent together
 - Enabling authentication without stored credentials returns `400`
-- Internal keys (`admin_password_hash`, `session_version`, `statistics_reset_at`) are
-  never writable
 - The watermark logo endpoint takes a **PNG**, never an SVG: the Settings page accepts
   both, uploads a PNG unchanged and rasterizes a dropped SVG in the browser first. The
   server re-derives format, size, aspect ratio and transparency from the uploaded bytes
@@ -223,25 +226,14 @@ Writable keys: `retention_days`, `enable_job_history`, `download_auto_start`, `e
 
 | Route | Limit | Description |
 |---|---|---|
-| `GET /api/stats` | 30/min | Aggregate dashboard counters (short-TTL cache) |
+| `GET /api/stats` | 30/min | Aggregate dashboard counters |
 | `POST /api/stats/reset` | 5/min | Stamp a reset marker; job history is kept |
 | `GET /api/stats/bpm-clusters` | 30/min | `limit` 1–2000; 5-BPM buckets, count-sorted |
 | `GET /api/updates` | 30/min | Version check for fetchly and bundled components (24 h cache, 15 min after a failed lookup). `refresh=true` forces a new lookup, at most once per 15 min across all clients; otherwise `429` with `Retry-After`. `refresh_retry_after` (seconds) tells when a refresh is allowed again |
 | `GET /api/system/host` | 60/min | Host storage, CPU, RAM, uptime |
+| `POST /api/speedtest/run` | 5/min | Start a speedtest; answers `202`. `409` when a download or speedtest is running or `SPEEDTEST_ENABLED=false`, `429` when the last one is too recent |
 
 ## Error shape
 
-```json
-{"detail": "Invalid type. Allowed: audio, video"}
-```
-
-| Code | Meaning |
-|---|---|
-| `400` | Validation error |
-| `401` | Invalid credentials or no session |
-| `403` | CSRF failure or forbidden |
-| `404` | Not found (or deliberately indistinguishable) |
-| `409` | Duplicate job |
-| `413` | Payload too large |
-| `429` | Rate limited |
-| `503` | Queue full |
+Error shape and status codes are described in the
+[API Overview](overview.md#status-codes).

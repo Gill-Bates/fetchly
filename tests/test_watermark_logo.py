@@ -2,6 +2,7 @@
 #
 # tests/test_watermark_logo.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """The custom watermark logo: what is accepted, and what the badge does with it.

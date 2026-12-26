@@ -2,6 +2,7 @@
 #
 # app/utils/template_filters.py
 # Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
+# SPDX-License-Identifier: MPL-2.0
 #
 
 """Jinja2 template filters and template-safe helpers for Fetchly."""
@@ -27,6 +28,7 @@ from .db import (
 )
 from .duration import format_clock
 from .platform import detect_platform, platform_label
+from .platform_registry import COOKIE_PLATFORMS, platform_names_text
 
 __all__ = [
     "FileSize",
@@ -43,7 +45,6 @@ __all__ = [
 ]
 
 
-_SUCCESS_STATUSES = COMPLETED_STATUSES
 _STATUS_CLASS_MAP: dict[str, str] = {
     "cancelled": "secondary",
     "error": "danger",
@@ -74,6 +75,8 @@ _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
         "retention_days",
         "enable_job_history",
         "download_auto_start",
+        "speedtest_enabled",
+        "embed_video_metadata",
         "login_required",
         "enable_authentication",
         "session_max_days",
@@ -88,6 +91,7 @@ _PUBLIC_SETTING_KEYS: frozenset[str] = frozenset(
         "audio_analysis_timeout_minutes",
         "share_link_max_uses",
         "public_hostname",
+        "disabled_platforms",
         "lalalaai_email",
         "lalalaai_auth_checked_at",
         "lalalaai_auth_is_valid",
@@ -107,7 +111,7 @@ class FileSize:
         return self.display
 
 
-def _format_filesize(value: int | None) -> FileSize:
+def filesize(value: int | None) -> FileSize:
     if value is None:
         return FileSize(value="", unit="", display="–")
     if value == 0:
@@ -140,17 +144,13 @@ def localtime(value: str | None) -> Markup:
     )
 
 
-def filesize(value: int | None) -> FileSize:
-    return _format_filesize(value)
-
-
 def duration(value: Any) -> str:
     return format_clock(value)
 
 
 def status_class(status: str | None) -> str:
     """Bootstrap contextual class for a job status."""
-    if status in _SUCCESS_STATUSES:
+    if status in COMPLETED_STATUSES:
         return "success"
     return _STATUS_CLASS_MAP.get(status, "primary")
 
@@ -167,8 +167,7 @@ def status_contract() -> dict[str, Any]:
 
     The authoritative groups live in app/utils/db.py and the display metadata in
     status_label()/status_class() above; this is the single place that
-    serializes both for the browser so config.js and ui.js no longer keep
-    their own copies. Sets are emitted as sorted lists for a stable, diffable
+    serializes both for the browser. Sets are emitted as sorted lists for a stable, diffable
     JSON payload. Guarded against drift by tests/test_status_mapping_parity.py.
     """
     return {
@@ -185,12 +184,12 @@ def status_contract() -> dict[str, Any]:
 
 
 def platform_pill(url: str | None) -> str:
-    """Return the short platform pill label (YT / TikTok / Insta / FB) for a URL."""
+    """Return the short platform pill label for a URL."""
     return platform_label(detect_platform(url))
 
 
 def platform_id(url: str | None) -> str:
-    """Return the platform id (youtube / tiktok / instagram / facebook) for a URL."""
+    """Return the platform id for a URL."""
     return detect_platform(url) or ""
 
 
@@ -199,6 +198,8 @@ def public_settings(settings: dict[str, Any]) -> dict[str, Any]:
     allowlisted keys plus a ``lalalaai_configured`` boolean, never the key.
     """
     public = {key: settings[key] for key in _PUBLIC_SETTING_KEYS if key in settings}
+    if "disabled_platforms" in public:
+        public["disabled_platforms"] = [platform for platform in public["disabled_platforms"].split(",") if platform]
     public["lalalaai_configured"] = is_lalala_configured(settings)
     return public
 
@@ -221,3 +222,5 @@ def register_filters(templates: Jinja2Templates) -> None:
     # Exposed as a global (not a filter) so every page's base.html can embed the
     # status contract in its bootstrap data without the route handlers passing it.
     templates.env.globals["status_contract"] = status_contract
+    templates.env.globals["cookie_platforms"] = COOKIE_PLATFORMS
+    templates.env.globals["platform_names_text"] = platform_names_text()
