@@ -608,6 +608,8 @@ def test_fragment_cleanup_requires_available_wheels_but_runs_after_partial_publi
     assert condition == "always() && needs.meta.result == 'success' && needs.wheels.result == 'success'"
     assert "needs.publish.result" not in condition and "needs.build.result" not in condition
     assert "needs.cleanup-arch-tags.result == 'success'" in jobs["create-release"]["if"]
+    delete = next(step for step in cleanup["steps"] if step.get("name") == "Delete architecture tags")
+    assert delete["env"]["DOCKERHUB_TOKEN"] == "${{ secrets.DOCKERHUB_TOKEN }}"
 
 
 def test_release_build_prepares_go_after_disk_cleanup_before_native_inventory():
@@ -677,6 +679,12 @@ def test_release_metadata_outputs_one_public_image_without_publish_credentials(m
 def test_release_jobs_reuse_public_image_and_keep_matching_credentials_protected(tmp_path):
     workflow = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
+    attest = jobs["attest"]
+    assert attest["runs-on"] == "${{ matrix.runner }}"
+    assert attest["strategy"]["matrix"] == "${{ fromJSON(needs.meta.outputs.matrix) }}"
+    assert attest["env"]["ARCH"] == "${{ matrix.image_suffix }}"
+    download = next(step for step in attest["steps"] if step.get("name") == "Download current-run toolkit wheels")
+    assert download["with"]["name"] == "wheels-${{ env.ARCH || 'amd64' }}"
     meta = next(step for step in jobs["meta"]["steps"] if step.get("id") == "meta")
     assert meta["env"]["DOCKERHUB_NAMESPACE"] == "${{ vars.DOCKERHUB_USERNAME }}"
     assert jobs["meta"]["outputs"]["image_name"] == "${{ steps.meta.outputs.image_name }}"

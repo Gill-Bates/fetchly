@@ -490,7 +490,7 @@ jobs:
   attest:
     name: Attest index and ${{ matrix.arch }} SBOM
     needs: [meta, create-manifest]
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     environment: release
     strategy:
@@ -661,7 +661,8 @@ jobs:
         env:
           INTENT_DOWNLOAD_OUTCOME: ${{ steps.intents.outcome }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_DELETE_TOKEN }}
+          # The owner-approved publication credential must also grant fragment deletion rights.
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           REPOSITORY: fetchly
           VERSION: ${{ needs.meta.outputs.version }}
         run: python3 .github/scripts/release-clean-fragments.py
