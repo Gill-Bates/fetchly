@@ -499,15 +499,58 @@ class PruneReplacedTests(unittest.TestCase):
 
     def test_partial_failure_reports_effect_and_rerun_converges(self):
         registry = _FakeRegistry()
+        checkpoint = prune_replaced.preview(registry, registry.intent)
         original = registry.delete
         registry.delete = lambda d: 500 if d == _digest("c") else original(d)
         result = prune_replaced.prune(registry, registry.intent)
         self.assertIn("500", result["error"])
         self.assertEqual(result["deleted_digests"], [_digest("b")])
+        self.assertEqual(prune_replaced.preview(registry, registry.intent)["already_gone_digests"], [_digest("b")])
         registry.delete = original
-        result = prune_replaced.prune(registry, registry.intent)
+        result = prune_replaced.prune(registry, registry.intent, checkpoint)
         self.assertIsNone(result["error"])
         self.assertEqual(result["deleted_digests"], [_digest("c")])
+
+    def test_checkpoint_preserves_dynamic_candidate_children_after_restart(self):
+        registry = _FakeRegistry()
+        registry.intent["replaced_digests"] = []
+        registry.objects[_digest("a")]["annotations"]["io.fetchly.release.replaced-digests"] = ""
+        registry.tags["candidate-2.0.0-19"] = _digest("b")
+        checkpoint = prune_replaced.preview(registry, registry.intent)
+        original = registry.delete
+        registry.delete = lambda digest: 500 if digest == _digest("c") else original(digest)
+        result = prune_replaced.prune(registry, registry.intent, checkpoint)
+        self.assertIn("500", result["error"])
+        self.assertNotIn("candidate-2.0.0-19", registry.tags)
+        restarted = _FakeRegistry()
+        restarted.intent, restarted.tags, restarted.objects = registry.intent, registry.tags, registry.objects
+        plan = prune_replaced.preview(restarted, restarted.intent, checkpoint)
+        self.assertEqual(plan["delete_digests"], [_digest("c")])
+        result = prune_replaced.prune(restarted, restarted.intent, checkpoint)
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["deleted_digests"], [_digest("c")])
+        self.assertIn(_digest("d"), restarted.objects)
+
+    def test_recovery_checkpoint_rejects_foreign_identity_and_missing_retained_graph(self):
+        registry = _FakeRegistry()
+        checkpoint = prune_replaced.preview(registry, registry.intent)
+        with self.assertRaises(ValueError):
+            prune_replaced.preview(registry, registry.intent, {**checkpoint, "candidate": "candidate-2.0.0-19"})
+        registry.objects.pop(_digest("d"))
+        with self.assertRaises(RuntimeError):
+            prune_replaced.preview(registry, registry.intent, checkpoint)
+        self.assertEqual(registry.deleted, [])
+
+    def test_checkpoint_never_retires_new_unrecorded_candidate_roots(self):
+        registry = _FakeRegistry()
+        checkpoint = prune_replaced.preview(registry, registry.intent)
+        registry.tags["candidate-2.0.0-19"] = _digest("f")
+        registry.objects[_digest("f")] = _manifest([_digest("1")])
+        registry.objects[_digest("1")] = _manifest()
+        result = prune_replaced.prune(registry, registry.intent, checkpoint)
+        self.assertIsNone(result["error"])
+        self.assertIn("candidate-2.0.0-19", registry.tags)
+        self.assertIn(_digest("1"), registry.objects)
 
     def test_typed_intent_rejects_foreign_image_version_and_candidate_and_bounds(self):
         registry = _FakeRegistry()

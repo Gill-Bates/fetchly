@@ -120,14 +120,27 @@ export default async function publishRelease({ github, context, core, env }) {
     '> Complete [Trivy](https://trivy.dev/) report per architecture. Fixable HIGH/CRITICAL vulnerabilities without an unexpired `.trivyignore` entry block the release; unfixed ones are counted only.',
     '', '### Rollback', rollback === 'none' ? 'No previous stable release is available.' :
       'Previous release index (including its platform images): `' + rollback + '`\n\n```sh\ndocker pull ' + rollback + '\n```',
-    '', '### Changelog', changelogSection || '_No matching CHANGELOG entry found for this version._'
+    '', '### Changelog', changelogSection || '_No matching CHANGELOG entry found for this version._', '',
+    '<!-- fetchly-release-owner:' + JSON.stringify({owner: context.repo.owner, repo: context.repo.repo,
+      image: imageName, version, run: String(context.runId)}) + ' -->'
   ].join('\n');
 
   const owner = context.repo.owner;
   const repo = context.repo.repo;
   const makeLatest = !isPrerelease && latestPublished ? 'true' : 'false';
   // A separate staging tag avoids GitHub's release-tag uniqueness constraint.
-  const stagedTag = tagName + '-rebuild';
+  const stagedTag = 'fetchly-release-staging-' + tagName;
+  const ownsDraft = release => {
+    const match = /\n<!-- fetchly-release-owner:(\{[^\n]*\}) -->$/.exec(release.body || '');
+    if (!match) return false;
+    try {
+      const marker = JSON.parse(match[1]);
+      return marker.owner === owner && marker.repo === repo && marker.image === imageName &&
+        marker.version === version && typeof marker.run === 'string' && /^[1-9][0-9]*$/.test(marker.run);
+    } catch {
+      return false;
+    }
+  };
   const listReleases = () => github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 });
   const select = (releases, tag) => {
     const matches = releases.filter(r => r.tag_name === tag);
@@ -143,6 +156,9 @@ export default async function publishRelease({ github, context, core, env }) {
   const staged = select(listed, stagedTag);
   if (staged && (!staged.draft || (original && original.draft))) {
     throw new Error('Conflicting replacement release; resolve it manually.');
+  }
+  if ((staged && !ownsDraft(staged)) || (original && original.draft && !ownsDraft(original))) {
+    throw new Error('Replacement draft ownership is not verified; nothing will be modified.');
   }
   const expectedAssets = arches.map(arch => `trivy-${arch}.json`).sort();
   const sha256 = data => 'sha256:' + createHash('sha256').update(data).digest('hex');
@@ -183,9 +199,9 @@ export default async function publishRelease({ github, context, core, env }) {
   };
   const verifyAssets = async release => {
     const assets = await listAssets(release);
-    if (assets.map(a => a.name).sort().join('|') !== expectedAssets.join('|')) return false;
-    for (const asset of assets) if (!await matchesAsset(asset)) return false;
-    return true;
+    if (assets.map(a => a.name).sort().join('|') !== expectedAssets.join('|')) return null;
+    for (const asset of assets) if (!await matchesAsset(asset)) return null;
+    return assets;
   };
   const metadataMatches = release => release.name === 'fetchly ' + version && release.body === body &&
     release.prerelease === isPrerelease;
@@ -210,7 +226,7 @@ export default async function publishRelease({ github, context, core, env }) {
       draft: true, prerelease: isPrerelease
     }));
     if (!release || !Number.isSafeInteger(release.id) || release.id <= 0 || release.draft !== true ||
-        release.tag_name !== draftTag || !metadataMatches(release)) {
+        release.tag_name !== draftTag || !metadataMatches(release) || (original && release.id === original.id)) {
       throw new Error('Created release is not the expected draft; nothing will be deleted.');
     }
     info('Created draft release ' + draftTag);
@@ -241,7 +257,8 @@ export default async function publishRelease({ github, context, core, env }) {
       error('Could not attach ' + name + ': ' + err.message);
     }
   }
-  if (attachFailures.length || !await verifyAssets(release)) {
+  const verifiedAssets = attachFailures.length ? null : await verifyAssets(release);
+  if (!verifiedAssets) {
     error('Release stays a draft: report verification failed. ' + attachFailures.join('; '));
     core.setFailed('Release stays a draft because its assets did not pass verification.');
     return;
@@ -249,9 +266,18 @@ export default async function publishRelease({ github, context, core, env }) {
   const current = await listReleases();
   const currentDraft = select(current, draftTag);
   const currentOriginal = select(current, tagName);
+  const assetIdentity = assets => JSON.stringify(assets.map(a =>
+    [a.id, a.name, a.size, a.state, a.digest ?? null]).sort((a, b) => a[0] - b[0]));
   if (!currentDraft || currentDraft.id !== release.id || !currentDraft.draft || !metadataMatches(currentDraft) ||
+      !ownsDraft(currentDraft) || !Array.isArray(currentDraft.assets) ||
+      assetIdentity(currentDraft.assets) !== assetIdentity(verifiedAssets) ||
       (draftTag !== tagName && identity(currentOriginal) !== identity(original))) {
     throw new Error('Release changed during staging; nothing will be deleted or published.');
+  }
+  for (const asset of currentDraft.assets) {
+    if (!await matchesAsset(asset)) {
+      throw new Error('Release report bytes changed during staging; nothing will be deleted or published.');
+    }
   }
   if (original && !original.draft) {
     await github.rest.repos.deleteRelease({owner, repo, release_id: original.id});

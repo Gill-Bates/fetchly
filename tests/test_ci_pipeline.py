@@ -640,8 +640,17 @@ def test_postrelease_cleanup_requires_verified_publication_and_revalidates_inten
         assert step["env"]["DOCKERHUB_TOKEN"] == "${{ secrets.DOCKERHUB_TOKEN }}"
         assert not step.get("continue-on-error", False)
     assert "preview.json" not in delete["run"]
+    assert shlex.split(delete["run"])[4:6] == ["--recovery", "$RUNNER_TEMP/registry-cleanup/checkpoint.json"]
+    persist = next(step for step in cleanup["steps"] if step.get("name") == "Persist cleanup targets before deletion")
+    assert cleanup["steps"].index(preview) < cleanup["steps"].index(persist) < cleanup["steps"].index(delete)
+    assert persist["with"]["name"] == "registry-cleanup-checkpoint"
+    assert persist["with"]["if-no-files-found"] == "error" and not persist.get("continue-on-error", False)
+    restore = next(step for step in cleanup["steps"] if step.get("name") == "Restore durable cleanup checkpoint")
+    assert restore["with"]["artifact-ids"] == "${{ steps.recovery.outputs.checkpoint_id }}"
+    assert not restore.get("continue-on-error", False)
     evidence = next(step for step in cleanup["steps"] if step.get("name") == "Retain registry cleanup evidence")
     assert evidence["if"] == "always()" and evidence["with"]["retention-days"] == 30
+    assert evidence["with"]["name"] == "registry-cleanup-evidence-${{ github.run_attempt }}"
 
 
 def test_promotion_retains_cleanup_intent_after_partial_failure_without_blocking_release():

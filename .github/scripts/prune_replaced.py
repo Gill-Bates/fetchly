@@ -17,6 +17,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import TypedDict
 
 import release_tags
-from ci_output import REPO_URL, log, print_header
+from ci_output import REPO_URL, log, print_header, write_outputs
 from release_version import VERSION_RE
 
 __author__ = "Gill-Bates"
@@ -486,15 +487,51 @@ def discover(registry, intent: Intent, *, seeds=(), absent=(), protect_tags=Fals
     }
 
 
-def preview(registry, intent: object) -> Plan:
+def recovery_targets(recovery: object, intent: Intent) -> list[str]:
+    if recovery is None:
+        return []
+    if not isinstance(recovery, dict) or any(
+        recovery.get(key) != intent[key] for key in ("image", "version", "candidate", "index_digest", "rollback_digest")
+    ):
+        raise ValueError("recovery checkpoint does not belong to this promotion intent")
+    targets = []
+    for key in ("delete_digests", "kept_digests", "already_gone_digests"):
+        values = recovery.get(key)
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or not DIGEST_RE.fullmatch(value) for value in values
+        ):
+            raise ValueError("invalid recovery checkpoint manifest identities")
+        targets.extend(values)
+    if len(targets) > MAX_OBJECTS:
+        raise ValueError("recovery checkpoint exceeds the manifest limit")
+    tags = recovery.get("delete_tags")
+    if not isinstance(tags, dict) or any(
+        not isinstance(tag, str)
+        or not release_tags.TAG_RE.fullmatch(tag)
+        or not isinstance(digest, str)
+        or not DIGEST_RE.fullmatch(digest)
+        for tag, digest in tags.items()
+    ):
+        raise ValueError("invalid recovery checkpoint tag identities")
+    return list(dict.fromkeys(targets))
+
+
+def preview(registry, intent: object, recovery=None) -> Plan:
     validated = validate_intent(intent, registry.image)
-    return discover(registry, validated)
+    targets = recovery_targets(recovery, validated)
+    return discover(registry, validated, seeds=targets, absent=[*validated["replaced_digests"], *targets])
 
 
-def prune(registry, intent: object) -> dict:
+def prune(registry, intent: object, recovery=None) -> dict:
     validated = validate_intent(intent, registry.image)
     captured = validated["replaced_digests"]
-    plan = discover(registry, validated, absent=captured)
+    recovered = recovery_targets(recovery, validated)
+    plan = discover(registry, validated, seeds=recovered, absent=[*captured, *recovered])
+    if recovery is not None:
+        plan["delete_digests"] = [digest for digest in plan["delete_digests"] if digest in recovered]
+        plan["delete_tags"] = {
+            tag: digest for tag, digest in plan["delete_tags"].items() if recovery["delete_tags"].get(tag) == digest
+        }
     targets = set(plan["delete_digests"]) | set(plan["kept_digests"]) | set(captured)
     result = {
         "plan": plan,
@@ -560,8 +597,15 @@ def login(image: str) -> Registry:
 
 def main(argv: list[str]) -> int:
     print_header(SCRIPT, __doc__.splitlines()[0], __author__, HELP_URL)
-    if len(argv) != 3 or argv[1] not in {"preview", "prune"}:
-        say("usage: prune_replaced.py preview|prune FILE")
+    if len(argv) == 2 and argv[1] == "checkpoint-id":
+        try:
+            checkpoint_id()
+        except (RuntimeError, ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
+            log("error", str(error))
+            return 1
+        return 0
+    if len(argv) not in {3, 5} or argv[1] not in {"preview", "prune"} or (len(argv) == 5 and argv[3] != "--recovery"):
+        say("usage: prune_replaced.py preview|prune FILE [--recovery CHECKPOINT] | checkpoint-id")
         return 2
     try:
         image = os.environ["IMAGE_NAME"]
@@ -570,8 +614,16 @@ def main(argv: list[str]) -> int:
         if len(data) > MAX_BODY:
             raise ValueError("cleanup intent exceeds the byte limit")
         intent = validate_intent(parse_object(data), image)
+        recovery = None
+        if len(argv) == 5:
+            with Path(argv[4]).open("rb") as handle:
+                checkpoint = handle.read(MAX_BODY + 1)
+            if len(checkpoint) > MAX_BODY:
+                raise ValueError("recovery checkpoint exceeds the byte limit")
+            recovery = parse_object(checkpoint)
+            recovery_targets(recovery, intent)
         registry = login(image)
-        result = preview(registry, intent) if argv[1] == "preview" else prune(registry, intent)
+        result = preview(registry, intent, recovery) if argv[1] == "preview" else prune(registry, intent, recovery)
         sys.stdout.write(json.dumps(result, sort_keys=True) + "\n")
         if result.get("error"):
             log("error", result["error"])
@@ -580,6 +632,36 @@ def main(argv: list[str]) -> int:
         log("error", str(error))
         return 1
     return 0
+
+
+def checkpoint_id() -> None:
+    repository, run_id = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("invalid current-run artifact identity")
+    result = subprocess.run(
+        ["gh", "api", f"repos/{repository}/actions/runs/{run_id}/artifacts", "--paginate", "--slurp"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    pages = json.loads(result.stdout)
+    if not isinstance(pages, list) or not pages or len(pages) > MAX_PAGES:
+        raise ValueError("incomplete current-run artifact listing")
+    matches = []
+    for page in pages:
+        if not isinstance(page, dict) or not isinstance(page.get("artifacts"), list):
+            raise ValueError("invalid current-run artifact listing")
+        for artifact in page["artifacts"]:
+            if not isinstance(artifact, dict):
+                raise ValueError("invalid current-run artifact record")
+            if artifact.get("name") == "registry-cleanup-checkpoint":
+                if artifact.get("expired") is not False or type(artifact.get("id")) is not int or artifact["id"] <= 0:
+                    raise ValueError("unavailable registry cleanup checkpoint")
+                matches.append(str(artifact["id"]))
+    if len(matches) > 1:
+        raise ValueError("ambiguous registry cleanup checkpoints")
+    write_outputs({"checkpoint_id": matches[0] if matches else ""})
 
 
 if __name__ == "__main__":

@@ -532,9 +532,19 @@ if (options.old !== false) releases.push({id: 1, tag_name: 'v1.6.2', draft: fals
   immutable: options.immutable || false, assets: expected().map(a => ({...a, data: Buffer.from('old'),
     size: 3, digest: digest(Buffer.from('old'))}))});
 if (options.multiple) {
-  const tag = options.multiple === 'staged' ? 'v1.6.2-rebuild' : 'v1.6.2';
+  const tag = options.multiple === 'staged' ? 'fetchly-release-staging-v1.6.2' : 'v1.6.2';
   releases.push({id: 80, tag_name: tag, draft: true, assets: []},
     {id: 81, tag_name: tag, draft: true, assets: []});
+}
+if (options.prerelease) releases.push({id: 90, tag_name: 'v1.6.2-rebuild',
+  draft: options.prerelease === 'draft', prerelease: true, body: 'legitimate prerelease',
+  assets: [asset('release.json', Buffer.from('prerelease report'))]});
+if (options.foreignDraft) {
+  const marker = {owner: 'o', repo: 'r', image: options.foreignDraft === 'image' ? 'o/other' : 'o/r',
+    version: options.foreignDraft === 'version' ? '1.7.0' : '1.6.2', run: '1'};
+  releases.push({id: 80, tag_name: 'fetchly-release-staging-v1.6.2', draft: true,
+    body: options.foreignDraft === 'missing' ? 'foreign draft' :
+      '\n<!-- fetchly-release-owner:' + JSON.stringify(marker) + ' -->', assets: expected()});
 }
 const find = id => releases.find(r => r.id === id);
 const api = {
@@ -543,7 +553,7 @@ const api = {
     calls.push(['create', args.tag_name, args.make_latest]);
     if (options.createFails) throw new Error('creation refused');
     if (releases.some(r => r.tag_name === args.tag_name)) throw new Error('duplicate release tag');
-    const r = {...args, id: nextRelease++, assets: []};
+    const r = {...args, id: options.idCollision ? 1 : nextRelease++, assets: []};
     releases.push(r);
     return {data: structuredClone(r)};
   },
@@ -590,7 +600,15 @@ let listings = 0;
 const github = {rest: {repos: api}, paginate: async (method, args) => {
   if (method === api.listReleases) {
     calls.push(['list']);
-    if (options.drift && ++listings === 2) find(1).body = 'concurrent change';
+    listings++;
+    if (options.drift && listings === 2) find(1).body = 'concurrent change';
+    if (options.assetDrift && listings === 2) {
+      const r = find(2);
+      if (options.assetDrift === 'missing') r.assets.pop();
+      if (options.assetDrift === 'extra') r.assets.push(asset('foreign.json', Buffer.from('{}')));
+      if (options.assetDrift === 'replaced') r.assets[0] = asset(r.assets[0].name, r.assets[0].data);
+      if (options.assetDrift === 'bytes') r.assets[0].data = Buffer.from('X'.repeat(r.assets[0].size));
+    }
     return structuredClone(releases);
   }
   if (method === api.listReleaseAssets) {
@@ -605,6 +623,7 @@ import(pathToFileURL(process.argv[2]).href)
   .then(async ({default: publishRelease}) => {
     const outcomes = [];
     for (step = 0; step < (options.runs || 1); step++) {
+      if (options.newRun) context.runId = step + 1;
       const start = calls.length;
       let error = null;
       try { await publishRelease({github, core, context, env: process.env}); }
@@ -659,7 +678,11 @@ def test_github_release_replaces_verified_content_then_rerun_is_read_only(tmp_pa
     assert kinds.index("create") < kinds.index("upload") < kinds.index("download") < kinds.index("delete")
     assert kinds[-1] == "update"
     assert first["calls"][-1] == ["update", 2, False, "false"]
-    assert next(call for call in first["calls"] if call[0] == "create") == ["create", "v1.6.2-rebuild", None]
+    assert next(call for call in first["calls"] if call[0] == "create") == [
+        "create",
+        "fetchly-release-staging-v1.6.2",
+        None,
+    ]
     assert len(first["releases"]) == 1
     release = first["releases"][0]
     assert release["id"] == 2 and not release["draft"] and release["tag_name"] == "v1.6.2"
@@ -695,7 +718,7 @@ def test_github_release_failed_reports_retain_old_release_and_resumable_draft(tm
 def test_github_release_same_names_do_not_hide_stale_body_or_report_bytes(tmp_path, change):
     _, second = github_release(tmp_path, old=False, runs=2, **{change: True})
     assert second["error"] is None
-    assert any(call[0] == "create" and call[1] == "v1.6.2-rebuild" for call in second["calls"])
+    assert any(call[0] == "create" and call[1] == "fetchly-release-staging-v1.6.2" for call in second["calls"])
     assert len(second["releases"]) == 1 and second["releases"][0]["id"] == 3
 
 
@@ -718,10 +741,53 @@ def test_github_release_publish_failure_resumes_verified_draft_without_old_relea
     first, second, third = github_release(tmp_path, publishFails=True, runs=3)
     assert first["error"] == "publish unavailable"
     assert len(first["releases"]) == 1 and first["releases"][0]["draft"]
-    assert first["releases"][0]["tag_name"] == "v1.6.2-rebuild"
+    assert first["releases"][0]["tag_name"] == "fetchly-release-staging-v1.6.2"
     assert second["error"] is None and not second["releases"][0]["draft"]
     assert not any(call[0] in {"create", "upload", "delete"} for call in second["calls"])
     assert all(call[0] in {"list", "assets", "download"} for call in third["calls"])
+
+
+@pytest.mark.parametrize("state", ["published", "draft"])
+def test_github_release_staging_never_takes_over_legitimate_rebuild_prerelease(tmp_path, state):
+    first, second = github_release(tmp_path, prerelease=state, runs=2)
+    assert first["error"] is None and second["error"] is None
+    held = next(r for r in first["releases"] if r["id"] == 90)
+    assert held["body"] == "legitimate prerelease" and held["draft"] == (state == "draft")
+    assert next(r for r in second["releases"] if r["id"] == 90) == held
+    assert any(r["tag_name"] == "v1.6.2" and not r["draft"] for r in first["releases"])
+    assert not any(call[0] in {"delete", "update"} and call[1] == 90 for call in first["calls"])
+
+
+@pytest.mark.parametrize("ownership", ["missing", "image", "version"])
+def test_github_release_foreign_staged_draft_fails_before_any_mutation(tmp_path, ownership):
+    result = github_release(tmp_path, foreignDraft=ownership)[0]
+    assert "ownership is not verified" in result["error"]
+    assert result["calls"] == [["list"]]
+    assert len(result["releases"]) == 2
+
+
+@pytest.mark.parametrize("drift", ["missing", "extra", "replaced", "bytes"])
+def test_github_release_fresh_draft_asset_drift_keeps_previous_release(tmp_path, drift):
+    result = github_release(tmp_path, assetDrift=drift)[0]
+    assert "changed during staging" in result["error"]
+    assert not any(call[0] == "delete" or (call[0] == "update" and call[2] is False) for call in result["calls"])
+    assert next(r for r in result["releases"] if r["id"] == 1)["body"] == "stale notes"
+    assert next(r for r in result["releases"] if r["id"] == 2)["draft"]
+
+
+def test_github_release_owned_partial_draft_resumes_in_new_run(tmp_path):
+    first, second = github_release(tmp_path, partial=True, newRun=True, runs=2)
+    assert next(r for r in first["releases"] if r["id"] == 1)["body"] == "stale notes"
+    assert second["error"] is None and len(second["releases"]) == 1
+    assert second["releases"][0]["id"] == 2 and not second["releases"][0]["draft"]
+    assert "actions/runs/2" in second["releases"][0]["body"]
+    assert not any(call[0] == "create" for call in second["calls"])
+
+
+def test_github_release_created_draft_cannot_reuse_published_release_identity(tmp_path):
+    result = github_release(tmp_path, idCollision=True)[0]
+    assert "not the expected draft" in result["error"]
+    assert not any(call[0] in {"upload", "deleteAsset", "delete", "update"} for call in result["calls"])
 
 
 @pytest.mark.parametrize("state", ["equal", "different", "missing"])

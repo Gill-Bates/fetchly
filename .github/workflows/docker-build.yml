@@ -749,6 +749,7 @@ jobs:
     environment: release
     permissions:
       contents: read
+      actions: read
     env:
       IMAGE_NAME: ${{ needs.meta.outputs.image_name }}
     steps:
@@ -775,25 +776,56 @@ jobs:
           name: promotion-cleanup-intent
           path: ${{ runner.temp }}/registry-cleanup
       - *verify-registry-identity
+      - name: Find durable current-run cleanup checkpoint
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/prune_replaced.py checkpoint-id
+      - name: Restore durable cleanup checkpoint
+        if: steps.recovery.outputs.checkpoint_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.recovery.outputs.checkpoint_id }}
+          path: ${{ runner.temp }}/registry-cleanup
+          merge-multiple: true
       - name: Preview attributable registry cleanup
+        if: steps.recovery.outputs.checkpoint_id == ''
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: >-
           python3 .github/scripts/prune_replaced.py preview "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json"
+          > "$RUNNER_TEMP/registry-cleanup/checkpoint.json"
+      - name: Verify restored cleanup checkpoint
+        if: steps.recovery.outputs.checkpoint_id != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: >-
+          python3 .github/scripts/prune_replaced.py preview "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json"
+          --recovery "$RUNNER_TEMP/registry-cleanup/checkpoint.json"
           > "$RUNNER_TEMP/registry-cleanup/preview.json"
+      - name: Persist cleanup targets before deletion
+        if: steps.recovery.outputs.checkpoint_id == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-cleanup-checkpoint
+          path: ${{ runner.temp }}/registry-cleanup/checkpoint.json
+          retention-days: 30
+          if-no-files-found: error
       - name: Delete unreferenced superseded objects
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: >-
           python3 .github/scripts/prune_replaced.py prune "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json"
+          --recovery "$RUNNER_TEMP/registry-cleanup/checkpoint.json"
           > "$RUNNER_TEMP/registry-cleanup/result.json"
       - name: Retain registry cleanup evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: registry-cleanup-evidence
+          name: registry-cleanup-evidence-${{ github.run_attempt }}
           path: ${{ runner.temp }}/registry-cleanup/*.json
           retention-days: 30
           if-no-files-found: warn
