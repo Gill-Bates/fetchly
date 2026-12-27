@@ -16,6 +16,7 @@ import http.client
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -230,21 +231,93 @@ def _digest(char):
     return "sha256:" + char * 64
 
 
+def _descriptor(digest, media=None):
+    return {
+        "digest": digest,
+        "size": 100,
+        "mediaType": media or "application/vnd.oci.image.manifest.v1+json",
+    }
+
+
+def _manifest(children=(), *, subject=None, annotations=None):
+    body = {"schemaVersion": 2}
+    if children:
+        body.update(mediaType="application/vnd.oci.image.index.v1+json", manifests=[_descriptor(d) for d in children])
+    else:
+        body.update(
+            mediaType="application/vnd.oci.image.manifest.v1+json",
+            config=_descriptor(_digest("0"), "application/vnd.oci.image.config.v1+json"),
+            layers=[],
+        )
+    if subject:
+        body["subject"] = _descriptor(subject)
+    if annotations is not None:
+        body["annotations"] = annotations
+    return body
+
+
 class _FakeRegistry:
-    def __init__(self, tags, delete_status=202):
-        self.tags = tags
-        self.delete_status = delete_status
+    image = "owner/fetchly"
+
+    def __init__(self):
+        self.intent = {
+            "image": self.image,
+            "version": "2.0.0",
+            "candidate": "candidate-2.0.0-20",
+            "index_digest": _digest("a"),
+            "replaced_digests": [_digest("b"), _digest("c")],
+            "rollback_digest": _digest("d"),
+        }
+        self.tags = {"2.0.0": _digest("a"), "latest": _digest("a"), "candidate-2.0.0-20": _digest("a")}
+        self.objects = {
+            _digest("a"): _manifest(
+                [_digest("e")],
+                annotations={
+                    "io.fetchly.release.version": "2.0.0",
+                    "io.fetchly.release.previous-digest": _digest("d"),
+                    "io.fetchly.release.replaced-digests": ",".join(self.intent["replaced_digests"]),
+                },
+            ),
+            _digest("b"): _manifest([_digest("c")]),
+            _digest("c"): _manifest(),
+            _digest("d"): _manifest(),
+            _digest("e"): _manifest(),
+        }
+        self.refs = {}
         self.deleted = []
+        self.deleted_tags = []
+        self.delete_status = 202
+        self.on_list = None
+        self.list_count = 0
+        self.hub_logins = 0
 
     def list_tags(self):
+        self.list_count += 1
+        if self.on_list:
+            self.on_list(self)
         return list(self.tags)
 
     def manifest(self, reference):
-        digest, children = self.tags[reference]
-        return 200, digest, {"manifests": [{"digest": child} for child in children]}
+        digest = self.tags.get(reference, reference)
+        body = self.objects.get(digest)
+        return (200, digest, body) if body is not None else (404, "", None)
+
+    def referrers(self, digest):
+        return [_descriptor(d) for d in self.refs.get(digest, []) if d in self.objects]
+
+    def login_hub(self):
+        self.hub_logins += 1
+
+    def delete_tag(self, tag):
+        self.deleted_tags.append(tag)
+        self.tags.pop(tag, None)
+        return 204
 
     def delete(self, digest):
+        if self.delete_status not in (202, 404):
+            return self.delete_status
         self.deleted.append(digest)
+        self.objects.pop(digest, None)
         return self.delete_status
 
 
@@ -252,26 +325,297 @@ class PruneReplacedTests(unittest.TestCase):
     """A rebuild must free the replaced objects, and never one a tag still reaches."""
 
     def test_replaced_index_and_children_are_deleted_current_ones_kept(self):
-        old_index, old_child, new_index, new_child, shared = (_digest(c) for c in "abcde")
-        registry = _FakeRegistry({"1.0": (new_index, [new_child, shared])})
-        with contextlib.redirect_stdout(io.StringIO()):
-            deleted, kept = prune_replaced.prune(registry, [old_index, old_child, shared, new_index])
-        self.assertEqual(deleted, [])
-        self.assertEqual(kept, [old_index, old_child, shared, new_index])
-        self.assertEqual(registry.deleted, [])
+        registry = _FakeRegistry()
+        registry.objects[_digest("a")]["manifests"].append(_descriptor(_digest("c")))
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted, [_digest("b")])
+        self.assertEqual(result["plan"]["kept_digests"], [_digest("c")])
+        self.assertIn(_digest("a"), registry.objects)
+        self.assertIn(_digest("d"), registry.objects)
 
     def test_already_gone_counts_as_deleted_other_errors_fail(self):
-        gone = _digest("a")
-        with contextlib.redirect_stdout(io.StringIO()):
-            deleted, _ = prune_replaced.prune(_FakeRegistry({}, delete_status=404), [gone])
-        self.assertEqual(deleted, [])
-        self.assertEqual(prune_replaced.prune(_FakeRegistry({}, delete_status=403), [gone]), ([], [gone]))
+        registry = _FakeRegistry()
+        registry.delete_status = 404
+        self.assertIsNone(prune_replaced.prune(registry, registry.intent)["error"])
+        self.assertIsNone(prune_replaced.prune(registry, registry.intent)["error"])
+        registry = _FakeRegistry()
+        registry.delete_status = 403
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIn("403", result["error"])
+        self.assertEqual(result["deleted_digests"], [])
 
     def test_invalid_digest_deletes_nothing(self):
-        registry = _FakeRegistry({})
-        with self.assertRaises(ValueError):
-            prune_replaced.prune(registry, [_digest("a"), "latest"])
+        registry = _FakeRegistry()
+        for intent in (["latest"], {**registry.intent, "replaced_digests": ["latest"]}):
+            with self.subTest(intent=intent), self.assertRaises(ValueError):
+                prune_replaced.prune(registry, intent)
         self.assertEqual(registry.deleted, [])
+
+    def test_preview_is_accountable_read_only_and_prune_does_not_trust_it(self):
+        registry = _FakeRegistry()
+        first = prune_replaced.preview(registry, registry.intent)
+        self.assertEqual(first, prune_replaced.preview(registry, registry.intent))
+        self.assertEqual(first["delete_digests"], [_digest("b"), _digest("c")])
+        self.assertEqual(registry.deleted, [])
+        self.assertEqual(registry.hub_logins, 0)
+        registry.tags["edge"] = _digest("b")
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted, [])
+
+    def test_only_older_same_version_candidate_tags_are_deleted_shared_digest_is_kept(self):
+        registry = _FakeRegistry()
+        registry.tags.update(
+            {
+                "candidate-2.0.0-19": _digest("b"),
+                "candidate-2.0.0-18": _digest("a"),
+                "candidate-2.0.0-21": _digest("d"),
+                "candidate-1.0.0-1": _digest("d"),
+                "1.0.0": _digest("d"),
+                "buildcache-amd64": _digest("c"),
+                "unknown": _digest("d"),
+            }
+        )
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted_tags, ["candidate-2.0.0-18", "candidate-2.0.0-19"])
+        self.assertEqual(registry.deleted, [_digest("b")])
+        self.assertIn("candidate-2.0.0-20", registry.tags)
+        self.assertIn("candidate-2.0.0-21", registry.tags)
+        self.assertIn("candidate-1.0.0-1", registry.tags)
+
+    def test_nested_platform_artifacts_and_candidate_rollback_are_protected(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("e")] = _manifest([_digest("c")])
+        registry.objects[_digest("f")] = _manifest(subject=_digest("c"))
+        registry.refs[_digest("c")] = [_digest("f")]
+        registry.tags["candidate-3.0.0-1"] = _digest("1")
+        registry.objects[_digest("1")] = _manifest(annotations={"io.fetchly.release.previous-digest": _digest("b")})
+        self.assertEqual(prune_replaced.preview(registry, registry.intent)["delete_digests"], [])
+
+    def test_oci_referrers_and_confident_fallback_objects_of_disposable_subject_are_deleted(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("f")] = _manifest(subject=_digest("b"))
+        registry.refs[_digest("b")] = [_digest("f")]
+        registry.objects[_digest("1")] = _manifest([_digest("f")])
+        fallback = "sha256-" + "b" * 64
+        registry.tags[fallback] = _digest("1")
+        registry.tags["sha256-" + "e" * 64 + ".sig"] = _digest("d")
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted_tags, [fallback])
+        self.assertEqual(set(registry.deleted), {_digest(c) for c in "bcf1"})
+        self.assertIn("sha256-" + "e" * 64 + ".sig", registry.tags)
+
+    def test_mixed_subject_fallback_is_retained_not_guessed(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("f")] = _manifest(subject=_digest("b"))
+        registry.objects[_digest("1")] = _manifest(subject=_digest("a"))
+        registry.objects[_digest("2")] = _manifest([_digest("f"), _digest("1")])
+        fallback = "sha256-" + "b" * 64 + ".att"
+        registry.tags[fallback] = _digest("2")
+        self.assertEqual(prune_replaced.preview(registry, registry.intent)["delete_tags"], {})
+        self.assertEqual(prune_replaced.preview(registry, registry.intent)["delete_digests"], [])
+
+    def test_unproven_signature_association_keeps_named_disposal_subject(self):
+        registry = _FakeRegistry()
+        registry.tags["sha256-" + "b" * 64 + ".sig"] = _digest("d")
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted, [])
+
+    def test_parent_before_child_disposal_does_not_depend_on_digest_sort_order(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("c")] = _manifest([_digest("b")])
+        registry.objects[_digest("b")] = _manifest()
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted, [_digest("c"), _digest("b")])
+
+    def test_new_obsolete_candidate_after_tag_phase_protects_shared_manifest(self):
+        registry = _FakeRegistry()
+        registry.tags["candidate-2.0.0-19"] = _digest("b")
+        registry.on_list = lambda r: r.tags.update({"candidate-2.0.0-18": _digest("b")}) if r.list_count == 3 else None
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted_tags, ["candidate-2.0.0-19"])
+        self.assertEqual(registry.deleted, [])
+        self.assertIn("candidate-2.0.0-18", registry.tags)
+
+    def test_docker_attestation_index_descriptor_protects_associated_object(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("f")] = _manifest()
+        registry.objects[_digest("1")] = _manifest([_digest("f")])
+        registry.objects[_digest("1")]["manifests"][0]["annotations"] = {
+            "vnd.docker.reference.digest": _digest("b"),
+            "vnd.docker.reference.type": "attestation-manifest",
+        }
+        registry.tags["attestation"] = _digest("1")
+        self.assertEqual(prune_replaced.preview(registry, registry.intent)["delete_digests"], [])
+
+    def test_current_missing_malformed_graph_and_referrer_fail_before_any_mutation(self):
+        for corrupt in ("current", "rollback", "nested", "schema", "descriptor", "media", "referrer", "state"):
+            with self.subTest(corrupt=corrupt):
+                registry = _FakeRegistry()
+                if corrupt == "current":
+                    registry.tags["2.0.0"] = _digest("d")
+                elif corrupt in {"rollback", "nested"}:
+                    registry.objects.pop(_digest("d" if corrupt == "rollback" else "c"))
+                elif corrupt == "schema":
+                    registry.objects[_digest("b")]["schemaVersion"] = 1
+                elif corrupt == "descriptor":
+                    registry.objects[_digest("b")]["manifests"][0]["size"] = "100"
+                elif corrupt == "media":
+                    registry.objects[_digest("b")]["mediaType"] = []
+                elif corrupt == "referrer":
+                    registry.refs[_digest("b")] = [_digest("e")]
+                else:
+                    registry.intent["rollback_digest"] = ""
+                with self.assertRaises((RuntimeError, ValueError)):
+                    prune_replaced.prune(registry, registry.intent)
+                self.assertEqual(registry.deleted + registry.deleted_tags, [])
+
+    def test_fresh_protection_and_tag_drift_before_delete(self):
+        registry = _FakeRegistry()
+        registry.on_list = lambda r: r.tags.update({"edge": _digest("b")}) if r.list_count == 2 else None
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(registry.deleted, [])
+        registry = _FakeRegistry()
+        registry.tags["candidate-2.0.0-19"] = _digest("b")
+        registry.on_list = lambda r: r.tags.update({"candidate-2.0.0-19": _digest("d")}) if r.list_count == 2 else None
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIn("changed", result["error"])
+        self.assertEqual(registry.deleted + registry.deleted_tags, [])
+
+    def test_missing_protected_plain_manifest_subject_fails_closed(self):
+        registry = _FakeRegistry()
+        registry.objects[_digest("e")] = _manifest(subject=_digest("c"))
+        registry.objects.pop(_digest("c"))
+        with self.assertRaises(RuntimeError):
+            prune_replaced.prune(registry, registry.intent)
+        self.assertEqual(registry.deleted, [])
+
+    def test_partial_failure_reports_effect_and_rerun_converges(self):
+        registry = _FakeRegistry()
+        original = registry.delete
+        registry.delete = lambda d: 500 if d == _digest("c") else original(d)
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIn("500", result["error"])
+        self.assertEqual(result["deleted_digests"], [_digest("b")])
+        registry.delete = original
+        result = prune_replaced.prune(registry, registry.intent)
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["deleted_digests"], [_digest("c")])
+
+    def test_typed_intent_rejects_foreign_image_version_and_candidate_and_bounds(self):
+        registry = _FakeRegistry()
+        for changed in (
+            {"image": "foreign/fetchly"},
+            {"version": "2.0"},
+            {"candidate": "candidate-1.0.0-20"},
+            {"replaced_digests": [_digest("b")] * 513},
+            {"rollback_digest": "latest"},
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                prune_replaced.preview(registry, {**registry.intent, **changed})
+        repeated = {**registry.intent, "replaced_digests": [_digest("b"), _digest("b"), _digest("c")]}
+        self.assertEqual(prune_replaced.preview(registry, repeated)["delete_digests"], [_digest("b"), _digest("c")])
+
+    def test_cli_json_partial_error_exit_and_secret_free_output(self):
+        registry = _FakeRegistry()
+        with tempfile.TemporaryDirectory(prefix="fetchly-cleanup-", dir="/tmp/kilo") as work:
+            path = Path(work) / "intent.json"
+            path.write_text(json.dumps(registry.intent), encoding="utf-8")
+            for mode in ("preview", "prune"):
+                output, errors = io.StringIO(), io.StringIO()
+                if mode == "prune":
+                    registry.delete_status = 403
+                with (
+                    mock.patch.object(prune_replaced, "login", return_value=registry),
+                    mock.patch.dict("os.environ", {"IMAGE_NAME": registry.image}),
+                    contextlib.redirect_stdout(output),
+                    contextlib.redirect_stderr(errors),
+                ):
+                    self.assertEqual(prune_replaced.main(["x", mode, str(path)]), 0 if mode == "preview" else 1)
+                self.assertIsInstance(json.loads(output.getvalue()), dict)
+                self.assertNotIn("secret-pat", output.getvalue() + errors.getvalue())
+
+    def test_registry_pagination_rejects_partial_foreign_loop_and_malformed_listing(self):
+        good = {"name": "owner/fetchly", "tags": ["latest"]}
+        next_link = '</v2/owner/fetchly/tags/list?n=100&last=latest>; rel="next"'
+        cases = [
+            [(500, {}, b"{}")],
+            [(404, {}, b"{}")],
+            [(200, {}, b"[]")],
+            [(200, {}, b'{"name":"owner/fetchly","tags":null}')],
+            [(200, {}, b'{"name":"foreign/fetchly","tags":["latest"]}')],
+            [(200, {"Link": next_link}, json.dumps(good).encode()), (500, {}, b"{}")],
+            [(200, {"Link": '<https://foreign/x>; rel="next"'}, json.dumps(good).encode())],
+            [(200, {"Link": '</v2/owner/fetchly/tags/list?n=100>; rel="next"'}, json.dumps(good).encode())],
+        ]
+        for answers in cases:
+            with self.subTest(answers=answers):
+                registry = prune_replaced.Registry("owner/fetchly", "t")
+                with (
+                    mock.patch.object(registry, "_request", side_effect=answers),
+                    self.assertRaises((RuntimeError, ValueError)),
+                ):
+                    registry.list_tags()
+        registry = prune_replaced.Registry("owner/fetchly", "t")
+        with mock.patch.object(
+            registry,
+            "_request",
+            side_effect=[
+                (200, {"Link": next_link}, json.dumps(good).encode()),
+                (200, {}, b'{"name":"owner/fetchly","tags":["edge"]}'),
+            ],
+        ):
+            self.assertEqual(registry.list_tags(), ["latest", "edge"])
+
+    def test_referrers_unsupported_fallback_and_incomplete_page_fail(self):
+        registry = prune_replaced.Registry("owner/fetchly", "t")
+        with mock.patch.object(registry, "_request", return_value=(404, {}, b"{}")):
+            self.assertEqual(registry.referrers(_digest("b")), [])
+        page = {
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [_descriptor(_digest("f"))],
+        }
+        link = f'</v2/owner/fetchly/referrers/{_digest("b")}?n=100&last=x>; rel="next"'
+        with (
+            mock.patch.object(
+                registry,
+                "_request",
+                side_effect=[
+                    (200, {"Link": link}, json.dumps(page).encode()),
+                    (404, {}, b"{}"),
+                ],
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            registry.referrers(_digest("b"))
+
+    def test_manifest_content_identity_and_response_size_are_validated(self):
+        registry = prune_replaced.Registry("owner/fetchly", "t")
+        with (
+            mock.patch.object(
+                registry,
+                "_request",
+                return_value=(
+                    200,
+                    {"Docker-Content-Digest": _digest("b")},
+                    json.dumps(_manifest()).encode(),
+                ),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            registry.manifest(_digest("b"))
+        response = mock.Mock()
+        response.read.return_value = b"x" * (prune_replaced.MAX_BODY + 1)
+        with self.assertRaises(RuntimeError):
+            prune_replaced.read_body(response)
 
     def test_transport_failures_become_runtime_errors_and_close_the_connection(self):
         broken = mock.Mock()
