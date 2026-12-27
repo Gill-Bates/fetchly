@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
 const help = {
-  description: 'Verify published releases or replace interrupted drafts, attach reports, and publish.',
+  description: 'Replace releases through verified drafts, attach current reports, and publish.',
   author: 'Gill-Bates',
   link: 'https://github.com/Gill-Bates/fetchly/blob/main/.github/workflows/docker-build.yml'
 };
@@ -123,33 +124,28 @@ export default async function publishRelease({ github, context, core, env }) {
 
   const owner = context.repo.owner;
   const repo = context.repo.repo;
-  // Published releases are immutable here; only interrupted drafts may be repaired.
   const makeLatest = !isPrerelease && latestPublished ? 'true' : 'false';
-  const stale = (await github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 }))
-    .filter(r => r.tag_name === tagName);
-  const expectedAssets = arches.map(arch => `trivy-${arch}.json`).sort();
-  const published = stale.filter(r => !r.draft);
-  if (published.length) {
-    const attached = (await github.paginate(github.rest.repos.listReleaseAssets, {
-      owner, repo, release_id: published[0].id, per_page: 100
-    })).map(a => a.name).sort();
-    if (published.length !== 1 || attached.join('|') !== expectedAssets.join('|')) {
-      core.setFailed('Published release assets differ; refusing to modify the published release.');
+  // A separate staging tag avoids GitHub's release-tag uniqueness constraint.
+  const stagedTag = tagName + '-rebuild';
+  const listReleases = () => github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 });
+  const select = (releases, tag) => {
+    const matches = releases.filter(r => r.tag_name === tag);
+    if (matches.length > 1) throw new Error('Multiple releases exist for ' + tag + '; resolve them manually.');
+    const found = matches[0];
+    if (found && (!Number.isSafeInteger(found.id) || found.id <= 0 || typeof found.draft !== 'boolean')) {
+      throw new Error('Invalid release identity for ' + tag);
     }
-    return;
+    return found;
+  };
+  const listed = await listReleases();
+  const original = select(listed, tagName);
+  const staged = select(listed, stagedTag);
+  if (staged && (!staged.draft || (original && original.draft))) {
+    throw new Error('Conflicting replacement release; resolve it manually.');
   }
-  for (const old of stale) {
-    if (old.draft !== true) throw new Error('Refusing to delete a release that is not a draft.');
-    await github.rest.repos.deleteRelease({ owner, repo, release_id: old.id });
-    info('Deleted existing draft release ' + old.id + ' for ' + tagName);
-  }
-  const { data: release } = await github.rest.repos.createRelease({
-    owner, repo, tag_name: tagName, name: 'fetchly ' + version, body,
-    draft: true, prerelease: isPrerelease, make_latest: makeLatest
-  });
-  info('Created draft release ' + tagName);
-
-  // All architectures are tried before checking assets; a partial upload must leave a draft.
+  const expectedAssets = arches.map(arch => `trivy-${arch}.json`).sort();
+  const sha256 = data => 'sha256:' + createHash('sha256').update(data).digest('hex');
+  const reports = new Map();
   const attachFailures = [];
   for (const arch of arches) {
     const assetName = `trivy-${arch}.json`;
@@ -160,25 +156,114 @@ export default async function publishRelease({ github, context, core, env }) {
       if (!verdict.startsWith('✅') && !verdict.startsWith('⚠️')) {
         throw new Error('report is unusable, not attaching it: ' + verdict);
       }
-      await github.rest.repos.uploadReleaseAsset({
-        owner, repo, release_id: release.id, name: assetName, data,
-        headers: { 'content-type': 'application/json', 'content-length': data.length }
-      });
-      info('Attached ' + assetName);
+      reports.set(assetName, {data, digest: sha256(data)});
     } catch (err) {
       attachFailures.push(assetName + ': ' + err.message);
       error('Could not attach ' + assetName + ': ' + err.message);
     }
   }
-  const attached = (await github.paginate(github.rest.repos.listReleaseAssets, {
+  const listAssets = release => github.paginate(github.rest.repos.listReleaseAssets, {
     owner, repo, release_id: release.id, per_page: 100
-  })).map(a => a.name).sort();
-  if (attachFailures.length > 0 || attached.join('|') !== expectedAssets.join('|')) {
-    error('Release stays a draft, assets are not as expected (' + expectedAssets.join(', ') + '; found ' +
-      (attached.join(', ') || 'none') + ')' + (attachFailures.length ? ': ' + attachFailures.join('; ') : ''));
+  });
+  const matchesAsset = async asset => {
+    const expected = reports.get(asset.name);
+    if (!expected || asset.state !== 'uploaded' || asset.size !== expected.data.length ||
+        !Number.isSafeInteger(asset.id) || asset.id <= 0) return false;
+    if (asset.digest != null && asset.digest !== expected.digest) return false;
+    const {data} = await github.rest.repos.getReleaseAsset({
+      owner, repo, asset_id: asset.id, headers: {accept: 'application/octet-stream'}
+    });
+    if (!Buffer.isBuffer(data) && !(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) {
+      throw new Error('Asset download did not return binary content: ' + asset.name);
+    }
+    const bytes = ArrayBuffer.isView(data)
+      ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : Buffer.from(data);
+    return bytes.length === expected.data.length && sha256(bytes) === expected.digest;
+  };
+  const verifyAssets = async release => {
+    const assets = await listAssets(release);
+    if (assets.map(a => a.name).sort().join('|') !== expectedAssets.join('|')) return false;
+    for (const asset of assets) if (!await matchesAsset(asset)) return false;
+    return true;
+  };
+  const metadataMatches = release => release.name === 'fetchly ' + version && release.body === body &&
+    release.prerelease === isPrerelease;
+  const identity = release => release && JSON.stringify({
+    id: release.id, tag: release.tag_name, draft: release.draft, name: release.name, body: release.body,
+    prerelease: release.prerelease, immutable: release.immutable, updated: release.updated_at,
+    assets: (release.assets || []).map(a => [a.id, a.name, a.size, a.state, a.digest]).sort((a, b) => a[0] - b[0])
+  });
+  if (original && !original.draft && !staged && !attachFailures.length &&
+      metadataMatches(original) && await verifyAssets(original)) {
+    info('Published release already contains the current notes and report bytes.');
+    return;
+  }
+  if (original && !original.draft && original.immutable === true) {
+    throw new Error('Cannot replace an immutable release; no release was changed.');
+  }
+  let release = staged || (original && original.draft ? original : null);
+  const draftTag = staged || (original && !original.draft) ? stagedTag : tagName;
+  if (!release) {
+    ({data: release} = await github.rest.repos.createRelease({
+      owner, repo, tag_name: draftTag, name: 'fetchly ' + version, body,
+      draft: true, prerelease: isPrerelease
+    }));
+    if (!release || !Number.isSafeInteger(release.id) || release.id <= 0 || release.draft !== true ||
+        release.tag_name !== draftTag || !metadataMatches(release)) {
+      throw new Error('Created release is not the expected draft; nothing will be deleted.');
+    }
+    info('Created draft release ' + draftTag);
+  } else if (!metadataMatches(release)) {
+    await github.rest.repos.updateRelease({
+      owner, repo, release_id: release.id, body, name: 'fetchly ' + version, prerelease: isPrerelease, draft: true
+    });
+  }
+  const retained = new Set();
+  for (const asset of await listAssets(release)) {
+    if (!retained.has(asset.name) && await matchesAsset(asset)) {
+      retained.add(asset.name);
+    } else {
+      await github.rest.repos.deleteReleaseAsset({owner, repo, asset_id: asset.id});
+    }
+  }
+  // Try every current report; failed uploads keep the old release and a resumable draft.
+  for (const [name, report] of reports) {
+    if (retained.has(name)) continue;
+    try {
+      await github.rest.repos.uploadReleaseAsset({
+        owner, repo, release_id: release.id, name, data: report.data,
+        headers: {'content-type': 'application/json', 'content-length': report.data.length}
+      });
+      info('Attached ' + name);
+    } catch (err) {
+      attachFailures.push(name + ': ' + err.message);
+      error('Could not attach ' + name + ': ' + err.message);
+    }
+  }
+  if (attachFailures.length || !await verifyAssets(release)) {
+    error('Release stays a draft: report verification failed. ' + attachFailures.join('; '));
     core.setFailed('Release stays a draft because its assets did not pass verification.');
     return;
   }
-  await github.rest.repos.updateRelease({ owner, repo, release_id: release.id, draft: false, make_latest: makeLatest });
+  const current = await listReleases();
+  const currentDraft = select(current, draftTag);
+  const currentOriginal = select(current, tagName);
+  if (!currentDraft || currentDraft.id !== release.id || !currentDraft.draft || !metadataMatches(currentDraft) ||
+      (draftTag !== tagName && identity(currentOriginal) !== identity(original))) {
+    throw new Error('Release changed during staging; nothing will be deleted or published.');
+  }
+  if (original && !original.draft) {
+    await github.rest.repos.deleteRelease({owner, repo, release_id: original.id});
+    info('Deleted old release only after replacement verification.');
+  }
+  // Delete and publish are non-atomic; a failed publish leaves the verified staging draft for retry.
+  const {data: published} = await github.rest.repos.updateRelease({
+    owner, repo, release_id: release.id, tag_name: tagName, body, name: 'fetchly ' + version,
+    prerelease: isPrerelease, draft: false, make_latest: makeLatest
+  });
+  if (!published || published.id !== release.id || published.draft !== false ||
+      published.tag_name !== tagName || !metadataMatches(published)) {
+    throw new Error('Published release did not match the verified replacement.');
+  }
   info('Published release ' + tagName);
 }

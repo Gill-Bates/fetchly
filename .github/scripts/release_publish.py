@@ -32,6 +32,9 @@ STATE_PREFIX = "io.fetchly.release."
 ARCH_RE = re.compile(r"^[a-z0-9]+$")
 DOCKER_TIMEOUT_SECONDS = 300
 PUSH_TIMEOUT_SECONDS = 1800
+MAX_REPLACED_MANIFESTS = 512
+INDEX_TYPES = {"application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json"}
+MANIFEST_TYPES = {"application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"}
 # Local ID: config digest with the classic image store, manifest or index digest with containerd.
 IMAGE_ID_RE = DIGEST_RE
 PUSH_DIGEST_RE = re.compile(r"^\S+: digest: (sha256:[0-9a-f]{64}) size: \d+\s*$", re.MULTILINE)
@@ -235,6 +238,7 @@ def run_publish(args: argparse.Namespace) -> dict[str, str]:
         previous = previous_release(version, tags)
         alias = tags.get("latest") or ""
         published_version = tags.get(version)
+        replaced = replaced_graph(args.image, published_version) if published_version else []
         known_aliases = {previous, published_version, ""}
         if decide_latest(version, tags)[0] and alias not in known_aliases:
             raise ToolError("latest does not name the previous or current release")
@@ -244,6 +248,8 @@ def run_publish(args: argparse.Namespace) -> dict[str, str]:
             f"{STATE_PREFIX}version": version,
             f"{STATE_PREFIX}previous-digest": previous,
             f"{STATE_PREFIX}previous-latest": alias,
+            f"{STATE_PREFIX}previous-version": published_version or "",
+            f"{STATE_PREFIX}replaced-digests": ",".join(replaced),
         }
         options = [item for name, value in annotations.items() for item in ("--annotation", f"index:{name}={value}")]
         docker("buildx", "imagetools", "create", "--tag", ref, *options, *sources)
@@ -288,10 +294,55 @@ def require_rollback(image: str, digest: str) -> None:
             raise ToolError("rollback index has an unavailable child")
 
 
+def replaced_graph(image: str, digest: str) -> list[str]:
+    """Capture manifest identities before replacement; blobs are not manifest-delete candidates."""
+    found: list[str] = []
+    pending = [digest]
+    while pending:
+        current = pending.pop()
+        if current in found:
+            continue
+        if not isinstance(current, str) or not DIGEST_RE.fullmatch(current):
+            raise ToolError("replaced index has an invalid manifest digest")
+        if len(found) >= MAX_REPLACED_MANIFESTS:
+            raise ToolError("replaced manifest graph exceeds the capture limit")
+        ref = f"{image}@{current}"
+        if image_digest(ref) != current:
+            raise ToolError("replaced manifest identity cannot be verified")
+        body = read_index(ref)
+        media_type = body.get("mediaType")
+        if body.get("schemaVersion") != 2 or media_type not in INDEX_TYPES | MANIFEST_TYPES:
+            raise ToolError("replaced manifest has an unsupported schema or media type")
+        if not found and media_type not in INDEX_TYPES:
+            raise ToolError("replaced release is not an index")
+        found.append(current)
+        if media_type in MANIFEST_TYPES:
+            continue
+        children = body.get("manifests")
+        if not isinstance(children, list) or not children:
+            raise ToolError("replaced index has no manifest descriptors")
+        for child in reversed(children):
+            if (
+                not isinstance(child, dict)
+                or child.get("mediaType") not in INDEX_TYPES | MANIFEST_TYPES
+                or type(child.get("size")) is not int
+                or child["size"] <= 0
+                or not isinstance(child.get("digest"), str)
+                or not DIGEST_RE.fullmatch(child["digest"])
+            ):
+                raise ToolError("replaced index has an invalid manifest descriptor")
+            pending.append(child["digest"])
+        if len(pending) > MAX_REPLACED_MANIFESTS:
+            raise ToolError("replaced manifest descriptors exceed the capture limit")
+    return found
+
+
 def run_promote(args: argparse.Namespace) -> dict[str, str]:
-    """Reconcile immutable version and moving alias state after all attestations succeeded."""
+    """Replace only recorded version state after all attestations succeeded; retries converge."""
     if not DIGEST_RE.match(args.digest):
         raise ToolError(f"'{args.digest}' is not a digest")
+    if not re.fullmatch(rf"candidate-{re.escape(args.version)}-[0-9]+", args.candidate):
+        raise ToolError("candidate tag does not identify the requested release")
     candidate_ref = f"{args.image}:{args.candidate}"
     if image_digest(candidate_ref) != args.digest:
         raise ToolError("candidate no longer resolves to the attested digest")
@@ -300,23 +351,59 @@ def run_promote(args: argparse.Namespace) -> dict[str, str]:
         raise ToolError("candidate release state does not match the requested version")
     previous = state.get(f"{STATE_PREFIX}previous-digest")
     previous_alias = state.get(f"{STATE_PREFIX}previous-latest")
-    if not isinstance(previous, str) or not isinstance(previous_alias, str):
-        raise ToolError("candidate lacks rollback or alias evidence")
+    previous_version = state.get(f"{STATE_PREFIX}previous-version")
+    replaced = state.get(f"{STATE_PREFIX}replaced-digests")
+    if any(not isinstance(value, str) for value in (previous, previous_alias, previous_version, replaced)):
+        raise ToolError("candidate lacks rollback, alias or replacement evidence")
+    if any(value and not DIGEST_RE.fullmatch(value) for value in (previous, previous_alias, previous_version)):
+        raise ToolError("candidate has invalid recorded identities")
+    replaced_digests = replaced.split(",") if replaced else []
+    if (
+        len(replaced_digests) > MAX_REPLACED_MANIFESTS
+        or any(not DIGEST_RE.fullmatch(value) for value in replaced_digests)
+        or len(set(replaced_digests)) != len(replaced_digests)
+        or (replaced_digests[0] if replaced_digests else "") != previous_version
+    ):
+        raise ToolError("candidate has invalid replacement graph evidence")
     if previous:
         require_rollback(args.image, previous)
     tags = registry_tags()
     ref = f"{args.image}:{args.version}"
     current = existing_digest(ref)
-    if current is not None and current != args.digest:
-        raise ToolError(f"{ref} already names another digest; version tags are immutable")
+    if (current or "") not in (args.digest, previous_version):
+        raise ToolError(f"{ref} has unexpected version state; refusing replacement")
     newest, reason = decide_latest(args.version, tags)
     alias = existing_digest(f"{args.image}:latest") or ""
     if newest and alias not in (args.digest, previous_alias):
         raise ToolError("latest has unexpected alias state; refusing promotion")
-    if current is None:
+    intent_path = getattr(args, "cleanup_intent", None)
+    if intent_path:
+        Path(intent_path).write_text(
+            json.dumps(
+                {
+                    "image": args.image,
+                    "version": args.version,
+                    "candidate": args.candidate,
+                    "index_digest": args.digest,
+                    "replaced_digests": replaced_digests,
+                    "rollback_digest": previous,
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    if current != args.digest:
+        if existing_digest(ref) != current or image_digest(candidate_ref) != args.digest:
+            raise ToolError("candidate or version changed before replacement")
         push_tag(args.image, args.version, args.digest)
     if newest and alias != args.digest:
-        move_latest(args.image, args.digest)
+        newest, reason = decide_latest(args.version, registry_tags())
+        if newest:
+            if existing_digest(f"{args.image}:latest") not in (args.digest, previous_alias or None):
+                raise ToolError("latest changed before alias promotion")
+            if image_digest(candidate_ref) != args.digest or existing_digest(ref) != args.digest:
+                raise ToolError("candidate or version changed before alias promotion")
+            move_latest(args.image, args.digest)
     log("info", reason)
     return {
         "latest_published": str(newest).lower(),
@@ -354,11 +441,12 @@ def build_parser() -> argparse.ArgumentParser:
     publish = sub.add_parser("publish", help="Publish and verify the run's candidate index.")
     publish.add_argument("--image", required=True)
     publish.add_argument("--work-dir", required=True)
-    promote = sub.add_parser("promote", help="Promote the attested candidate without replacing a version tag.")
+    promote = sub.add_parser("promote", help="Promote the attested candidate from recorded pre-write identities.")
     promote.add_argument("--image", required=True)
     promote.add_argument("--version", required=True)
     promote.add_argument("--digest", required=True)
     promote.add_argument("--candidate", required=True)
+    promote.add_argument("--cleanup-intent", help="Write attributable post-release cleanup evidence before promotion.")
     return parser
 
 
