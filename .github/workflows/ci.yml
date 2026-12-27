@@ -44,6 +44,8 @@ jobs:
       pull-requests: read
     outputs:
       state: ${{ steps.admit.outputs.state }}
+      scope: ${{ steps.admit.outputs.scope }}
+      evidence: ${{ steps.admit.outputs.evidence }}
     steps:
       - name: Bootstrap agent
         uses: $/.github
@@ -53,6 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Admit distinct source checks
         id: admit
         env:
@@ -62,7 +65,7 @@ jobs:
   ruff:
     name: Ruff
     needs: admission
-    if: needs.admission.outputs.state == 'run'
+    if: needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     # Named image instead of a moving label, so two runs of one commit never disagree about the OS.
@@ -104,9 +107,9 @@ jobs:
   # Built once here; the tests below and, in a release, the images use exactly these wheels.
   wheels:
     name: Wheels
-    needs: [ruff, actionlint, manifest, source-scan, workflow-security]
+    needs: [admission, ruff, actionlint, manifest, source-scan, workflow-security]
     # Fork pull requests get no repository secrets, so the private git dependencies cannot be read.
-    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.admission.outputs.scope == 'full' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: $/.github/workflows/wheels.yml
     with:
       platforms: '[{"arch":"amd64"}]'
@@ -291,7 +294,7 @@ jobs:
   actionlint:
     name: Workflow lint
     needs: admission
-    if: needs.admission.outputs.state == 'run'
+    if: needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
@@ -320,7 +323,7 @@ jobs:
   workflow-security:
     name: zizmor workflow security
     needs: admission
-    if: needs.admission.outputs.state == 'run'
+    if: needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -343,7 +346,7 @@ jobs:
   source-scan:
     name: Trivy source secrets and misconfigurations
     needs: admission
-    if: needs.admission.outputs.state == 'run'
+    if: needs.admission.outputs.state == 'run' && (needs.admission.outputs.scope == 'full' || needs.admission.outputs.scope == 'trivy-only')
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     runs-on: ubuntu-26.04
@@ -414,7 +417,7 @@ jobs:
   manifest:
     name: pyproject.toml is the only manifest
     needs: admission
-    if: needs.admission.outputs.state == 'run'
+    if: needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 
@@ -452,13 +455,13 @@ jobs:
         with:
           python-version: '3.14'
       - name: Download current-run toolkit wheels
-        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run'
+        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wheels-amd64
           path: ${{ runner.temp }}/wheel-artifact
       - name: Install verified CI toolkit
-        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run'
+        if: needs.wheels.result == 'success' && needs.admission.outputs.state == 'run' && needs.admission.outputs.scope == 'full'
         run: python .github/scripts/install-ci-toolkit.py --artifact "$RUNNER_TEMP/wheel-artifact"
       - name: Evaluate complete required coverage
         env:

@@ -44,7 +44,7 @@ def manifest(root: Path) -> None:
     log("info", f"pyproject.toml version: {version}")
 
 
-def aggregate(raw: str) -> list[str]:
+def aggregate(raw: str, *, scope: str = "full") -> list[str]:
     results = json.loads(raw)
     if not isinstance(results, dict) or set(results) != set(REQUIRED_JOBS):
         raise ValueError("CI results do not contain the complete required job set")
@@ -52,6 +52,15 @@ def aggregate(raw: str) -> list[str]:
         name: value if isinstance(value, dict) and value.get("result") is not None else {"result": "failure"}
         for name, value in results.items()
     }
+    if scope == "trivy-only":
+        # This validated pre-wheel policy path must not build private wheels just to authorize their absence.
+        return [
+            name
+            for name in REQUIRED_JOBS
+            if results[name].get("result") != ("success" if name == "source-scan" else "skipped")
+        ]
+    if scope != "full":
+        raise ValueError("Unknown required CI scope")
     if os.environ.get("CI_TOOLKIT_PHASE") == "bootstrap":
         failed = [name for name in REQUIRED_JOBS if results[name].get("result") != "success"]
         if failed:

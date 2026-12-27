@@ -490,29 +490,46 @@ def test_admission_api_failure_cannot_waive_source_checks(monkeypatch):
         admission.admit("push", "refs/heads/topic", "owner/project", "a" * 64)
 
 
+def selection_outputs(scope="full", *, event="push"):
+    return {
+        "state": "run",
+        "scope": scope,
+        "evidence": json.dumps(
+            {
+                "version": 1,
+                "event": event,
+                "sha": "a" * 64,
+                "base": "b" * 64,
+                "head": "a" * 64,
+                "paths": [".trivyignore"] if scope == "trivy-only" else None,
+            }
+        ),
+    }
+
+
 def test_duplicate_aggregate_requires_successful_admission_and_all_jobs_explicitly_skipped():
     results = {name: {"result": "skipped"} for name in admission.REQUIRED_JOBS}
     results["admission"] = {"result": "success", "outputs": {"state": "duplicate"}}
-    admission.required(json.dumps(results), "push", "refs/heads/topic")
+    admission.required(json.dumps(results), "push", "refs/heads/topic", "a" * 64)
     with pytest.raises(ValueError, match="unexpected event"):
-        admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge")
+        admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge", "a" * 64)
     with pytest.raises(ValueError, match="unexpected event"):
-        admission.required(json.dumps(results), "push", "refs/heads/main")
+        admission.required(json.dumps(results), "push", "refs/heads/main", "a" * 64)
     results["python"]["result"] = "failure"
     with pytest.raises(ValueError, match="unexpected event or job"):
-        admission.required(json.dumps(results), "push", "refs/heads/topic")
+        admission.required(json.dumps(results), "push", "refs/heads/topic", "a" * 64)
 
 
 def test_admitted_aggregate_keeps_complete_fail_closed_coverage():
     results = {name: {"result": "success"} for name in admission.REQUIRED_JOBS}
-    results["admission"] = {"result": "success", "outputs": {"state": "run"}}
-    admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge")
+    results["admission"] = {"result": "success", "outputs": selection_outputs(event="pull_request")}
+    admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge", "a" * 64)
     results["python"]["result"] = "skipped"
     with pytest.raises(ValueError, match="python"):
-        admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge")
+        admission.required(json.dumps(results), "pull_request", "refs/pull/1/merge", "a" * 64)
     results["admission"]["result"] = "failure"
     with pytest.raises(ValueError, match="admission failed"):
-        admission.required(json.dumps(results), "push", "refs/heads/topic")
+        admission.required(json.dumps(results), "push", "refs/heads/topic", "a" * 64)
 
 
 @pytest.mark.parametrize("ruff_result", ["failure", "success"])
@@ -529,11 +546,12 @@ def test_required_bootstrap_without_toolkit_rejects_failed_coverage_and_cannot_p
     results["ruff"]["result"] = ruff_result
     if ruff_result == "failure":
         results["wheels"]["result"] = "skipped"
-    results["admission"] = {"result": "success", "outputs": {"state": "run"}}
+    results["admission"] = {"result": "success", "outputs": selection_outputs()}
     monkeypatch.setenv("CI_TOOLKIT_PHASE", "bootstrap")
     monkeypatch.setenv("CI_RESULTS", json.dumps(results))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    monkeypatch.setenv("GITHUB_SHA", "a" * 64)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     if ruff_result == "failure":
         assert admission.main(["aggregate"]) == 1
@@ -753,9 +771,165 @@ def test_ci_admission_orders_every_root_gate_without_hiding_required_pr_status()
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     for name in ("ruff", "actionlint", "workflow-security", "source-scan", "manifest"):
         assert jobs[name]["needs"] == "admission"
-        assert jobs[name]["if"] == "needs.admission.outputs.state == 'run'"
+        condition = jobs[name]["if"]
+        assert "needs.admission.outputs.state == 'run'" in condition
+        assert "needs.admission.outputs.scope == 'full'" in condition
+        assert ("needs.admission.outputs.scope == 'trivy-only'" in condition) == (name == "source-scan")
     assert "admission" in jobs["required"]["needs"] and jobs["required"]["if"] == "always()"
     assert jobs["admission"]["permissions"] == {"contents": "read", "pull-requests": "read"}
+    checkout = next(step for step in jobs["admission"]["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["fetch-depth"] == 0
+    assert set(jobs["admission"]["outputs"]) == {"state", "scope", "evidence"}
+    assert "admission" in jobs["wheels"]["needs"] and "scope == 'full'" in jobs["wheels"]["if"]
+    for name in ("frontend", "container"):
+        assert set(jobs[name]["needs"]) == {"ruff", "actionlint", "manifest", "source-scan", "workflow-security"}
+    assert jobs["python"]["needs"] == "wheels"
+    for step in jobs["required"]["steps"]:
+        if "toolkit" in step.get("name", ""):
+            assert "needs.admission.outputs.scope == 'full'" in step["if"]
+
+
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+@pytest.mark.parametrize("change", ["ignore", "mixed", "delete", "rename", "empty"])
+def test_ci_selection_compares_complete_git_range(tmp_path, monkeypatch, object_format, change):
+    def git(*args):
+        return subprocess.run(
+            ["git", "-c", "user.name=CI Test", "-c", "user.email=ci-test@example.invalid", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    git("init", f"--object-format={object_format}")
+    (tmp_path / ".trivyignore").write_text("# initial\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("initial\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "Initial")
+    base = git("rev-parse", "HEAD")
+    if change in ("ignore", "mixed"):
+        (tmp_path / ".trivyignore").write_text("# changed\n", encoding="utf-8")
+    elif change == "delete":
+        (tmp_path / ".trivyignore").unlink()
+    elif change == "rename":
+        (tmp_path / "app.py").rename(tmp_path / "renamed.py")
+    if change != "empty":
+        git("add", "-A")
+        git("commit", "-m", "Policy change")
+    if change == "mixed":
+        (tmp_path / "app.py").write_text("second commit\n", encoding="utf-8")
+        git("add", "app.py")
+        git("commit", "-m", "Application change")
+    head = git("rev-parse", "HEAD")
+    monkeypatch.chdir(tmp_path)
+    expected = "trivy-only" if change in ("ignore", "delete") else "full"
+    for event, payload in (
+        ("push", {"before": base, "after": head}),
+        ("pull_request", {"pull_request": {"base": {"sha": base}, "head": {"sha": head}}}),
+    ):
+        scope, evidence = admission.selection(event, head, payload)
+        assert scope == expected
+        outputs = {"scope": scope, "evidence": evidence}
+        assert admission.validate_selection(outputs, event, head) == expected
+    assert admission.selection("push", head, {"before": "0" * len(head), "after": head})[0] == "full"
+    with pytest.raises(subprocess.CalledProcessError):
+        admission.selection("push", head, {"before": "f" * len(head), "after": head})
+    (tmp_path / ".git/shallow").write_text(head + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="complete Git history"):
+        admission.selection("push", head, {"before": base, "after": head})
+
+
+@pytest.mark.parametrize(
+    "payload", [{}, {"before": "--all", "after": "a" * 64}, {"before": "b" * 64, "after": "c" * 64}]
+)
+def test_ci_selection_invalid_comparison_fails_without_outputs(tmp_path, monkeypatch, payload):
+    monkeypatch.setenv("CI_TOOLKIT_PHASE", "bootstrap")
+    monkeypatch.setattr(admission, "print_header", lambda *_args: None)
+    monkeypatch.setattr(admission, "git", lambda *_args: ("a" * 64 + "\n").encode())
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(payload), encoding="utf-8")
+    output = tmp_path / "outputs"
+    for key, value in {
+        "GITHUB_EVENT_NAME": "push",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_SHA": "a" * 64,
+        "GITHUB_REPOSITORY": "owner/fetchly",
+        "GITHUB_EVENT_PATH": str(event_file),
+        "GITHUB_OUTPUT": str(output),
+    }.items():
+        monkeypatch.setenv(key, value)
+    assert admission.main(["admit"]) == 1
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("event", ["workflow_dispatch", "workflow_call"])
+def test_ci_selection_manual_and_reusable_runs_keep_full_coverage(event, monkeypatch):
+    monkeypatch.setattr(admission, "git", lambda *_args: ("a" * 64 + "\n").encode())
+    scope, evidence = admission.selection(event, "a" * 64, {})
+    assert admission.validate_selection({"scope": scope, "evidence": evidence}, event, "a" * 64) == "full"
+    scope, evidence = admission.selection("push", "a" * 64, {}, ref="refs/tags/v2.0.0")
+    assert admission.validate_selection({"scope": scope, "evidence": evidence}, "push", "a" * 64) == "full"
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_ci_trivy_only_aggregate_needs_no_toolkit_and_rejects_every_wrong_job_result(event, monkeypatch):
+    monkeypatch.setenv("CI_TOOLKIT_PHASE", "bootstrap")
+    original = importlib.import_module("builtins").__import__
+
+    def without_toolkit(name, *args, **kwargs):
+        if name == "gillbates_ci_toolkit":
+            pytest.fail("Security-only aggregate attempted to import the wheel toolkit")
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.__import__", without_toolkit)
+    results = {name: {"result": "success" if name == "source-scan" else "skipped"} for name in admission.REQUIRED_JOBS}
+    results["admission"] = {"result": "success", "outputs": selection_outputs("trivy-only", event=event)}
+    admission.required(json.dumps(results), event, "refs/heads/main", "a" * 64)
+    if event == "push":
+        with pytest.raises(ValueError, match="does not prove"):
+            admission.required(json.dumps(results), event, "refs/tags/v2.0.0", "a" * 64)
+    for name in admission.REQUIRED_JOBS:
+        expected = results[name]["result"]
+        for wrong in ("success", "skipped", "failure", "cancelled", None, "running"):
+            if wrong != expected:
+                results[name]["result"] = wrong
+                with pytest.raises(ValueError, match=name):
+                    admission.required(json.dumps(results), event, "refs/heads/main", "a" * 64)
+        results[name]["result"] = expected
+    del results["python"]
+    with pytest.raises(ValueError, match="complete required job set"):
+        admission.required(json.dumps(results), event, "refs/heads/main", "a" * 64)
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["missing", "malformed", "foreign-sha", "mixed", "empty", "zero-base", "same-base", "version", "missing-scope"],
+)
+def test_ci_trivy_only_aggregate_rejects_missing_or_invalid_selection_evidence(defect, monkeypatch):
+    monkeypatch.setenv("CI_TOOLKIT_PHASE", "bootstrap")
+    outputs = selection_outputs("trivy-only")
+    evidence = json.loads(outputs["evidence"])
+    changes = {
+        "foreign-sha": {"sha": "c" * 64},
+        "mixed": {"paths": [".trivyignore", "app.py"]},
+        "empty": {"paths": []},
+        "zero-base": {"base": "0" * 64},
+        "same-base": {"base": "a" * 64},
+        "version": {"version": True},
+    }
+    evidence.update(changes.get(defect, {}))
+    outputs["evidence"] = json.dumps(evidence)
+    if defect == "missing":
+        del outputs["evidence"]
+    elif defect == "malformed":
+        outputs["evidence"] = "not-json"
+    elif defect == "missing-scope":
+        del outputs["scope"]
+    results = {name: {"result": "skipped"} for name in admission.REQUIRED_JOBS}
+    results["source-scan"]["result"] = "success"
+    results["admission"] = {"result": "success", "outputs": outputs}
+    with pytest.raises(ValueError):
+        admission.required(json.dumps(results), "push", "refs/heads/main", "a" * 64)
 
 
 def test_essentia_check_rejects_missing_files_and_pinned_revisions(tmp_path):
