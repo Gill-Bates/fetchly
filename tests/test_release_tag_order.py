@@ -552,6 +552,39 @@ class PruneReplacedTests(unittest.TestCase):
         self.assertIn("candidate-2.0.0-19", registry.tags)
         self.assertIn(_digest("1"), registry.objects)
 
+    def test_checkpoint_lookup_distinguishes_absence_from_unavailable_or_ambiguous_evidence(self):
+        artifact = {"id": 7, "name": "registry-cleanup-checkpoint", "expired": False}
+        for artifacts, expected in (([], ""), ([artifact], "7")):
+            with (
+                mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/fetchly", "GITHUB_RUN_ID": "20"}),
+                mock.patch.object(
+                    prune_replaced.subprocess,
+                    "run",
+                    return_value=mock.Mock(stdout=json.dumps([{"artifacts": artifacts}])),
+                ) as request,
+                mock.patch.object(prune_replaced, "write_outputs") as output,
+            ):
+                prune_replaced.checkpoint_id()
+                output.assert_called_once_with({"checkpoint_id": expected})
+                self.assertIn("repos/owner/fetchly/actions/runs/20/artifacts", request.call_args.args[0])
+        for pages in ([{}], [{"artifacts": [artifact, artifact]}], [{"artifacts": [{**artifact, "expired": True}]}]):
+            with (
+                mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/fetchly", "GITHUB_RUN_ID": "20"}),
+                mock.patch.object(prune_replaced.subprocess, "run", return_value=mock.Mock(stdout=json.dumps(pages))),
+                mock.patch.object(prune_replaced, "write_outputs") as output,
+                self.assertRaises(ValueError),
+            ):
+                prune_replaced.checkpoint_id()
+            output.assert_not_called()
+        with (
+            mock.patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/fetchly", "GITHUB_RUN_ID": "20"}),
+            mock.patch.object(prune_replaced.subprocess, "run", side_effect=RuntimeError("artifact API unavailable")),
+            mock.patch.object(prune_replaced, "write_outputs") as output,
+            self.assertRaises(RuntimeError),
+        ):
+            prune_replaced.checkpoint_id()
+        output.assert_not_called()
+
     def test_typed_intent_rejects_foreign_image_version_and_candidate_and_bounds(self):
         registry = _FakeRegistry()
         for changed in (
