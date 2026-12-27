@@ -8,4 +8,29 @@
 #
 # Format: `<id> exp:YYYY-MM-DD`, with the reason in a comment above it.
 #
-# No exceptions are currently accepted.
+# Owner-approved three-month acceptance pending replacement of the prebuilt librespeed-cli 1.0.15 binary.
+# Release run 52145087150 identified these findings on amd64 and arm64; ID-only exceptions apply repository-wide.
+
+# Embedded golang.org/x/net 0.57.0: HTML input denial of service; fixed in 0.62.0.
+CVE-2026-78661 exp:2027-03-27
+
+# Embedded golang.org/x/net 0.57.0: excessive HTTP/2 SETTINGS denial of service; fixed in 0.60.0.
+CVE-2026-78669 exp:2027-03-27
+
+# Embedded Go 1.27.2 and golang.org/x/net 0.57.0: DNS label denial of service; fixed in Go 1.27.5 and x/net 0.64.0.
+CVE-2026-97044 exp:2027-03-27
+
+# Embedded Go 1.27.2: untrusted intermediate certificate handling; fixed in 1.27.3.
+CVE-2026-111943 exp:2027-03-27
+
+# Embedded Go 1.27.2: crafted Content-Type or Content-Disposition handling; fixed in 1.27.5.
+CVE-2026-97048 exp:2027-03-27
+
+# Embedded Go 1.27.2: oversized Content-Disposition field or filename handling; fixed in 1.27.5.
+CVE-2026-97049 exp:2027-03-27
+
+# Embedded Go 1.27.2: ReportErrorsWithLegacySemantics handling; fixed in 1.27.5.
+CVE-2026-97050 exp:2027-03-27
+
+# Embedded Go 1.27.2: HTTPS proxy information disclosure; fixed in 1.27.5.
+CVE-2026-97053 exp:2027-03-27
