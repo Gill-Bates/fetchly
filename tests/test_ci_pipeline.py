@@ -592,6 +592,17 @@ def test_fragment_cleanup_requires_available_wheels_but_runs_after_partial_publi
     assert "needs.cleanup-arch-tags.result == 'success'" in jobs["create-release"]["if"]
 
 
+def test_release_build_prepares_go_after_disk_cleanup_before_native_inventory():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["build"]["steps"]
+    cleanup = next(i for i, step in enumerate(steps) if step.get("name") == "Free disk space")
+    setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-go@"))
+    inventory = next(i for i, step in enumerate(steps) if step.get("name") == "Install verified native metadata tools")
+    assert cleanup < setup < inventory
+    assert re.fullmatch(r"\d+\.\d+\.\d+", steps[setup]["with"]["go-version"])
+    assert steps[setup]["with"]["cache"] is False
+
+
 def test_docs_serializes_whole_main_publication_without_cancelling_writes():
     workflow = yaml.safe_load((ROOT / ".github/workflows/docs-build.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {
