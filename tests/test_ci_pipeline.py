@@ -612,6 +612,38 @@ def test_fragment_cleanup_requires_available_wheels_but_runs_after_partial_publi
     assert delete["env"]["DOCKERHUB_TOKEN"] == "${{ secrets.DOCKERHUB_TOKEN }}"
 
 
+def test_postrelease_cleanup_requires_verified_publication_and_revalidates_intent():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    cleanup = jobs["prune-registry"]
+    assert set(cleanup["needs"]) == {"meta", "promote", "create-release"}
+    assert "needs.create-release.result == 'success'" in cleanup["if"]
+    assert "needs.promote.result == 'success'" in cleanup["if"]
+    assert cleanup["environment"] == "release" and cleanup["runs-on"] == "ubuntu-26.04"
+    assert workflow["concurrency"]["group"] == "docker-release"
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    assert all("prune-registry" not in job.get("needs", []) for job in jobs.values())
+    download = next(
+        step for step in cleanup["steps"] if step.get("name") == "Download current-run promotion cleanup intent"
+    )
+    assert download["with"]["name"] == "promotion-cleanup-intent"
+    preview = next(step for step in cleanup["steps"] if step.get("name") == "Preview attributable registry cleanup")
+    delete = next(step for step in cleanup["steps"] if step.get("name") == "Delete unreferenced superseded objects")
+    assert cleanup["steps"].index(preview) < cleanup["steps"].index(delete)
+    for step, mode in ((preview, "preview"), (delete, "prune")):
+        assert shlex.split(step["run"])[:4] == [
+            "python3",
+            ".github/scripts/prune_replaced.py",
+            mode,
+            "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json",
+        ]
+        assert step["env"]["DOCKERHUB_TOKEN"] == "${{ secrets.DOCKERHUB_TOKEN }}"
+        assert not step.get("continue-on-error", False)
+    assert "preview.json" not in delete["run"]
+    evidence = next(step for step in cleanup["steps"] if step.get("name") == "Retain registry cleanup evidence")
+    assert evidence["if"] == "always()" and evidence["with"]["retention-days"] == 30
+
+
 def test_promotion_retains_cleanup_intent_after_partial_failure_without_blocking_release():
     jobs = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))["jobs"]
     steps = jobs["promote"]["steps"]

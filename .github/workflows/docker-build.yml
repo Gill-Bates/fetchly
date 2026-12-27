@@ -737,3 +737,63 @@ jobs:
             const { default: publishRelease } = await import(pathToFileURL(process.env.GITHUB_WORKSPACE + '/.github/scripts/release_publish.mjs').href);
             process.chdir(process.env.RUNNER_TEMP);
             await publishRelease({ github, context, core, env: process.env });
+
+  prune-registry:
+    name: Clean up superseded registry objects
+    needs: [meta, promote, create-release]
+    if: >-
+      !cancelled() && needs.meta.result == 'success' &&
+      needs.promote.result == 'success' && needs.create-release.result == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    environment: release
+    permissions:
+      contents: read
+    env:
+      IMAGE_NAME: ${{ needs.meta.outputs.image_name }}
+    steps:
+      - name: Bootstrap agent
+        uses: $/.github
+        with:
+          tools: git,bash
+      - name: Checkout registry cleanup scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            tools/private_wheels.py
+            pyproject.toml
+            uv.lock
+          sparse-checkout-cone-mode: false
+      - *setup-toolkit-python
+      - *download-toolkit
+      - *install-toolkit
+      - name: Download current-run promotion cleanup intent
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: promotion-cleanup-intent
+          path: ${{ runner.temp }}/registry-cleanup
+      - *verify-registry-identity
+      - name: Preview attributable registry cleanup
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: >-
+          python3 .github/scripts/prune_replaced.py preview "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json"
+          > "$RUNNER_TEMP/registry-cleanup/preview.json"
+      - name: Delete unreferenced superseded objects
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: >-
+          python3 .github/scripts/prune_replaced.py prune "$RUNNER_TEMP/registry-cleanup/cleanup-intent.json"
+          > "$RUNNER_TEMP/registry-cleanup/result.json"
+      - name: Retain registry cleanup evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-cleanup-evidence
+          path: ${{ runner.temp }}/registry-cleanup/*.json
+          retention-days: 30
+          if-no-files-found: warn
