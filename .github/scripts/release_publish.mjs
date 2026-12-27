@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Gill-Bates http://github.com/Gill-Bates
 // SPDX-License-Identifier: MPL-2.0
 
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';

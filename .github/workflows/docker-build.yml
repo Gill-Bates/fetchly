@@ -612,10 +612,23 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: python3 .github/scripts/release_publish.py promote --image "$IMAGE_NAME" --version "$VERSION" --digest "$INDEX_DIGEST" --candidate "$CANDIDATE_TAG"
+        run: >-
+          python3 .github/scripts/release_publish.py promote --image "$IMAGE_NAME" --version "$VERSION"
+          --digest "$INDEX_DIGEST" --candidate "$CANDIDATE_TAG"
+          --cleanup-intent "$RUNNER_TEMP/cleanup-intent.json"
       - name: Log out of Docker Hub
         if: always()
         run: docker logout "$REGISTRY"
+      # Cleanup evidence survives partial promotion; its upload must not block an otherwise published release.
+      - name: Retain promotion cleanup intent
+        if: always() && steps.promote.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-cleanup-intent
+          path: ${{ runner.temp }}/cleanup-intent.json
+          retention-days: 30
+          if-no-files-found: warn
 
   # Only declared fragment tags are deleted, including after a partial publication.
   cleanup-arch-tags:

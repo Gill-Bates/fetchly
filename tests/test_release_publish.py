@@ -644,7 +644,7 @@ import(pathToFileURL(process.argv[2]).href)
         },
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=10,
         check=False,
     )
     assert result.returncode == 0, result.stderr

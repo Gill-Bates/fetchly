@@ -612,6 +612,26 @@ def test_fragment_cleanup_requires_available_wheels_but_runs_after_partial_publi
     assert delete["env"]["DOCKERHUB_TOKEN"] == "${{ secrets.DOCKERHUB_TOKEN }}"
 
 
+def test_promotion_retains_cleanup_intent_after_partial_failure_without_blocking_release():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["promote"]["steps"]
+    promotion = next(step for step in steps if step.get("id") == "promote")
+    arguments = shlex.split(promotion["run"])
+    assert arguments[arguments.index("--cleanup-intent") + 1] == "$RUNNER_TEMP/cleanup-intent.json"
+    upload = next(step for step in steps if step.get("name") == "Retain promotion cleanup intent")
+    assert steps.index(upload) > steps.index(promotion)
+    assert upload["if"] == "always() && steps.promote.outcome != 'skipped'"
+    assert upload["continue-on-error"] is True
+    assert upload["with"] == {
+        "name": "promotion-cleanup-intent",
+        "path": "${{ runner.temp }}/cleanup-intent.json",
+        "retention-days": 30,
+        "if-no-files-found": "warn",
+    }
+    assert "secrets." not in json.dumps(upload)
+    assert "needs.promote.result == 'success'" in jobs["create-release"]["if"]
+
+
 def test_release_build_prepares_go_after_disk_cleanup_before_native_inventory():
     jobs = yaml.safe_load((ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8"))["jobs"]
     steps = jobs["build"]["steps"]
