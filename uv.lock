@@ -369,18 +369,18 @@ requires-dist = [
     { name = "beat-this", specifier = "==1.1.0" },
     { name = "essentia", specifier = "==2.1b6.dev1438" },
     { name = "fastapi", specifier = "==0.168.5" },
-    { name = "gillbates-auth-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fauth-toolkit&rev=gillbates-auth-toolkit-v0.3.3" },
-    { name = "gillbates-country-flags", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.3" },
-    { name = "gillbates-geoip", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgeoip&rev=gillbates-geoip-v0.17.0" },
-    { name = "gillbates-github-release-checker", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.5" },
-    { name = "gillbates-lalal-ai", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flalal-ai&rev=gillbates-lalal-ai-v0.1.2" },
-    { name = "gillbates-logging", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.5" },
-    { name = "gillbates-shutdown-handler", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.3" },
-    { name = "gillbates-speedtest", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fspeedtest&rev=gillbates-speedtest-v0.16.2" },
-    { name = "gillbates-sqlite-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.3" },
-    { name = "gillbates-watchdog", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.1" },
+    { name = "gillbates-auth-toolkit", specifier = "==0.3.10", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-country-flags", specifier = "==0.6.5", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-geoip", specifier = "==0.17.3", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-github-release-checker", specifier = "==0.3.7", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-lalal-ai", specifier = "==0.1.5", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-logging", specifier = "==0.18.2", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-shutdown-handler", specifier = "==0.15.4", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-speedtest", specifier = "==0.16.5", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-sqlite-toolkit", specifier = "==0.6.6", index = "https://gill-bates.github.io/python-wheels/simple/" },
+    { name = "gillbates-watchdog", specifier = "==0.2.3", index = "https://gill-bates.github.io/python-wheels/simple/" },
     { name = "gunicorn", specifier = "==27.0.1" },
-    { name = "httpx2", specifier = "==2.18.2" },
+    { name = "httpx2", specifier = "==2.18.4" },
     { name = "itsdangerous", specifier = "==2.2.0" },
     { name = "jinja2", specifier = "==3.1.6" },
     { name = "markdown", specifier = "==3.11.5" },
@@ -405,7 +405,7 @@ requires-dist = [
 provides-extras = ["dev", "docs"]
 
 [package.metadata.requires-dev]
-ci = [{ name = "gillbates-ci-toolkit", git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fci-toolkit&rev=59d79eb1bb9bfa3db8da5821d25f954505b826ee" }]
+ci = [{ name = "gillbates-ci-toolkit", specifier = "==0.2.2", index = "https://gill-bates.github.io/python-wheels/simple/" }]
 
 [[package]]
 name = "filelock"
@@ -470,67 +470,111 @@ wheels = [
 
 [[package]]
 name = "gillbates-auth-toolkit"
-version = "0.3.3"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fauth-toolkit&rev=gillbates-auth-toolkit-v0.3.3#cd748c3de189ff39c2962aea0afad74c6efcbce5" }
+version = "0.3.10"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
 dependencies = [
     { name = "gillbates-sqlite-toolkit" },
+]
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_auth_toolkit-0.3.10-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:ce3a92d395bd5c547b663758c0bb823306c1f61607200da24137f97e1d775469" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_auth_toolkit-0.3.10-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:fd162431b4b454bdcdef523dc7927f1a7fd89b6697214952eeca52cd4596b218" },
 ]
 
 [[package]]
 name = "gillbates-ci-toolkit"
-version = "0.1.0"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fci-toolkit&rev=59d79eb1bb9bfa3db8da5821d25f954505b826ee#59d79eb1bb9bfa3db8da5821d25f954505b826ee" }
+version = "0.2.2"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_ci_toolkit-0.2.2-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:adfe06e04e1edbf3cb9bacd24bfda8860e2aee6202ad1e8bcbee45ca6bf067bf" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_ci_toolkit-0.2.2-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:e96ee1cc6dd7f55216ba453dea1df7672b3d789505902559c96bde6ce88ca11b" },
+]
 
 [[package]]
 name = "gillbates-country-flags"
-version = "0.6.3"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fcountry-flags&rev=gillbates-country-flags-v0.6.3#6776f782dd4a2b26e70e8c21689f375593ece884" }
+version = "0.6.5"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_country_flags-0.6.5-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:7abcb7462d4e9a8e850bde3ec8f77d0e1df2f005b4d5137fcf0ede01fa2e327f" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_country_flags-0.6.5-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:e125bb48011eb0f5391464a780259a7e18b68cdc5d25bdfb5d28d29fd1f3fa46" },
+]
 
 [[package]]
 name = "gillbates-geoip"
-version = "0.17.0"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgeoip&rev=gillbates-geoip-v0.17.0#64f7539d2d11edd61145b1177b536105b739ad8e" }
+version = "0.17.3"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
 dependencies = [
     { name = "geoip2" },
+]
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_geoip-0.17.3-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:6b1dc0fbac3e6d14c460c688324a21748b221891b897f67f98506850381f23a4" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_geoip-0.17.3-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:948ae3b28b04238b70ee47affb2dd1957cbe010681546941eaf652241101fb2f" },
 ]
 
 [[package]]
 name = "gillbates-github-release-checker"
-version = "0.3.5"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fgithub-release-checker&rev=gillbates-github-release-checker-v0.3.5#cf1a1d15e4ef111b7aa1a35dbbaf1c56f092350a" }
+version = "0.3.7"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_github_release_checker-0.3.7-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:28694ba407a7a306151306858dd1d733d90eebadaf2d1bb5c2488cced7dfc4f6" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_github_release_checker-0.3.7-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:eb7a779baf13162c681fa27f183875808b235e916d051c8dcaf21c7222df51f8" },
+]
 
 [[package]]
 name = "gillbates-lalal-ai"
-version = "0.1.2"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flalal-ai&rev=gillbates-lalal-ai-v0.1.2#9b067bc020a056fa04c8ac68bbd719c6eb557b40" }
+version = "0.1.5"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
 dependencies = [
     { name = "httpx2" },
+]
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_lalal_ai-0.1.5-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:9288a0eec5ace06520e8612eb4ae286f7fd44bb1aa779e9a780e3a88e08f8c45" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_lalal_ai-0.1.5-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:53a0ab01a81c98819ff40a2725d57ee6985a8a808eb4d09f6edf064585d8ded3" },
 ]
 
 [[package]]
 name = "gillbates-logging"
-version = "0.17.5"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Flogging&rev=gillbates-logging-v0.17.5#cf1a1d15e4ef111b7aa1a35dbbaf1c56f092350a" }
+version = "0.18.2"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_logging-0.18.2-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:fbbb405050b8b17460cad62bf1008979f52f03ace842c4626f67b5e0e98a9906" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_logging-0.18.2-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:7b2fdef11c450339f56381c542b1bfa6d45cc1f46fe1cdec61a19ac905ca9b14" },
+]
 
 [[package]]
 name = "gillbates-shutdown-handler"
-version = "0.15.3"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fshutdown-handler&rev=gillbates-shutdown-handler-v0.15.3#cc8640e73db981ed620057ba0415639d3954c348" }
+version = "0.15.4"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-52996557110/gillbates_shutdown_handler-0.15.4-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:225efef7db1eb3f1ffb34fbdc0f288db70d37c5653eb2f996227bbd035c5d797" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-52996557110/gillbates_shutdown_handler-0.15.4-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:aa3764f0d7ae60e1649106c1164bd411b23a7f2f15c1c72571dbe58dd24d8c6e" },
+]
 
 [[package]]
 name = "gillbates-speedtest"
-version = "0.16.2"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fspeedtest&rev=gillbates-speedtest-v0.16.2#5d5b1166d2b71b0272aadcc9cac538e264149bfd" }
+version = "0.16.5"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_speedtest-0.16.5-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:b03d67b15ae26f9185b39ebb715b7ccaec2e42097b08f2258d9062231318e789" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53169908739/gillbates_speedtest-0.16.5-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:39122e46368a413511e5552b3c7ecfa74734787ecb03a393656d02ea3214b8f8" },
+]
 
 [[package]]
 name = "gillbates-sqlite-toolkit"
-version = "0.6.3"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fsqlite-toolkit&rev=gillbates-sqlite-toolkit-v0.6.3#d12c418a56ce09e1ecd542dd84031bb6d118d6ee" }
+version = "0.6.6"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-52996557110/gillbates_sqlite_toolkit-0.6.6-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:ae0cbd7bc8416d557860713820bb1bc1f2a2b5c265553e8403971637276594bf" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-52996557110/gillbates_sqlite_toolkit-0.6.6-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:1860f4af575fd5bd00b42a3775296f50f9599344d14b16c1d9a2d927898d3a3c" },
+]
 
 [[package]]
 name = "gillbates-watchdog"
-version = "0.2.1"
-source = { git = "https://github.com/Gill-Bates/python-libraries.git?subdirectory=packages%2Fwatchdog&rev=gillbates-watchdog-v0.2.1#cc8640e73db981ed620057ba0415639d3954c348" }
+version = "0.2.3"
+source = { registry = "https://gill-bates.github.io/python-wheels/simple/" }
+wheels = [
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_watchdog-0.2.3-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:8c006a1b4c9681fcb12d5ca212e26c5967ddc7311adac438cfaaebb6372247fa" },
+    { url = "https://github.com/Gill-Bates/python-wheels/releases/download/ci-53072957707/gillbates_watchdog-0.2.3-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:06c5b4b16de98c03a3769d173f280ebc95d283a1f8ef6d893a5489944be10d89" },
+]
 
 [[package]]
 name = "gunicorn"
@@ -552,15 +596,15 @@ wheels = [
 
 [[package]]
 name = "httpcore2"
-version = "2.18.2"
+version = "2.18.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h11" },
     { name = "truststore" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/7d/326e14a6cefea596280dabd176cdd5c3dc81eb26e5df68105b74c6015661/httpcore2-2.18.2.tar.gz", hash = "sha256:a794e9d7aecebfa87b67cb0d1b4db07eb307ffb7775c6c95c7f9de2e7b1c791d", size = 72949, upload-time = "2026-12-23T19:01:52.039Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/c4/98a56d2345696b70ce89f794e630dffbeb5629e2aa0387f6ee8974c52f0b/httpcore2-2.18.4.tar.gz", hash = "sha256:f8f285fb4c43aa6225502cedc15e12f0f92f1e1db336299f0e2992df9a925458", size = 73991, upload-time = "2026-12-28T18:10:07.439Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/18/be7c49a7aa79290e42d8458b6d011d6f10f08f5d2f610fe9a35ed973cf60/httpcore2-2.18.2-py3-none-any.whl", hash = "sha256:cd1679a427a9ae15145b8c5489d38f1a2e3eaf800c6172ad5047c4eb0fececf9", size = 87423, upload-time = "2026-12-23T19:01:49.031Z" },
+    { url = "https://files.pythonhosted.org/packages/86/b8/0cc4999437049af13d0e41c74d4ba1e5aa43bae7ae8f3cc0897b9bdd21fa/httpcore2-2.18.4-py3-none-any.whl", hash = "sha256:e9f94085143ae194800c2bc0278a4be9e313cab3924ee456471f3fd05145cc4e", size = 88157, upload-time = "2026-12-28T18:10:04.657Z" },
 ]
 
 [[package]]
@@ -589,7 +633,7 @@ wheels = [
 
 [[package]]
 name = "httpx2"
-version = "2.18.2"
+version = "2.18.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -597,9 +641,9 @@ dependencies = [
     { name = "idna" },
     { name = "truststore" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/87/14/df83a1a4c537d28c33ad5aaa023e3bfb8d30ba362b11786c13e3424dcf82/httpx2-2.18.2.tar.gz", hash = "sha256:2efbda213d2f2d3dc92516b7269b18f038fde2abdaaec9a57f14fa169fee22db", size = 107336, upload-time = "2026-12-23T19:01:53.317Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/11/98/fa05686ed01cbdae6f85d6bc92448f8c432821096a525763716713825c5a/httpx2-2.18.4.tar.gz", hash = "sha256:7004a5b106745b48a99065df79d62b7718a5ae8808e50ed2dfc11b0609972e19", size = 108431, upload-time = "2026-12-28T18:10:08.493Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/cf/47238c5b6763fb4467dd13e2b5a2c17b95bf96838280421a8f9818655c9b/httpx2-2.18.2-py3-none-any.whl", hash = "sha256:fd5a5442460e9ee9ca8c20cb8a804353a6405b53ede0deb63eecc530e357acc9", size = 100319, upload-time = "2026-12-23T19:01:50.627Z" },
+    { url = "https://files.pythonhosted.org/packages/10/41/186d361f3384ed64a0c7c915e0568ecfbe98e63d6494f62a912b4038f572/httpx2-2.18.4-py3-none-any.whl", hash = "sha256:4927c24567c854a0dc8b36fdfad0c112145d201b6471da55e033bb12a1a7f689", size = 100778, upload-time = "2026-12-28T18:10:06.004Z" },
 ]
 
 [[package]]

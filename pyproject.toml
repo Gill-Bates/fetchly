@@ -39,7 +39,7 @@ classifiers = [
 # installed unpinned (see docker/Dockerfile and docs/development/setup.md).
 #
 # Policy: this file is the single source of permanent Python versions, so every
-# direct dependency is pinned with '==' (the gillbates-* ones by release tag).
+# direct dependency is pinned with '==' (the gillbates-* ones by exact index version).
 # Docker resolves its own tools newest-first; the Essentia source build is the
 # one explicit exception.
 #
@@ -64,21 +64,21 @@ classifiers = [
 # TorchCodec and its torch/FFmpeg compatibility matrix. soundfile ships platform
 # wheels (Linux ARM64 included since 0.13.0) that can bundle libsndfile.
 dependencies = [
-    "gillbates-auth-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-auth-toolkit-v0.3.3#subdirectory=packages/auth-toolkit",
-    "gillbates-country-flags @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-country-flags-v0.6.3#subdirectory=packages/country-flags",
-    "gillbates-geoip @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-geoip-v0.17.0#subdirectory=packages/geoip",
-    "gillbates-github-release-checker @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-github-release-checker-v0.3.5#subdirectory=packages/github-release-checker",
-    "gillbates-lalal-ai @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-lalal-ai-v0.1.2#subdirectory=packages/lalal-ai",
-    "gillbates-logging @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-logging-v0.17.5#subdirectory=packages/logging",
-    "gillbates-shutdown-handler @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-shutdown-handler-v0.15.3#subdirectory=packages/shutdown-handler",
-    "gillbates-speedtest @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-speedtest-v0.16.2#subdirectory=packages/speedtest",
-    "gillbates-sqlite-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-sqlite-toolkit-v0.6.3#subdirectory=packages/sqlite-toolkit",
-    "gillbates-watchdog @ git+https://github.com/Gill-Bates/python-libraries.git@gillbates-watchdog-v0.2.1#subdirectory=packages/watchdog",
+    "gillbates-auth-toolkit==0.3.10",
+    "gillbates-country-flags==0.6.5",
+    "gillbates-geoip==0.17.3",
+    "gillbates-github-release-checker==0.3.7",
+    "gillbates-lalal-ai==0.1.5",
+    "gillbates-logging==0.18.2",
+    "gillbates-shutdown-handler==0.15.4",
+    "gillbates-speedtest==0.16.5",
+    "gillbates-sqlite-toolkit==0.6.6",
+    "gillbates-watchdog==0.2.3",
     "beat-this==1.1.0",
     "essentia==2.1b6.dev1438",
     "fastapi==0.168.5",
     "gunicorn==27.0.1",
-    "httpx2==2.18.2",
+    "httpx2==2.18.4",
     "itsdangerous==2.2.0",
     "jinja2==3.1.6",
     "markdown==3.11.5",
@@ -110,9 +110,8 @@ docs = [
 ]
 
 [dependency-groups]
-# User-approved temporary commit pin until the producer publishes the toolkit release tag.
 ci = [
-    "gillbates-ci-toolkit @ git+https://github.com/Gill-Bates/python-libraries.git@59d79eb1bb9bfa3db8da5821d25f954505b826ee#subdirectory=packages/ci-toolkit",
+    "gillbates-ci-toolkit==0.2.2",
 ]
 
 [project.urls]
@@ -155,7 +154,23 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[[tool.uv.index]]
+name = "gillbates"
+url = "https://gill-bates.github.io/python-wheels/simple/"
+explicit = true
+
 [tool.uv.sources]
+gillbates-auth-toolkit = { index = "gillbates" }
+gillbates-country-flags = { index = "gillbates" }
+gillbates-geoip = { index = "gillbates" }
+gillbates-github-release-checker = { index = "gillbates" }
+gillbates-lalal-ai = { index = "gillbates" }
+gillbates-logging = { index = "gillbates" }
+gillbates-shutdown-handler = { index = "gillbates" }
+gillbates-speedtest = { index = "gillbates" }
+gillbates-sqlite-toolkit = { index = "gillbates" }
+gillbates-watchdog = { index = "gillbates" }
+gillbates-ci-toolkit = { index = "gillbates" }
 torch = [{ index = "pytorch-cpu" }]
 torchaudio = [{ index = "pytorch-cpu" }]
 
